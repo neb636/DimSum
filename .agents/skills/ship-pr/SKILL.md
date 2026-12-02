@@ -1,5 +1,5 @@
 ---
-name: ship
+name: ship-pr
 description: Open or update a pull request for a change in this repo and handle Codex's automated review of it (watch, verify each finding, fix or push back, ask for one re-review). Use whenever you commit work and open or update a PR.
 ---
 
