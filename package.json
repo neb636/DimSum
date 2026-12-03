@@ -37,7 +37,7 @@
     "qa:worktree-cleanup": "npm run build && node scripts/qa-worktree-cleanup.mjs"
   },
   "dependencies": {
-    "@codemirror/commands": "^6.11.1",
+    "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/merge": "^6.12.3",
