@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Button } from "../../ui/controls";
-import { Button as AriaButton, Label, ListBox, ListBoxItem, Popover, Select, SelectValue } from "react-aria-components";
+import { Button as AriaButton, Label, ListBox, ListBoxItem, Popover, Select, SelectValue, Switch } from "react-aria-components";
 import { services } from "../../core/services";
 import { useContributions } from "../../core/registry";
 import { useWorkbenchStore } from "../../state/workbench-store";
+import { updatePreferences, usePreferences } from "../../state/preferences";
 import { ChevronDownIcon, LockIcon, SparkIcon } from "../../ui/icons";
 import { SettingsCard, SettingsRow } from "./settings-ui";
 import { relistWorkspaceExtensions } from "../../extensions/workspace-extensions";
@@ -13,6 +14,7 @@ export function GeneralSettings() {
   useContributions();
   const [storageNotice, setStorageNotice] = useState("");
   const { agents, current } = useDefaultCli();
+  const { automaticallyNameSessions } = usePreferences();
   const setDefaultAgentProvider = useWorkbenchStore((state) => state.setDefaultAgentProvider);
   // Settings are app-wide; a workspace extension's section shows while its workspace is the active one.
   const activeWorkspaceId = useWorkbenchStore((state) => state.activeWorkspaceId ?? state.workspaces[0]?.id);
@@ -31,8 +33,15 @@ export function GeneralSettings() {
         </Popover>
       </Select>
       </SettingsRow>
+      <Switch className="settings-switch-row" isSelected={automaticallyNameSessions} onChange={(enabled) => updatePreferences({ automaticallyNameSessions: enabled })}>
+        <span className="settings-row-copy">
+          <span className="settings-row-label">Automatically name sessions</span>
+          <span className="settings-row-help">Sends text from the first prompt to the Default CLI, which may differ from the session harness.</span>
+        </span>
+        <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
+      </Switch>
     </SettingsCard>
-    <SettingsCard title="Storage and trust" description="Drafts and attachments stay on this computer. Attachments remain available to saved conversations while their view exists. CLI conversation storage is managed by the CLI." icon={<LockIcon size={16} />}>
+    <SettingsCard title="Storage and trust" description="DimSum stores drafts and attachment copies on this computer. Attachments remain available to saved conversations while their view exists. CLI conversation storage is managed by the CLI." icon={<LockIcon size={16} />}>
       <SettingsRow label="Attachments" help="Frees the space used by views you have closed.">
       <Button onPress={() => { void window.workbench.app.storageMaintenance(true).then((bytes) => setStorageNotice(`${Math.ceil(bytes / 1024 / 1024)} MB of attachments retained for open views.`)).catch(() => setStorageNotice("Could not clean attachment storage.")); }}>Remove attachments for closed views</Button>
       </SettingsRow>

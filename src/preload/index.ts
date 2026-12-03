@@ -172,6 +172,7 @@ const api: WorkbenchApi = {
       ipcRenderer.invoke(IPC.agentCreate, options) as Promise<string>,
     sendPrompt: (sessionId, request) =>
       ipcRenderer.invoke(IPC.agentSendPrompt, { sessionId, ...request }),
+    generateTitle: (draft, providerId) => ipcRenderer.invoke(IPC.agentGenerateTitle, { draft, providerId }),
     interrupt: (sessionId) => ipcRenderer.send(IPC.agentInterrupt, { sessionId }),
     terminate: (sessionId) => ipcRenderer.send(IPC.agentTerminate, { sessionId }),
     onEvent: (listener) => {

@@ -20,7 +20,7 @@ Select **Start session**. The CLI starts in the terminal, and the composer appea
 
 ## Send a prompt
 
-Type in the composer and press <kbd>⌘</kbd><kbd>Enter</kbd>. Plain <kbd>Enter</kbd> adds a new line. Your first prompt becomes the session's title.
+Type in the composer and press <kbd>⌘</kbd><kbd>Enter</kbd>. Plain <kbd>Enter</kbd> adds a new line. The sidebar and tab show an excerpt from your first prompt right away. DimSum generates a short session title in the background using your [Built-in AI settings](/configure/settings).
 
 You can keep drafting while the agent works. When you send, the prompt goes through the CLI's own queue or steering. Answer approvals and run slash commands in the terminal itself, just as you would outside DimSum.
 
