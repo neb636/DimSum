@@ -301,7 +301,7 @@ svg { flex: none; }
 /* Form controls: every field is the same height, fill and focus ring. */
 .persona-form, .instruction-form, .general-settings { display: grid; gap: var(--wb-space-4); align-content: start; }
 .settings-help { display: block; margin-top: var(--wb-space-1-5); color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); line-height: 16px; }
-.persona-form label, .instruction-form label, .general-settings label, .choice-editor legend {
+.persona-form label, .instruction-form label, .general-settings label:not(.settings-switch-row), .choice-editor legend {
   display: block;
   margin-bottom: var(--wb-space-1-5);
   color: var(--wb-text-primary);

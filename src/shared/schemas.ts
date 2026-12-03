@@ -4,6 +4,7 @@ import { MAX_ATTACHMENT_BYTES } from "./prompt-attachments";
 import { defaultInstructions } from "./default-instructions";
 import type { SourceControlAction } from "./models";
 import { worktreeNameIn } from "./workspace-tree";
+import { SESSION_TITLE_DRAFT_LIMIT } from "./session-title";
 
 export const workbenchViewSchema = z.object({
   id: z.string(),
@@ -99,6 +100,12 @@ export const preferencesSchema = z.object({
   editor: z.object({ fontFamily: z.string().max(64).default("system"), fontSize: fontSizeSchema.default(13), syntaxTheme: z.string().max(64).default("gatito") })
     .default({ fontFamily: "system", fontSize: 13, syntaxTheme: "gatito" }),
   composer: z.object({ hiddenMenus: z.array(z.string().max(200)).max(200).default([]) }).default({ hiddenMenus: [] }),
+  automaticallyNameSessions: z.boolean().default(true),
+});
+
+export const generateSessionTitleSchema = z.object({
+  draft: z.string().max(SESSION_TITLE_DRAFT_LIMIT).trim().min(1),
+  providerId: z.string().min(1).max(100).optional(),
 });
 
 export const persistedStateSchema = z.object({

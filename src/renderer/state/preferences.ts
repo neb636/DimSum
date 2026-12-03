@@ -6,6 +6,7 @@ export const defaultPreferences: Preferences = {
   terminal: { fontFamily: "system", fontSize: 13 },
   editor: { fontFamily: "system", fontSize: 13, syntaxTheme: "gatito" },
   composer: { hiddenMenus: [] },
+  automaticallyNameSessions: true,
 };
 
 export const FONT_SIZE_RANGE = { min: 9, max: 24 } as const;
@@ -74,6 +75,7 @@ function merged(stored: Preferences | undefined): Preferences {
     terminal: { ...defaultPreferences.terminal, ...stored?.terminal },
     editor: { ...defaultPreferences.editor, ...stored?.editor, syntaxTheme: syntaxThemeId(stored?.editor?.syntaxTheme ?? "") },
     composer: { ...defaultPreferences.composer, ...stored?.composer },
+    automaticallyNameSessions: stored?.automaticallyNameSessions ?? defaultPreferences.automaticallyNameSessions,
   };
 }
 

@@ -17,6 +17,7 @@
     "qa:composer": "node scripts/qa-composer.mjs",
     "qa:agent-lifecycle": "npm run build && node scripts/qa-agent-lifecycle.mjs",
     "qa:commit-message": "npm run build && node scripts/qa-commit-message.mjs",
+    "qa:session-titles": "npm run build && node scripts/qa-session-titles.mjs",
     "qa:confirm-dialogs": "npm run build && node scripts/qa-confirm-dialogs.mjs",
     "qa:settings": "npm run build && node scripts/qa-settings.mjs",
     "qa:resources": "npm run build && node scripts/qa-resources.mjs",

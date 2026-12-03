@@ -6,10 +6,18 @@ import { setTimeout } from "node:timers";
 // The model list is read with -p too, over stream-json; this fixture doesn't offer one for that protocol.
 if (process.argv.includes("--input-format")) process.exit(1);
 if (process.argv[2] === "exec" || process.argv[2] === "-p") {
+  if (!process.env.COMPOSER_QA_ONE_SHOTS) process.exit(1);
   let input = "";
   process.stdin.setEncoding("utf8");
   for await (const chunk of process.stdin) input += chunk;
   appendFileSync(process.env.COMPOSER_QA_ONE_SHOTS, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), prompt: input }) + "\n");
+  if (input.startsWith("Write a short title for an agent session")) {
+    const draft = JSON.parse(input.split("\n").at(-1));
+    await new Promise((resolve) => setTimeout(resolve, draft.includes("SLOW TITLE") ? 4_000 : 1_600));
+    const label = draft.match(/PR #(\d+)/)?.[1];
+    process.stdout.write(draft.includes("INVALID TITLE") ? "Poor response\nAnother line\n" : `"Review PR #${label}"\n`);
+    process.exit(0);
+  }
   await new Promise((resolve) => setTimeout(resolve, 600));
   process.stdout.write("```\nAdd QA notes\n```\n");
   process.exit(0);

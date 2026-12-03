@@ -18,6 +18,8 @@ Changing the model of a running session offers **Restart with…**, which restar
 
 Press <kbd>⌘</kbd><kbd>Enter</kbd> to send. Plain <kbd>Enter</kbd> adds a new line.
 
+When the CLI accepts the first composer prompt in a new session, DimSum shows an excerpt in the sidebar and tab. Built-in AI generates a short title in the background, and the title is saved with the view. If generation fails or sending raised a warning, the excerpt stays visible. See [Built-in AI settings](/configure/settings) to choose the CLI or turn automatic naming off.
+
 ## Attachments
 
 Add files with the + button, by dragging them onto the composer, or by pasting a screenshot. A prompt can carry up to 10 files of up to 25 MB each. Attachments are copied into your DimSum profile and the agent is given access to them. Remove the copies for closed views from [Settings](/configure/settings).

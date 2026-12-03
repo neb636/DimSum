@@ -88,6 +88,7 @@ export interface Preferences {
   editor: { fontFamily: string; fontSize: number; syntaxTheme: string };
   /** Prompt menus (by menu id) left out of the composer: neither shown nor added to prompts. */
   composer: { hiddenMenus: string[] };
+  automaticallyNameSessions: boolean;
 }
 
 export interface PersistedState {
@@ -624,6 +625,7 @@ export interface WorkbenchApi {
     input: (sessionId: string, data: string) => void;
     resize: (sessionId: string, cols: number, rows: number) => void;
     sendPrompt: (sessionId: string, request: AgentPromptRequest) => Promise<AgentDeliveryResult>;
+    generateTitle: (draft: string, providerId?: string) => Promise<string | null>;
     interrupt: (sessionId: string) => void;
     terminate: (sessionId: string) => void;
     onEvent: (listener: (event: AgentSessionEvent) => void) => () => void;

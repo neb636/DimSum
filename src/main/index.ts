@@ -197,7 +197,7 @@ app.whenReady().then(async () => {
   configureSecurity();
   workspaceServices.previews.register();
   if (process.env.WORKBENCH_QA_HIDDEN === "1") app.dock?.hide();
-  registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders);
+  registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders, internalAi);
   registerAiUsage(aiUsage);
   registerDimsum(roots);
   // The page says when it listens for files to open; anything that arrived before then is delivered at that point.

@@ -34,6 +34,7 @@ import {
   fileSearchSchema,
   fileWriteSchema,
   generateCommitMessageSchema,
+  generateSessionTitleSchema,
   persistedStateSchema,
   ptyCreateOptionsSchema,
   ptyInputSchema,
@@ -52,6 +53,8 @@ import {
 import type { FilesChangedEvent } from "../shared/models";
 import { AgentSessionManager } from "./agent-session-manager";
 import type { CommitMessages } from "./internal-ai/commit-message";
+import type { InternalAiService } from "./internal-ai/internal-ai-service";
+import { generateSessionTitle } from "./internal-ai/session-title";
 import { loadState, saveState, saveStateNow } from "./persistence";
 import type { PromptAttachments } from "./prompt-attachments";
 import { PtyManager } from "./pty-manager";
@@ -166,7 +169,7 @@ export function handle(channel: string, listener: (event: Electron.IpcMainInvoke
   });
 }
 
-export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSessionManager, workspace: WorkspaceServices, attachments: PromptAttachments, resources: ResourceMonitor, agentProviders: readonly AgentProviderAdapter[]): void {
+export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSessionManager, workspace: WorkspaceServices, attachments: PromptAttachments, resources: ResourceMonitor, agentProviders: readonly AgentProviderAdapter[], internalAi: InternalAiService): void {
   resolveExecutionRoot = (root) => workspace.roots.resolve(root);
   handle(IPC.revokeExecutionTrust, () => revokeExecutionTrust());
   handle(IPC.appSetTheme, (_event, input) => {
@@ -500,6 +503,10 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   handle(IPC.agentSendPrompt, (event, input: unknown) => {
     const parsed = agentPromptSchema.parse(input);
     return agentSessionManager.sendPrompt(parsed.sessionId, { prompt: parsed.prompt, intent: parsed.intent }, event.sender);
+  });
+  handle(IPC.agentGenerateTitle, (_event, input) => {
+    const { draft, providerId } = generateSessionTitleSchema.parse(input);
+    return generateSessionTitle(internalAi, draft, providerId).catch(() => null);
   });
   listen(IPC.agentInterrupt, (event, input: unknown) => {
     agentSessionManager.interrupt(agentSessionActionSchema.parse(input).sessionId, event.sender);

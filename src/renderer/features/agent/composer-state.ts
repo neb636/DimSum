@@ -4,6 +4,7 @@ import type { AgentDeliveryResult, AgentModelSettings, AgentPromptRequest, Agent
 import { resumeRequest, savedConversation } from "../../../shared/agent-conversations";
 import { attachmentsPrompt, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from "../../../shared/prompt-attachments";
 import { resetSelections, resolveOptions, type PromptSelections } from "../../../shared/prompt-options";
+import { sessionTitleDraft } from "../../../shared/session-title";
 import type { AssembledPrompt } from "../../core/prompt-assembler";
 import { createId } from "../../core/id";
 import { errorMessage } from "../../core/errors";
@@ -27,6 +28,10 @@ export interface PromptHistoryEntry {
   outcome: AgentDeliveryResult["outcome"] | "saved";
   message: string;
 }
+interface FirstTitle {
+  fallback: string;
+  draft?: string;
+}
 interface ComposerRuntime {
   history: PromptHistoryEntry[];
   sending: boolean;
@@ -35,7 +40,7 @@ interface ComposerRuntime {
   attaching: number;
   result?: AgentDeliveryResult;
   /** An uncertain delivery whose Enter went: main may still see the CLI take it (`confirmedDeliveries` rises). */
-  unconfirmed?: { entryId: string; revision: number; controller: AgentRuntime["controller"]; confirmedBefore: number };
+  unconfirmed?: { entryId: string; revision: number; controller: AgentRuntime["controller"]; confirmedBefore: number; firstTitle?: FirstTitle };
   resumeError?: string;
 }
 const emptyRuntime: ComposerRuntime = { history: [], sending: false, launching: false, attaching: 0 };
@@ -198,15 +203,27 @@ function titleFromPrompt(draft: string): string {
   return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
 }
 
+function nameSession(target: ComposerTarget, controller: AgentRuntime["controller"], { fallback, draft }: FirstTitle): void {
+  const runtime = useAgentRuntimes.getState().sessions[target.viewId];
+  if (runtime?.controller !== controller || !stateFor(target)?.autoTitle) return;
+  const store = useWorkbenchStore.getState();
+  store.renameView(current(target).workspaceId, target.viewId, fallback);
+  patchView(target, { autoTitle: false });
+  if (!draft || runtime.settings === undefined || !getPreferences().automaticallyNameSessions) return;
+  void window.workbench.agent.generateTitle(draft, store.defaultAgentProviderId).then((title) => {
+    if (!title || !getPreferences().automaticallyNameSessions || useAgentRuntimes.getState().sessions[target.viewId]?.controller !== controller) return;
+    const { workspaceId, viewId } = current(target);
+    const latest = useWorkbenchStore.getState();
+    const view = latest.workspaces.find((item) => item.id === workspaceId)?.views.find((item) => item.id === viewId);
+    if (view?.title === fallback) latest.renameView(workspaceId, viewId, title);
+  }).catch(() => { /* Keep the excerpt if Built-in AI is unavailable. */ });
+}
+
 /** After the CLI takes a prompt: menus reset, the view is titled, and the composer clears unless edited meanwhile. */
-function finishSubmitted(target: ComposerTarget, draft: string, revision: number, prompt: string): void {
+function finishSubmitted(target: ComposerTarget, controller: AgentRuntime["controller"], revision: number, prompt: string, firstTitle?: FirstTitle): void {
   services.events.emit("prompt.sent", { ...current(target), providerId: useAgentRuntimes.getState().sessions[target.viewId]?.providerId, prompt });
   resetMenusAfterSend(target);
-  if (stateFor(target)?.autoTitle && draft.trim()) {
-    const { workspaceId, viewId } = current(target);
-    useWorkbenchStore.getState().renameView(workspaceId, viewId, titleFromPrompt(draft));
-    patchView(target, { autoTitle: false });
-  }
+  if (firstTitle) nameSession(target, controller, firstTitle);
   if ((stateFor(target)?.composerRevision ?? 0) === revision) {
     patchComposer(target, { draft: "", attachments: [], intent: "default" });
   }
@@ -222,7 +239,7 @@ function confirmLate(target: ComposerTarget): void {
   const history = composer.history.map((item) => item.id === pending.entryId ? { ...item, outcome: "submitted" as const, message } : item);
   const entry = history.find((item) => item.id === pending.entryId);
   updateRuntime(target.viewId, { unconfirmed: undefined, history, result: { outcome: "submitted", stage: "enter", message } });
-  if (exists(target)) finishSubmitted(target, entry?.draft ?? "", pending.revision, entry?.preview.content ?? "");
+  if (exists(target)) finishSubmitted(target, pending.controller, pending.revision, entry?.preview.content ?? "", pending.firstTitle);
 }
 function confirmLateDeliveries(): void {
   useAgentRuntimes.subscribe((state, previous) => {
@@ -309,6 +326,8 @@ export function registerComposerContributions(): void {
       });
       if (!send || !exists(target) || (stateFor(target)?.composerRevision ?? 0) !== revision) return;
     }
+    // A warning approved for the session does not also authorize sending the draft to the Default CLI.
+    const firstTitle = state.autoTitle ? { fallback: titleFromPrompt(entry.draft), draft: warnings.length ? undefined : sessionTitleDraft(entry.draft) } : undefined;
     updateRuntime(target.viewId, { sending: true, result: undefined, unconfirmed: undefined });
     const confirmedBefore = useAgentRuntimes.getState().sessions[target.viewId]?.status?.confirmedDeliveries ?? 0;
     let result: AgentDeliveryResult;
@@ -316,13 +335,13 @@ export function registerComposerContributions(): void {
     catch { result = { outcome: "uncertain", stage: "unknown", message: "Delivery could not be confirmed. Inspect the terminal before retrying." }; }
     if (!exists(target)) return;
     remember(target.viewId, { ...entry, outcome: result.outcome, message: result.message });
-    const unconfirmed = result.outcome === "uncertain" && result.stage === "enter" ? { entryId: entry.id, revision, controller: runtime.controller, confirmedBefore } : undefined;
+    const unconfirmed = result.outcome === "uncertain" && result.stage === "enter" ? { entryId: entry.id, revision, controller: runtime.controller, confirmedBefore, firstTitle } : undefined;
     updateRuntime(target.viewId, { sending: false, result, unconfirmed });
     if (result.outcome !== "not-sent") markAgentPrompted(target.viewId);
     // The CLI may already have taken it while the result was on its way.
     if (unconfirmed) confirmLate(target);
     if (result.outcome !== "submitted") return;
-    finishSubmitted(target, entry.draft, revision, entry.preview.content);
+    finishSubmitted(target, runtime.controller, revision, entry.preview.content, firstTitle);
   });
   // The CLI starts when the first prompt is sent: prepare its folder, launch it, wait for its input, then deliver.
   // `providerId` is the harness shown as selected, which may be a default that was never saved to the view.

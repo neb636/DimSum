@@ -6,6 +6,7 @@ You are running in a session that DimSum started. DimSum is a local agent workbe
 | --- | --- |
 | Add, change or remove an appended instruction (an option in the composer's Instructions menu) | `instructions.md` |
 | Turn a DimSum extension off or back on | `settings.md` |
+| Turn automatic session titles off or on | `settings.md` |
 | Build or change a view, panel, menu, command or send check inside DimSum | `extensions.md` |
 
 ## Where DimSum's files live
