@@ -8,7 +8,7 @@ import type {
 } from "../../shared/models";
 import { FILES_WORKSPACE_ID, isFilesWorkspace } from "../../shared/files-workspace";
 import { createId } from "../core/id";
-import { worktreeNameIn } from "../../shared/workspace-tree";
+import { repositoryOf, worktreeNameIn } from "../../shared/workspace-tree";
 
 interface WorkbenchStore extends PersistedState {
   isHydrated: boolean;
@@ -53,6 +53,8 @@ interface WorkbenchStore extends PersistedState {
   dropStoredInstruction: (layer: "global" | "personal", workspaceId: string, optionId: string) => void;
   updateLayout: (patch: Partial<LayoutState>) => void;
   setDefaultAgentProvider: (providerId: string) => void;
+  /** Remembers the harness chosen for a session, on the workspace's repository so its worktrees share it. */
+  rememberAgentProvider: (workspaceId: string, providerId: string) => void;
   /** Replaces one feature's settings; the feature owns their shape. */
   setFeatureSettings: (featureId: string, settings: unknown) => void;
 }
@@ -252,6 +254,12 @@ export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
     })),
   updateLayout: (patch) => set((state) => ({ layout: { ...state.layout, ...patch } })),
   setDefaultAgentProvider: (providerId) => set({ defaultAgentProviderId: providerId }),
+  rememberAgentProvider: (workspaceId, providerId) =>
+    set((state) => {
+      const repository = repositoryOf(state.workspaces, state.workspaces.find((workspace) => workspace.id === workspaceId));
+      if (!repository || repository.agentProviderId === providerId) return {};
+      return { workspaces: mapWorkspace(state.workspaces, repository.id, (workspace) => ({ ...workspace, agentProviderId: providerId })) };
+    }),
   setFeatureSettings: (featureId, settings) => set((state) => ({ featureSettings: { ...state.featureSettings, [featureId]: settings } })),
 }));
 

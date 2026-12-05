@@ -25,6 +25,7 @@ export const workspaceSchema = z.object({
   icon: z.string().max(64 * 1024).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/).optional().catch(undefined),
   disabledInstructionIds: z.array(z.string()).optional(),
   opensWebLinks: z.boolean().optional(),
+  agentProviderId: z.string().max(100).optional(),
   views: z.array(workbenchViewSchema).max(1000),
   activeViewId: z.string().optional(),
 });

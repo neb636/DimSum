@@ -5,7 +5,7 @@ import { services } from "../../core/services";
 import { useViewStatuses, viewStatus } from "../../core/view-status";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { NewChatIcon } from "../../ui/icons";
-import { useDefaultHarness } from "./agent-models";
+import { workspaceHarness } from "./agent-models";
 import { SessionMark } from "./SessionMark";
 import { patchComposer } from "./composer-state";
 import { isFilesWorkspace } from "../../../shared/files-workspace";
@@ -69,7 +69,7 @@ export function registerSendSelection(): void {
     // A file opened on its own has no folder for a session to work in.
     if (isFilesWorkspace(workspace)) return [];
     const statuses = useViewStatuses.getState();
-    const harness = services.sessions.get(useDefaultHarness.getState().id ?? "")?.label;
+    const harness = services.sessions.get(workspaceHarness(workspace.id) ?? "")?.label;
     return [
       ...sessionsFor(workspace).map((view) => {
         const status = viewStatus(view, statuses);
