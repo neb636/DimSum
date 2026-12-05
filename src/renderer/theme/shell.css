@@ -354,13 +354,17 @@
 .quick-open-item[data-focused], .quick-open-item[data-hovered] { background: var(--wb-bg-selected); }
 
 /* New worktree */
-.wb-modal.worktree-modal { width: min(560px, 92vw); }
-.worktree-form { display: grid; gap: var(--wb-space-5); }
+/* A fixed height, so the actions stay put while existing worktrees load in. */
+.wb-modal.worktree-modal { display: flex; width: min(560px, 92vw); height: min(600px, 86vh); overflow: hidden; }
+.worktree-dialog { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.worktree-form { display: flex; flex: 1; flex-direction: column; gap: var(--wb-space-5); min-width: 0; min-height: 0; }
+.worktree-form > * { flex: none; }
 .worktree-fields { grid-template-columns: 96px minmax(0, 1fr); }
 .worktree-form .dialog-actions { margin-top: 0; }
-.worktree-existing { display: grid; gap: var(--wb-space-1-5); padding-top: var(--wb-space-4); border-top: 1px solid var(--wb-border-subtle); }
+.worktree-form > .worktree-existing { display: flex; flex: 1; flex-direction: column; gap: var(--wb-space-1-5); min-height: 0; padding-top: var(--wb-space-4); border-top: 1px solid var(--wb-border-subtle); }
 .worktree-existing h3 { margin: 0; padding: 0 var(--wb-space-2); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-weight: 600; }
-.worktree-existing ul { display: grid; gap: 2px; max-height: 180px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.worktree-existing ul { display: grid; flex: 1; align-content: start; gap: 2px; min-height: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.wb-dialog .worktree-existing-empty { margin: 0; padding: var(--wb-space-1-5) var(--wb-space-2); color: var(--wb-text-muted); font-size: var(--wb-font-size-sm); }
 .worktree-existing li { display: flex; align-items: center; gap: 10px; padding: var(--wb-space-1-5) var(--wb-space-2); border-radius: var(--wb-radius-sm); }
 .worktree-existing li:hover { background: var(--wb-bg-hover); }
 .worktree-existing li > svg { color: var(--wb-text-secondary); }

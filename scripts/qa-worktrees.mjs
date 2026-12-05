@@ -150,6 +150,10 @@ try {
   // Worktrees not open in the app are offered.
   await dialog.getByRole("button", { name: "Open elsewhere" }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Open wb/legacy" }).count(), 0);
+  // The dialog keeps a fixed height, so Create worktree doesn't move when the existing worktrees load in.
+  const sheet = page.locator(".worktree-modal");
+  const expected = await page.evaluate(() => Math.min(600, globalThis.innerHeight * 0.86));
+  assert(Math.abs((await sheet.boundingBox()).height - expected) < 1, "the dialog has its fixed height");
   await shot("2-dialog");
   await dialog.getByRole("button", { name: "Create worktree" }).click();
   await dialog.waitFor({ state: "detached" });
