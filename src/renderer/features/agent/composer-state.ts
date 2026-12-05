@@ -11,7 +11,7 @@ import { errorMessage } from "../../core/errors";
 import { services } from "../../core/services";
 import { closeAgentRuntime, isUnusedConversation, markAgentPrompted, startAgentRuntime, untilSubmittable, useAgentRuntimes, type AgentRuntime } from "../../core/agent-runtimes";
 import { useWorkbenchStore } from "../../state/workbench-store";
-import { modelSettings, needsModelChoice, rememberAgentModels, useDefaultHarness } from "./agent-models";
+import { modelSettings, needsModelChoice, rememberAgentModels, workspaceHarness } from "./agent-models";
 import { confirmDestructive } from "../../ui/confirm";
 import { SendIcon } from "../../ui/icons";
 import { createElement } from "react";
@@ -69,9 +69,9 @@ export function patchComposer(target: ComposerTarget, patch: Pick<AgentViewState
 export function setPromptSelections(target: ComposerTarget, promptSelections: PromptSelections): void {
   patchView(target, { promptSelections });
 }
-/** The agent harness this composer sends to: the running CLI's, else the one chosen for the view, else the default. */
+/** The agent harness this composer sends to: the running CLI's, else the one chosen for the view, else the workspace's. */
 export function harnessOf(target: ComposerTarget): string | undefined {
-  return useAgentRuntimes.getState().sessions[target.viewId]?.providerId ?? stateFor(target)?.providerId ?? useDefaultHarness.getState().id;
+  return useAgentRuntimes.getState().sessions[target.viewId]?.providerId ?? stateFor(target)?.providerId ?? workspaceHarness(current(target).workspaceId);
 }
 /** The composer menus for this view, with what their conditions may ask about. Menus hidden in Settings are left out. */
 export function promptMenusFor(target: ComposerTarget) {
@@ -356,6 +356,7 @@ export function registerComposerContributions(): void {
     if (provider?.kind !== "agent") { notSent(target.viewId, "Choose an available harness first."); return; }
     if (!reopen && needsModelChoice(provider.id, state.modelSettings?.[provider.id])) { notSent(target.viewId, "Choose a model first."); return; }
     if (state.providerId !== provider.id) patchView(target, { providerId: provider.id });
+    if (!reopen) useWorkbenchStore.getState().rememberAgentProvider(workspace.id, provider.id);
     updateRuntime(target.viewId, { launching: true, result: undefined, resumeError: undefined });
     try {
       const cwd = await prepareSessionFolder(target, Boolean(reopen));

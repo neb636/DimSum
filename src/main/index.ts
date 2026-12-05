@@ -39,7 +39,7 @@ if (app.isPackaged) adoptLoginShellPath();
 
 const ptyManager = new PtyManager();
 const attachments = new PromptAttachments(() => path.join(app.getPath("userData"), "attachments"), (bytes) => imagePreview(bytes, THUMBNAIL_SIDE));
-const agentProviders = [new CodexAgentProvider(), new ClaudeAgentProvider()];
+const agentProviders = [new ClaudeAgentProvider(), new CodexAgentProvider()];
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);
 const lifecycleChannel = new AgentLifecycleChannel();

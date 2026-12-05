@@ -30,6 +30,8 @@ export function SessionLauncher({ workspace, state, providers, selected, busy, n
   }, [workspace.path]);
   // A new worktree is always made from the repository, even when this session is in one of its worktrees.
   const repository = useWorkbenchStore((store) => repositoryOf(store.workspaces, workspace));
+  // New sessions in this workspace start with the harness chosen here last.
+  const rememberHarness = useWorkbenchStore((store) => store.rememberAgentProvider);
   // A session runs in the checkout it was opened in unless the person asks for a new worktree.
   const runIn = state.runIn ?? { kind: "checkout" };
   const bases = useBaseBranches(repository.path, canWorktree && !state.cwd && runIn.kind === "worktree");
@@ -44,7 +46,7 @@ export function SessionLauncher({ workspace, state, providers, selected, busy, n
       <h2>Start a new session</h2>
       <p>Choose a harness and a model, then send your first prompt. The CLI starts when you send.</p>
     </div>
-    <RadioGroup aria-label="Coding harness" value={selected ?? ""} onChange={(providerId) => onChange({ providerId })} className="harness-options" orientation="horizontal">
+    <RadioGroup aria-label="Coding harness" value={selected ?? ""} onChange={(providerId) => { onChange({ providerId }); rememberHarness(workspace.id, providerId); }} className="harness-options" orientation="horizontal">
       {agents.map((p) => {
         const provider = services.sessions.get(p.id);
         const Mark = provider?.icon ?? AgentIcon;

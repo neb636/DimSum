@@ -10,7 +10,7 @@ import { useWorkbenchStore } from "../../state/workbench-store";
 import { Button } from "../../ui/controls";
 import { ChevronUpIcon } from "../../ui/icons";
 import { AgentComposer, type ComposerSession } from "./AgentComposer";
-import { defaultHarness, modelSettings, needsModelChoice, rememberAgentModels, rememberDefaultHarness, useAgentModels } from "./agent-models";
+import { defaultHarness, modelSettings, needsModelChoice, rememberAgentModels, rememberDefaultHarness, rememberedHarness, useAgentModels } from "./agent-models";
 import { prepareSessionFolder } from "./composer-state";
 import { SessionLauncher } from "./SessionLauncher";
 import { SessionResume } from "./SessionResume";
@@ -44,14 +44,16 @@ export function AgentView({ view, workspace }: ViewComponentProps) {
     void window.workbench.agent.providers().then((items) => { rememberAgentModels(items); rememberDefaultHarness(items); if (active) setProviders(items); }).catch((e: unknown) => { if (active) setError(String(e)); });
     return () => { active = false; };
   }, []);
-  const selected = state.providerId ?? defaultHarness(providers);
+  const remembered = useWorkbenchStore((s) => rememberedHarness(s.workspaces, workspace.id));
+  const rememberHarness = useWorkbenchStore((s) => s.rememberAgentProvider);
+  const selected = state.providerId ?? defaultHarness(providers, remembered);
   const needsModel = useAgentModels(() => needsModelChoice(selected ?? "", state.modelSettings?.[selected ?? ""]));
   const patch = (value: Partial<AgentViewState>) => update(workspace.id, view.id, value);
   const start = async (resume = false) => {
     if (busy) return;
     const provider = services.sessions.get(selected ?? "");
     if (provider?.kind !== "agent" || (!resume && needsModel)) return;
-    setBusy(true); setError(""); patch({ providerId: provider.id });
+    setBusy(true); setError(""); patch({ providerId: provider.id }); rememberHarness(workspace.id, provider.id);
     // A new conversation launches with the composer's model and effort; a resumed one keeps its own.
     const settings = resume ? undefined : modelSettings(provider.id, state.modelSettings?.[provider.id]) ?? undefined;
     try { await startAgentRuntime(view.id, provider, { workspacePath: await prepareSessionFolder({ workspaceId: workspace.id, viewId: view.id }, resume), resume: resume ? { kind: "pick" } : undefined, settings }); }

@@ -39,6 +39,8 @@ export interface Workspace {
   disabledInstructionIds?: string[];
   /** The person said yes to opening a web link from this workspace's terminals, so later links open without asking. */
   opensWebLinks?: boolean;
+  /** The harness last chosen for an agent session here; new sessions start with it. Kept on the repository, not its worktrees. */
+  agentProviderId?: string;
   views: WorkbenchView[];
   activeViewId?: string;
 }

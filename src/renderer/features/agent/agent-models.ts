@@ -1,5 +1,7 @@
 import { create } from "zustand";
-import type { AgentModelChoice, AgentModelSettings, AgentProviderInfo } from "../../../shared/models";
+import type { AgentModelChoice, AgentModelSettings, AgentProviderInfo, Workspace } from "../../../shared/models";
+import { repositoryOf } from "../../../shared/workspace-tree";
+import { useWorkbenchStore } from "../../state/workbench-store";
 
 /** Models each provider's CLI currently offers, from discovery and its background refreshes. Not persisted. */
 export const useAgentModels = create<Record<string, AgentModelChoice[]>>(() => ({}));
@@ -8,15 +10,28 @@ export function rememberAgentModels(providers: AgentProviderInfo[]): void {
   useAgentModels.setState(Object.fromEntries(providers.filter((item) => item.models?.length).map((item) => [item.id, item.models!])));
 }
 
-/** The harness a view starts with until one is chosen: the first installed. */
-export function defaultHarness(providers: AgentProviderInfo[]): string | undefined {
-  return (providers.find((provider) => provider.available) ?? providers[0])?.id;
+/** The harness a view starts with until one is chosen: the one last chosen in its workspace when installed, else the first installed. */
+export function defaultHarness(providers: AgentProviderInfo[], preferred?: string): string | undefined {
+  return (providers.find((provider) => provider.id === preferred && provider.available) ?? providers.find((provider) => provider.available) ?? providers[0])?.id;
 }
 
-export const useDefaultHarness = create<{ id?: string }>(() => ({}));
+/** The first installed harness, and every installed one, from the last discovery. */
+export const useDefaultHarness = create<{ id?: string; available: string[] }>(() => ({ available: [] }));
 
 export function rememberDefaultHarness(providers: AgentProviderInfo[]): void {
-  useDefaultHarness.setState({ id: defaultHarness(providers) });
+  useDefaultHarness.setState({ id: defaultHarness(providers), available: providers.filter((provider) => provider.available).map((provider) => provider.id) });
+}
+
+/** The harness last chosen in a workspace (kept on its repository), whether or not it is still installed. */
+export function rememberedHarness(workspaces: readonly Workspace[], workspaceId: string | undefined): string | undefined {
+  return repositoryOf(workspaces, workspaces.find((workspace) => workspace.id === workspaceId))?.agentProviderId;
+}
+
+/** The harness a new session in this workspace starts with, from the last discovery. */
+export function workspaceHarness(workspaceId: string | undefined): string | undefined {
+  const preferred = rememberedHarness(useWorkbenchStore.getState().workspaces, workspaceId);
+  const { id, available } = useDefaultHarness.getState();
+  return preferred && available.includes(preferred) ? preferred : id;
 }
 
 /**
