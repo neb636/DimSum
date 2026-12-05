@@ -46,13 +46,13 @@ function WorktreeForm({ repository, close }: { repository: Workspace; close: () 
   const container = useWorktreeContainer(repository.path);
   const workspaces = useWorkbenchStore((state) => state.workspaces);
   const open = workspaces.filter((item) => item.parentId === repository.id || item.id === repository.id).map((item) => item.path);
-  const [existing, setExisting] = useState<ExistingWorktree[]>([]);
+  const [existing, setExisting] = useState<ExistingWorktree[]>();
   useEffect(() => {
     let active = true;
-    void window.workbench.sourceControl.worktrees(repository.path).then((found) => { if (active) setExisting(found); }).catch(() => undefined);
+    void window.workbench.sourceControl.worktrees(repository.path).then((found) => { if (active) setExisting(found); }).catch(() => { if (active) setExisting([]); });
     return () => { active = false; };
   }, [repository.path]);
-  const closed = existing.filter((entry) => !open.some((path) => samePath(path, entry.path))).sort(byNewest);
+  const closed = (existing ?? []).filter((entry) => !open.some((path) => samePath(path, entry.path))).sort(byNewest);
   const name = branch.trim();
   const taken = Boolean(bases.data?.branches.some((item) => item.kind === "local" && item.name === name));
 
@@ -99,9 +99,10 @@ function WorktreeForm({ repository, close }: { repository: Workspace; close: () 
       <dd><code className="launcher-location">{container ? worktreeFolderPreview(container, name || "…") : worktreeFolderName(name || "…")}</code></dd>
     </dl>
     {error && <p role="alert" className="agent-error">{error}</p>}
-    {closed.length > 0 && <section className="worktree-existing" aria-labelledby="worktree-existing-title">
+    <section className="worktree-existing" aria-labelledby="worktree-existing-title">
       <h3 id="worktree-existing-title">Existing worktrees</h3>
-      <ul>
+      {closed.length === 0 && <p className="worktree-existing-empty">{existing ? "No other worktrees of this repository." : "Looking for worktrees…"}</p>}
+      {closed.length > 0 && <ul>
         {closed.map((entry) => {
           const title = entry.conversations?.[0];
           return <li key={entry.path}>
@@ -116,8 +117,8 @@ function WorktreeForm({ repository, close }: { repository: Workspace; close: () 
               onPress={() => void run(() => openWorktree(repository.id, entry.path, worktreeName(entry)))}>Open</Button>
           </li>;
         })}
-      </ul>
-    </section>}
+      </ul>}
+    </section>
     <div className="dialog-actions">
       <Button className="link-button worktree-manage-link" isDisabled={busy}
         onPress={() => void services.commands.execute("worktree.manage", { workspaceId: repository.id })}>Manage worktrees…</Button>
