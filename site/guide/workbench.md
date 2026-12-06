@@ -51,7 +51,6 @@ Extensions can add more view types. Drag tabs to reorder them. When there are mo
 
 The right sidebar has an activity bar that switches between panels:
 
-- **Active views**: everything open, across workspaces.
 - **Files**: the workspace's files, search and file operations. See [Files and the editor](/guide/files).
 - **Source control**: changes, commits, branches and history, with a badge showing how many files changed. See [Source control](/guide/source-control).
 - **Extensions**: built-in, personal and workspace extensions. See [Extensions](/extend/).

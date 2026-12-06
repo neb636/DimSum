@@ -1,4 +1,4 @@
-/* Right-sidebar panels: active views, files, source control. */
+/* Right-sidebar panels: files, source control. */
 .side-panel { display: flex; flex: 1; flex-direction: column; gap: var(--wb-space-2); min-height: 0; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-3); overflow: auto; }
 .side-panel-header { display: flex; align-items: center; justify-content: space-between; gap: var(--wb-space-2); min-height: var(--wb-control-md); padding: 0 var(--wb-space-1) 0 var(--wb-space-2); }
 .side-panel-header h2 { overflow: hidden; font-family: var(--wb-font-display); font-size: var(--wb-font-size-lg); font-weight: 600; letter-spacing: -0.01em; text-overflow: ellipsis; white-space: nowrap; }
@@ -57,7 +57,6 @@
 .file-tree-row > svg { flex: none; color: var(--wb-text-secondary); }
 .file-tree-item[data-hovered] .file-tree-row { background: var(--wb-bg-hover); }
 .file-tree-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.views-panel .panel-list-item small { flex: none; margin-left: auto; padding-right: var(--wb-space-1); }
 .file-tree-note { display: block; padding: var(--wb-space-1) 30px; color: var(--wb-text-muted); font-size: var(--wb-font-size-xs); }
 
 .branch-row {
