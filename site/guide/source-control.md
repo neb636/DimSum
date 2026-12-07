@@ -27,6 +27,20 @@ DimSum never force-pushes.
 
 From the branch picker you can switch branches, create, delete, merge or rebase a branch, and create a worktree with **New worktree…**. A worktree gets its own branch in a folder in `~/dimsum/worktrees/<repository>-<id>/` and is listed under the workspace in the sidebar with its own tabs, so several agents can work at once without getting in each other's way. Source control always shows the checkout you are looking at. See [Local and worktrees](/guide/workbench#local-and-worktrees).
 
+## Pull requests
+
+When a checkout's branch has a pull request on GitHub, the panel shows it under the branch, with its number and whether it is open, a draft, merged or closed. Select it to open the pull request in your browser. In the sidebar, a worktree with a pull request is named after the pull request's title and shows its icon; Local shows the pull request's number and title beside its branch. Hover a worktree to see its branch and folder.
+
+DimSum asks GitHub through the GitHub CLI (`gh`), with the account you signed in to it with, so it needs `gh` installed and signed in. It works for github.com and for GitHub Enterprise hosts `gh` is signed in to.
+
+Which pull request belongs to a checkout:
+
+- the newest open (or draft) pull request from the checkout's branch, in the repository the branch is pushed to. A branch of the same name in someone else's fork doesn't count;
+- otherwise a merged or closed one, but only while the checkout is still on that pull request's last commit, or behind it. Once you add commits after a merge, or reuse a branch name, the old pull request no longer names the checkout;
+- nothing for a detached checkout, and only an open pull request on the default branch.
+
+DimSum doesn't keep polling GitHub. It asks about checkouts shown in the sidebar when they appear, when you come back to DimSum (at most once a minute for an open pull request, every 5 minutes for a checkout without one), after you push, when the branch or commit changes, and every 2 minutes for the checkout you're working in while its pull request is open. A merged or closed pull request is final and isn't asked about again until the checkout changes. Choose **Refresh changes** in the panel to ask straight away. Each answer is reused for a minute, and if GitHub is rate-limiting or `gh` is signed out, DimSum waits before asking again and keeps showing what it last knew. Turn this off with **Show pull requests** in [Settings](/configure/settings).
+
 ## History and stashes
 
 **History** lists recent commits, with **Load more** for older ones. Open a commit to see the files it changed, each as a read-only view, or revert it. **Stashes** can be applied, popped or dropped.

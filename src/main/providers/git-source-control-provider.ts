@@ -7,7 +7,7 @@ import type {
   SourceControlCommitFile, SourceControlCommitFileContents, SourceControlHistory, SourceControlOperation, SourceControlStash, SourceControlStashAction, WorktreeDetails,
 } from "../../shared/models";
 import { executablePath } from "../executables";
-import type { PendingChanges, ProviderStatus, SourceControlProvider } from "../source-control/source-control-provider";
+import type { CheckoutHead, PendingChanges, ProviderStatus, SourceControlProvider } from "../source-control/source-control-provider";
 
 const OUTPUT_LIMIT = 8 * 1024 * 1024;
 const CHANGE_LIMIT = 5_000;
@@ -607,6 +607,45 @@ export class GitSourceControlProvider implements SourceControlProvider {
         if ((output.match(/\n/g)?.length ?? 0) >= SEARCH_MATCHES) { limited = true; child.kill(); }
       });
     });
+  }
+
+  async head(root: string): Promise<CheckoutHead> {
+    const [branch, commit] = await Promise.all([
+      this.git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]).then((output) => output.trim(), () => ""),
+      this.git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]).then((output) => output.trim(), () => ""),
+    ]);
+    const head: CheckoutHead = {};
+    if (branch) head.branch = branch;
+    if (COMMIT_ID.test(commit)) head.commit = commit;
+    if (branch) {
+      // The remote and the name there, which can differ from the local branch's.
+      const [remote, merge] = (await this.git(root, ["for-each-ref", "--format=%(upstream:remotename)%00%(upstream)", `refs/heads/${branch}`]).catch(() => "")).trim().split("\0");
+      const prefix = `refs/remotes/${remote}/`;
+      if (remote && merge?.startsWith(prefix)) head.upstream = { remote, branch: merge.slice(prefix.length) };
+    }
+    // Only a candidate that exists counts; the base picker's fallback to the current branch says nothing about it.
+    for (const candidate of await this.defaultBranchCandidates(root)) {
+      const ref = candidate.includes("/") ? `refs/remotes/${candidate}` : `refs/heads/${candidate}`;
+      if (await this.git(root, ["show-ref", "--verify", "--quiet", ref]).then(() => true, () => false)) {
+        head.defaultBranch = candidate.includes("/") ? candidate.slice(candidate.indexOf("/") + 1) : candidate;
+        break;
+      }
+    }
+    return head;
+  }
+
+  async remotes(root: string): Promise<{ name: string; url: string }[]> {
+    const remotes: { name: string; url: string }[] = [];
+    for (const line of (await this.git(root, ["remote", "-v"])).split("\n")) {
+      const match = /^(\S+)\s+(\S+)\s+\(fetch\)$/.exec(line.trim());
+      if (match) remotes.push({ name: match[1], url: match[2] });
+    }
+    return remotes;
+  }
+
+  async isAncestor(root: string, ancestor: string, descendant: string): Promise<boolean> {
+    if (!COMMIT_ID.test(ancestor) || !COMMIT_ID.test(descendant)) return false;
+    return this.git(root, ["merge-base", "--is-ancestor", ancestor, descendant]).then(() => true, () => false);
   }
 
   /** origin's default branch when the remote says, then the usual names. */

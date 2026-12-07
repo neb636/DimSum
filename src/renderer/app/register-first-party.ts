@@ -27,6 +27,7 @@ import { registerFileCommands } from "../features/files/file-commands";
 import { CommitFileView } from "../features/source-control/CommitFileView";
 import { registerSourceControlCommands } from "../features/source-control/source-control-commands";
 import { SourceControlBadge, SourceControlPanel, StatusBranch, WorkspaceBranch } from "../features/source-control/SourceControlPanel";
+import { WorkspacePullRequest } from "../features/review/PullRequest";
 import { SessionSummary } from "../features/status/StatusItems";
 import { ResourceManager } from "../features/resources/ResourceManager";
 import { SettingsButton } from "../features/settings/SettingsButton";
@@ -117,6 +118,7 @@ const workbench = defineExtension({
 
     ctx.widgets.register({ id: "settings", slot: "sidebar.footer", order: 100, component: SettingsButton });
     ctx.widgets.register({ id: "workspace-branch", slot: "sidebar.workspace.meta", component: WorkspaceBranch });
+    ctx.widgets.register({ id: "workspace-pull-request", slot: "sidebar.workspace.meta", order: 10, component: WorkspacePullRequest });
     ctx.widgets.register({ id: "sessions", slot: "statusbar.start", order: 10, component: SessionSummary });
     ctx.widgets.register({ id: "branch", slot: "statusbar.end", order: 10, component: StatusBranch });
     ctx.widgets.register({ id: "resources", slot: "statusbar.end", order: 20, component: ResourceManager });

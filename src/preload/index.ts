@@ -106,6 +106,9 @@ const api: WorkbenchApi = {
       return () => ipcRenderer.removeListener(IPC.filesChanged, wrapped);
     },
   },
+  review: {
+    forCheckout: (root, refresh) => ipcRenderer.invoke(IPC.reviewForCheckout, { root, refresh }),
+  },
   sourceControl: {
     detect: (root) => ipcRenderer.invoke(IPC.sourceControlDetect, { root }),
     status: (root) => ipcRenderer.invoke(IPC.sourceControlStatus, { root }),

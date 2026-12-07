@@ -41,8 +41,32 @@ export interface Workspace {
   opensWebLinks?: boolean;
   /** The harness last chosen for an agent session here; new sessions start with it. Kept on the repository, not its worktrees. */
   agentProviderId?: string;
+  /**
+   * The pull request (or other code review) last found for this checkout's branch, kept so the sidebar can name the
+   * checkout after it at once, offline, or while the host can't be asked. Missing when none was found.
+   */
+  review?: CodeReview;
   views: WorkbenchView[];
   activeViewId?: string;
+}
+
+/** A pull request, or a code host's equivalent, opened from a checkout's branch. */
+export interface CodeReview {
+  /** The host's review provider, such as "github". */
+  provider: string;
+  number: number;
+  title: string;
+  state: "open" | "draft" | "merged" | "closed";
+  url: string;
+}
+
+/**
+ * What asking a checkout's code host learned. `known` is false when it couldn't be asked (no CLI, signed out, offline,
+ * rate-limited, not a host DimSum knows): whatever was shown before still stands. Known with no `review` means none.
+ */
+export interface CodeReviewLookup {
+  known: boolean;
+  review?: CodeReview;
 }
 
 export interface Persona {
@@ -91,6 +115,8 @@ export interface Preferences {
   /** Prompt menus (by menu id) left out of the composer: neither shown nor added to prompts. */
   composer: { hiddenMenus: string[] };
   automaticallyNameSessions: boolean;
+  /** Look up each checkout's pull request and name worktrees after it. */
+  showPullRequests: boolean;
 }
 
 export interface PersistedState {
@@ -552,6 +578,13 @@ export interface WorkbenchApi {
     watch: (root: string) => void;
     unwatch: (root: string) => void;
     onChanged: (listener: (event: FilesChangedEvent) => void) => () => void;
+  };
+  review: {
+    /**
+     * The pull request for the checkout at `root`, from its code host. Answers come from a short cache; `refresh` asks
+     * the host again unless it was just asked.
+     */
+    forCheckout: (root: string, refresh?: boolean) => Promise<CodeReviewLookup>;
   };
   sourceControl: {
     detect: (root: string) => Promise<boolean>;

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type {
+  CodeReview,
   LayoutState,
   PersistedState,
   Persona,
@@ -32,6 +33,8 @@ interface WorkbenchStore extends PersistedState {
   removeWorkspace: (workspaceId: string) => void;
   selectWorkspace: (workspaceId: string) => void;
   setWorkspaceIcon: (workspaceId: string, icon: string | undefined) => void;
+  /** What the checkout's code host last said its pull request is; undefined when it has none. */
+  setWorkspaceReview: (workspaceId: string, review: CodeReview | undefined) => void;
   /** Web links clicked in this workspace's terminals open from now on without asking. */
   allowWebLinks: (workspaceId: string) => void;
   /** An agent session has worked in this worktree, so closing it keeps its checkout. */
@@ -167,6 +170,18 @@ export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
   setWorkspaceIcon: (workspaceId, icon) => set((state) => ({
     workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => ({ ...workspace, icon })),
   })),
+  setWorkspaceReview: (workspaceId, review) => set((state) => {
+    const current = state.workspaces.find((workspace) => workspace.id === workspaceId);
+    // Unchanged answers leave the state alone, so nothing re-renders or saves.
+    if (!current || JSON.stringify(current.review) === JSON.stringify(review)) return {};
+    return {
+      workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => {
+        const next = { ...workspace, review };
+        if (!review) delete next.review;
+        return next;
+      }),
+    };
+  }),
   allowWebLinks: (workspaceId) => set((state) => ({
     workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => ({ ...workspace, opensWebLinks: true })),
   })),

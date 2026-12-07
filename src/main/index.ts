@@ -16,6 +16,8 @@ import { registerIpc } from "./ipc";
 import { ClaudeAgentProvider } from "./providers/claude-agent-provider";
 import { CodexAgentProvider } from "./providers/codex-agent-provider";
 import { GitSourceControlProvider } from "./providers/git-source-control-provider";
+import { GitHubReviewProvider } from "./providers/github-review-provider";
+import { ReviewService } from "./review/review-service";
 import { imagePreview } from "./image-previews";
 import { PromptAttachments, THUMBNAIL_SIDE } from "./prompt-attachments";
 import { PtyManager } from "./pty-manager";
@@ -56,6 +58,7 @@ const workspaceServices = {
   previews: new FilePreviews(files),
   sourceControl,
   commitMessages: new CommitMessages(sourceControl, internalAi),
+  reviews: new ReviewService([new GitHubReviewProvider()], sourceControl),
 };
 
 /**

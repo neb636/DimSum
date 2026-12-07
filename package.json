@@ -23,6 +23,7 @@
     "qa:resources": "npm run build && node scripts/qa-resources.mjs",
     "qa:ai-usage": "npm run build && node scripts/qa-ai-usage.mjs",
     "qa:source-control": "npm run build && node scripts/qa-source-control.mjs",
+    "qa:pull-requests": "npm run build && node scripts/qa-pull-requests.mjs",
     "qa:send-selection": "npm run build && node scripts/qa-send-selection.mjs",
     "postinstall": "electron-rebuild -f -w node-pty",
     "dist": "npm run build && electron-builder --mac && npm run open:app",
