@@ -85,6 +85,9 @@ export function detectCliScreen(kind: "codex" | "claude") {
     const typed = overflow || (match && screen.inputWasEdited && !/^\d+\.\s/.test(match[1]));
     const start = Math.max(0, lines.length - 12);
     const drawn = typed ? lines.slice(start).filter((_, index) => start + index < promptRow || start + index > screen.cursorY).join("\n") : bottom;
+    // A question replaces the input editor, so with a draft in it only what is drawn under the draft can ask. The rows
+    // above it are the transcript, whose words ("a clearer sign in the sidebar") must not read as a login question.
+    const asked = typed ? lines.slice(screen.cursorY + 1).join("\n") : bottom;
     // Codex also reports it itself (see its adapter's reportedState), which survives a redesign of its spinner.
     const working = kind === "codex"
       ? screen.reportedState === "working" || /esc to (?:interrupt|cancel)|• (?:Working|Thinking)|(?:Working|Thinking)\s*[.…]|Waiting for startup/i.test(drawn)
@@ -106,7 +109,7 @@ export function detectCliScreen(kind: "codex" | "claude") {
     const inputState = !(match || overflow) || !screen.bracketedPaste ? "unavailable" : empty ? "empty" : "draft";
     // Transcript text can mention "sign in" or "select an option"; a decision UI replaces the empty input prompt.
     // Codex's update picker ("1. Update now · 2. Skip · enter continue · esc skip") is a decision too.
-    if (!empty && /trust (?:this|the)|allow once|allow always|yes, (?:proceed|allow)|do you want to (?:proceed|allow)|would you like to (?:run|proceed)|enter to confirm|enter continue|esc skip|skip until next version|select an option|sign in|log in|choose.*account/i.test(drawn)) {
+    if (!empty && /trust (?:this|the)|allow once|allow always|yes, (?:proceed|allow)|do you want to (?:proceed|allow)|would you like to (?:run|proceed)|enter to confirm|enter continue|esc skip|skip until next version|select an option|sign in|log in|choose.*account/i.test(asked)) {
       return result("waiting-for-input", false, "decision", "Answer the question in the terminal.");
     }
     // A held prompt means a turn is running, even in a frame without a spinner (Claude draws none while streaming text).

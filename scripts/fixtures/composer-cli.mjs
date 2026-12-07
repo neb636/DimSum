@@ -58,7 +58,9 @@ if (process.argv.includes("app-server")) {
 process.stdin.setRawMode(true);
 process.stdin.setEncoding("utf8");
 const screen = (text) => process.stdout.write(`\x1b[2J\x1b[H\x1b[?2004h${text}`);
-const ready = () => screen(`ERROR: Connection refused\r\n› ${plan ? "\r\n\r\n  Plan mode (⇧tab to cycle)\x1b[2;3H" : ""}`);
+const ready = () => screen(`${said}ERROR: Connection refused\r\n› ${plan ? "\r\n\r\n  Plan mode (⇧tab to cycle)\x1b[2;3H" : ""}`);
+// What the last reply said, drawn above the input like a transcript.
+let said = "";
 let pending = "";
 let prompt = "";
 let plan = false;
@@ -96,12 +98,14 @@ process.stdin.on("data", (data) => {
       const width = (process.stdout.columns || 80) - 2;
       const rows = prompt.split("\n").flatMap((line) => line.match(new RegExp(`.{1,${width}}`, "g")) ?? [""]);
       screen(rows.map((row, index) => (index ? "  " : "› ") + row).join("\r\n"));
-    } else screen("› pasted draft");
+    } else screen(`${said}› pasted draft`);
   }
   if (pending.includes("\r") && prompt) {
     appendFileSync(process.env.COMPOSER_QA_LOG, JSON.stringify({ prompt, model, effort, plan, cwd: process.cwd() }) + "\n");
     const sent = prompt;
     pending = ""; prompt = "";
+    // SAYS SIGN IN: a reply whose words are a question's ("sign in"), left in the transcript above the next draft.
+    said = sent.includes("SAYS SIGN IN") ? "Recap: a clearer sign in the sidebar when a pull request is merged.\r\n" : "";
     setTimeout(() => {
       if (sent.includes("UNCERTAIN")) screen("Do you want to proceed?\r\n› Yes, proceed");
       // LATE: a hint the composer's rules don't know stays in the input past the confirmation deadline, then clears.

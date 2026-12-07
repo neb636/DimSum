@@ -220,6 +220,14 @@ try {
     await page.waitForFunction(() => document.querySelector(".session-pill")?.textContent.includes("Ready"));
   }
 
+  // A reply that says "sign in" stays in the transcript above the next draft: that follow-up is handed over too.
+  for (const text of ["SAYS SIGN IN", "Follow-up under a reply that says sign in"]) {
+    await prompt().fill(text);
+    await page.getByRole("button", { name: "Send prompt", exact: true }).click();
+    await waitFeedback("Prompt handed");
+    await page.waitForFunction(() => document.querySelector(".session-pill")?.textContent.includes("Ready"));
+  }
+
   // Changing the model after a prompt offers a restart that keeps the draft.
   await page.getByRole("button", { name: /Model/ }).click();
   await page.getByRole("option", { name: "gpt-6-luna", exact: true }).click();
