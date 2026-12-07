@@ -40,8 +40,8 @@ export interface ReviewProvider {
   forBranch: (repository: ReviewRepository, branch: string, headOwner: string) => Promise<ReviewCandidate[]>;
 }
 
-/** How long a host's answer about one branch is reused before asking again. */
-const ANSWER_MS = 60_000;
+/** How long a host's answer about one branch is reused before asking again: under the renderer's 30 s timers, so each reaches the host. */
+const ANSWER_MS = 25_000;
 /** Even an explicit refresh reuses an answer this fresh. */
 const REFRESH_MS = 5_000;
 
@@ -50,7 +50,7 @@ const same = (a: string | undefined, b: string | undefined) => Boolean(a && b &&
 const strip = ({ provider, number, title, state, url }: ReviewCandidate): CodeReview => ({ provider, number, title, state, url });
 
 /**
- * Finds the review for a checkout's branch. Hosts are asked at most once a minute per branch, concurrent questions
+ * Finds the review for a checkout's branch. Hosts are asked at most every 25 seconds per branch, concurrent questions
  * share one answer, and a host that can't be asked is left alone until it can.
  */
 export class ReviewService {

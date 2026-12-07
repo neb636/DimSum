@@ -9,7 +9,7 @@ const MINUTE = 60_000;
  * How long to leave a checkout before asking again on a focus or a timer, by what it last had. A finished review stays
  * finished, so only a change to the checkout (or a refresh) asks about it again.
  */
-const WAIT: Record<CodeReview["state"] | "none", number> = { open: MINUTE, draft: MINUTE, none: 5 * MINUTE, merged: Infinity, closed: Infinity };
+const WAIT: Record<CodeReview["state"] | "none", number> = { open: MINUTE / 2, draft: MINUTE / 2, none: 5 * MINUTE, merged: Infinity, closed: Infinity };
 
 /** When each checkout (by workspace id) was last asked about in this run. */
 const asked = new Map<string, number>();
