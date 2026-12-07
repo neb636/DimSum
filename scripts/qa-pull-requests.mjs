@@ -118,6 +118,9 @@ try {
   assert.equal(await row("Add pull request links").locator(".tree-label small").isVisible(), false);
   assert.equal(await row("Add pull request links").locator(".review-icon.review-open").count(), 1);
   assert.equal(await row("Fix the flaky upload test").locator(".review-icon.review-merged").count(), 1);
+  // A merged pull request labels its row; an open one doesn't.
+  assert.equal(await row("Fix the flaky upload test").locator(".checkout-review-state.review-merged").innerText(), "Merged");
+  assert.equal(await row("Add pull request links").locator(".checkout-review-state").count(), 0);
   assert.equal(await row("reused").locator(".review-icon").count(), 0);
   assert.equal(await row("forked").locator(".review-icon").count(), 0);
   assert.match(await row("Add pull request links").locator(".checkout-row-content").getAttribute("title"), /#12 · Open\nfeature-open\n/);
