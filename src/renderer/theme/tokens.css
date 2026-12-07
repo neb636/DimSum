@@ -90,8 +90,11 @@
   --wb-status-warning: #e8820c;
   --wb-status-error: #e5372b;
   --wb-status-idle: #c7c7cc;
-  /* A merged pull request, apart from the status colours */
-  --wb-status-merged: #8250df;
+  /* Pull request states, in GitHub's (Primer's) colours so they read as they do on GitHub */
+  --wb-review-open: #1a7f37;
+  --wb-review-draft: #59636e;
+  --wb-review-merged: #8250df;
+  --wb-review-closed: #d1242f;
 
   /* Destructive actions */
   --wb-danger: #e5372b;
@@ -218,7 +221,10 @@
     --wb-status-warning: #ff9f0a;
     --wb-status-error: #ff453a;
     --wb-status-idle: #58585e;
-    --wb-status-merged: #a371f7;
+    --wb-review-open: #3fb950;
+    --wb-review-draft: #9198a1;
+    --wb-review-merged: #ab7df8;
+    --wb-review-closed: #f85149;
 
     --wb-danger: #ff453a;
     --wb-danger-hover: #ff5c52;

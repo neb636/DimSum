@@ -29,7 +29,7 @@ From the branch picker you can switch branches, create, delete, merge or rebase 
 
 ## Pull requests
 
-When a checkout's branch has a pull request on GitHub, the panel shows it under the branch, with its number and whether it is open, a draft, merged or closed. Select it to open the pull request in your browser. In the sidebar, a worktree with a pull request is named after the pull request's title and shows its icon; Local shows the pull request's number and title beside its branch. A checkout whose pull request is merged or closed is labelled *Merged* or *Closed* at the end of its row. Hover a worktree to see its branch and folder.
+When a checkout's branch has a pull request on GitHub, the panel shows it under the branch, with its number and whether it is open, a draft, merged or closed. Select it to open the pull request in your browser. In the sidebar, a worktree with a pull request is named after the pull request's title and shows its icon, GitHub's own for an open, draft, merged or closed pull request, in GitHub's colours; Local shows the pull request's number and title beside its branch. Hover a worktree to see its branch and folder.
 
 DimSum asks GitHub through the GitHub CLI (`gh`), with the account you signed in to it with, so it needs `gh` installed and signed in. It works for github.com and for GitHub Enterprise hosts `gh` is signed in to.
 
