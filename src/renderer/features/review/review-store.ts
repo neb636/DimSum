@@ -14,6 +14,8 @@ const WAIT: Record<CodeReview["state"] | "none", number> = { open: MINUTE, draft
 /** When each checkout (by workspace id) was last asked about in this run. */
 const asked = new Map<string, number>();
 const asking = new Set<string>();
+/** A lookup asked for while one was running: it runs next, and the running one's answer is dropped as out of date. */
+const queued = new Map<string, { refresh: boolean }>();
 
 export const STATE_LABELS: Record<CodeReview["state"], string> = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
 
@@ -22,7 +24,12 @@ export const STATE_LABELS: Record<CodeReview["state"], string> = { open: "Open",
  * about once per run, then no sooner than `WAIT` allows unless `now`. `refresh` also asks the host past main's cache.
  */
 export async function lookUpReview(workspaceId: string, { now = false, refresh = false }: { now?: boolean; refresh?: boolean } = {}): Promise<void> {
-  if (!getPreferences().showPullRequests || asking.has(workspaceId)) return;
+  if (!getPreferences().showPullRequests) return;
+  if (asking.has(workspaceId)) {
+    // The checkout may have changed since the running lookup started; only one that must happen now waits its turn.
+    if (now || refresh) queued.set(workspaceId, { refresh: refresh || Boolean(queued.get(workspaceId)?.refresh) });
+    return;
+  }
   const workspace = useWorkbenchStore.getState().workspaces.find((item) => item.id === workspaceId);
   if (!workspace?.path || isFilesWorkspace(workspace)) return;
   const last = asked.get(workspaceId);
@@ -31,11 +38,16 @@ export async function lookUpReview(workspaceId: string, { now = false, refresh =
   asked.set(workspaceId, Date.now());
   try {
     const lookup = await window.workbench.review.forCheckout(workspace.path, refresh);
-    // Unknown (offline, signed out, rate-limited) keeps whatever was shown.
-    if (lookup.known) useWorkbenchStore.getState().setWorkspaceReview(workspaceId, lookup.review);
+    // Unknown (offline, signed out, rate-limited) keeps whatever was shown, and a superseded answer isn't kept at all.
+    if (lookup.known && !queued.has(workspaceId)) useWorkbenchStore.getState().setWorkspaceReview(workspaceId, lookup.review);
   } catch {
     // The folder is gone or no longer allowed; the row keeps its last answer.
   } finally {
     asking.delete(workspaceId);
+  }
+  const next = queued.get(workspaceId);
+  if (next) {
+    queued.delete(workspaceId);
+    await lookUpReview(workspaceId, { now: true, refresh: next.refresh });
   }
 }
