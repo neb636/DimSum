@@ -623,6 +623,14 @@ export class GitSourceControlProvider implements SourceControlProvider {
       const prefix = `refs/remotes/${remote}/`;
       if (remote && merge?.startsWith(prefix)) head.upstream = { remote, branch: merge.slice(prefix.length) };
     }
+    // Only a candidate that exists counts; the base picker's fallback to the current branch says nothing about it.
+    for (const candidate of await this.defaultBranchCandidates(root)) {
+      const ref = candidate.includes("/") ? `refs/remotes/${candidate}` : `refs/heads/${candidate}`;
+      if (await this.git(root, ["show-ref", "--verify", "--quiet", ref]).then(() => true, () => false)) {
+        head.defaultBranch = candidate.includes("/") ? candidate.slice(candidate.indexOf("/") + 1) : candidate;
+        break;
+      }
+    }
     return head;
   }
 

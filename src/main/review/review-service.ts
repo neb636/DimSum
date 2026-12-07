@@ -82,7 +82,7 @@ export class ReviewService {
     if (open) return { known: true, review: strip(open) };
     // A finished review belongs here only while this checkout is still on (or behind) its last commit. A branch name
     // reused later, or new work after a merge, isn't that review.
-    if (await this.isDefaultBranch(root, head.branch)) return { known: true };
+    if (head.defaultBranch === head.branch) return { known: true };
     for (const candidate of mine) {
       if (!candidate.headCommit) continue;
       if (candidate.headCommit === head.commit || await this.sourceControl.isAncestor(root, head.commit, candidate.headCommit)) return { known: true, review: strip(candidate) };
@@ -127,15 +127,5 @@ export class ReviewService {
       if (error instanceof ReviewUnavailable) this.blocked.set(error.scope === "host" ? hostKey : repositoryKey, error.retryAt);
       throw error;
     }
-  }
-
-  private async isDefaultBranch(root: string, branch: string): Promise<boolean> {
-    const defaultRef = (await this.sourceControl.baseBranches(root).catch(() => undefined))?.defaultRef;
-    if (!defaultRef) return false;
-    // A remote's default, or a local main or master when there is no remote. Without either, the base picker falls
-    // back to the current branch, which says nothing about which branch is the default.
-    const remote = /^refs\/remotes\/[^/]+\/(.+)$/.exec(defaultRef)?.[1];
-    const local = /^refs\/heads\/(main|master)$/.exec(defaultRef)?.[1];
-    return (remote ?? local) === branch;
   }
 }

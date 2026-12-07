@@ -22,6 +22,8 @@ export interface CheckoutHead {
   branch?: string;
   commit?: string;
   upstream?: { remote: string; branch: string };
+  /** The repository's default branch, by its name on the remote; missing when the system can't say which it is. */
+  defaultBranch?: string;
 }
 
 /** A version-control system behind a narrow, fixed set of operations. */
