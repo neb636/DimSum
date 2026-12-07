@@ -4,12 +4,13 @@ import type { CodeReview, Workspace } from "../../../shared/models";
 import { isFilesWorkspace } from "../../../shared/files-workspace";
 import { usePreferences } from "../../state/preferences";
 import { useWorkbenchStore } from "../../state/workbench-store";
+import { useViewStatuses } from "../../core/view-status";
 import { MergedIcon, PullRequestClosedIcon, PullRequestDraftIcon, PullRequestIcon } from "../../ui/icons";
 import { useSourceControlStatus } from "../source-control/source-control-store";
 import { lookUpReview, STATE_LABELS } from "./review-store";
 
-/** How often the active checkout's open pull request is asked about while the window stays open. */
-const ACTIVE_EVERY_MS = 2 * 60_000;
+/** How often a checkout is asked about while one of its sessions works, or while it's active with an open pull request. */
+const EVERY_MS = 30_000;
 /** A push takes a moment to reach the host's pull request. */
 const AFTER_PUSH_MS = 2_500;
 
@@ -24,7 +25,8 @@ export function ReviewIcon({ review, size = 13 }: { review: CodeReview; size?: n
 /**
  * Keeps a sidebar row's pull request current, and names it on rows whose own name isn't the pull request's title.
  * Rendered only while the row is in the sidebar, so only shown checkouts are asked about: when they appear, when the
- * window is focused, when their branch or commit changes, after a push, and on a timer while active with an open one.
+ * window is focused, when their branch or commit changes, after a push, when one of their sessions stops working (an
+ * agent may just have opened or merged one), and on a timer while a session works or while active with an open one.
  */
 export function WorkspacePullRequest({ workspaceId }: WidgetProps) {
   const workspace = useWorkbenchStore((state) => state.workspaces.find((item) => item.id === workspaceId));
@@ -59,12 +61,28 @@ export function WorkspacePullRequest({ workspaceId }: WidgetProps) {
     return () => window.removeEventListener("focus", focused);
   }, [showPullRequests, workspaceId]);
 
+  // Any view in this checkout that is working: an agent's turn, whatever its provider.
+  const working = useViewStatuses((statuses) => Boolean(workspace?.views.some((view) => statuses[view.id]?.tone === "working")));
+  const wasWorking = useRef(working);
+  useEffect(() => {
+    const stopped = wasWorking.current && !working;
+    wasWorking.current = working;
+    if (!showPullRequests || !workspaceId) return;
+    // A turn just ended: whatever it did to a pull request is on the host by now.
+    if (stopped) void lookUpReview(workspaceId, { now: true, refresh: true });
+    if (!working) return;
+    // While it works it may push and open one, then keep going (waiting on a review, say); the row needn't wait for it.
+    const timer = setInterval(() => void lookUpReview(workspaceId, { now: true }), EVERY_MS);
+    return () => clearInterval(timer);
+  }, [showPullRequests, workspaceId, working]);
+
   const open = review?.state === "open" || review?.state === "draft";
   useEffect(() => {
-    if (!showPullRequests || !workspaceId || !active || !open) return;
-    const timer = setInterval(() => { if (document.hasFocus()) void lookUpReview(workspaceId); }, ACTIVE_EVERY_MS);
+    if (!showPullRequests || !workspaceId || !active || !open || working) return;
+    // Each tick asks (main's answers last less than a tick): waiting out the store's 30 s too would skip every other one.
+    const timer = setInterval(() => { if (document.hasFocus()) void lookUpReview(workspaceId, { now: true }); }, EVERY_MS);
     return () => clearInterval(timer);
-  }, [showPullRequests, workspaceId, active, open]);
+  }, [showPullRequests, workspaceId, active, open, working]);
 
   if (!review || !workspace) return null;
   // A worktree's row is already named after its pull request; Local and a lone repository keep their own names.

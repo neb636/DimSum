@@ -16,6 +16,8 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // - Local keeps its name and shows its branch's pull request beside the branch;
 // - the Source Control panel links to the active checkout's pull request;
 // - only checkouts open in the sidebar with a GitHub remote are asked about, once each, and focusing again soon asks nothing;
+// - a pull request opened while an agent session in a checkout works shows up as soon as its turn ends (simulated
+//   Claude Code, scripts/fixtures/claude-hooks-cli.mjs; no model calls);
 // - the answers are saved, so a restart names rows at once;
 // - with Show pull requests off, rows go back to their branch names and gh is never run.
 const directory = await realpath(await mkdtemp(join(tmpdir(), "workbench-pull-requests-qa-")));
@@ -24,6 +26,8 @@ const worktrees = join(directory, "worktrees");
 const bin = join(directory, "bin");
 const calls = join(directory, "gh-calls.jsonl");
 const pullsFile = join(directory, "pulls.json");
+const claude = join(directory, "fixture-claude");
+const lifecycleLog = join(directory, "lifecycle.jsonl");
 const shots = process.env.QA_SCREENSHOT_DIR ?? directory;
 await mkdir(shots, { recursive: true });
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -45,7 +49,7 @@ const headOf = (branch) => git(join(worktrees, branch), "rev-parse", "HEAD");
 const pull = (number, title, state, branch, extra = {}) => ({
   number, title, state, url: `https://github.com/qa/repo/pull/${number}`, headRefOid: headOf(branch), owner: "qa", ...extra,
 });
-await writeFile(pullsFile, JSON.stringify({
+const pulls = {
   "feature-open": [pull(12, "Add pull request links", "OPEN", "feature-open")],
   // The branch name was used before, for work this checkout doesn't have.
   reused: [pull(5, "An old pull request", "MERGED", "reused", { headRefOid: "0123456789abcdef0123456789abcdef01234567" })],
@@ -58,11 +62,21 @@ await writeFile(pullsFile, JSON.stringify({
   ],
   main: [pull(3, "Release notes", "OPEN", "no-pr", { headRefOid: git(repo, "rev-parse", "HEAD") })],
   "hidden-away": [pull(15, "Never asked about", "OPEN", "hidden-away")],
-}));
+};
+await writeFile(pullsFile, JSON.stringify(pulls));
 await mkdir(bin);
+await writeFile(claude, `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(resolve("scripts/fixtures/claude-hooks-cli.mjs"))} "$@"\n`, { mode: 0o755 });
+await mkdir(join(directory, "claude-config"));
+await mkdir(join(directory, "usage-fixtures"));
+await writeFile(join(directory, "usage-fixtures", "claude.json"), JSON.stringify({ status: 401 }));
 await writeFile(join(bin, "gh"), `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(resolve("scripts/fixtures/gh-cli.mjs"))} "$@"\n`, { mode: 0o755 });
 
-const worktreeWorkspace = (branch, index) => ({ id: `wt-${index}`, name: branch, path: join(worktrees, branch), parentId: "qa", views: [] });
+// An agent session waits in no-pr, the checkout an agent opens a pull request for.
+const agentView = { id: "agent", workspaceId: "wt-4", type: "agent", title: "Open a pull request", state: { providerId: "claude.cli" } };
+const worktreeWorkspace = (branch, index) => ({
+  id: `wt-${index}`, name: branch, path: join(worktrees, branch), parentId: "qa",
+  ...(branch === "no-pr" ? { views: [agentView], activeViewId: agentView.id } : { views: [] }),
+});
 const state = (preferences) => ({
   workspaces: [
     { id: "qa", name: "repo", path: repo, views: [] },
@@ -76,9 +90,11 @@ const state = (preferences) => ({
 });
 execFileSync("git", ["init", "--quiet", "-b", "main", join(directory, "other")]);
 await writeFile(join(directory, "workbench-state.json"), JSON.stringify(state()));
-await writeFile(join(directory, "execution-trust.json"), JSON.stringify([repo]));
+await writeFile(join(directory, "execution-trust.json"), JSON.stringify([repo, ...branches.map((branch) => join(worktrees, branch))]));
 
-const env = qaEnvironment({ WORKBENCH_USER_DATA_DIR: directory, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`, GH_QA_PULLS: pullsFile, GH_QA_CALLS: calls });
+const env = qaEnvironment({ WORKBENCH_USER_DATA_DIR: directory, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}`, GH_QA_PULLS: pullsFile, GH_QA_CALLS: calls,
+  WORKBENCH_CLAUDE_PATH: claude, WORKBENCH_CODEX_PATH: join(directory, "missing-codex"), CLAUDE_CONFIG_DIR: join(directory, "claude-config"),
+  WORKBENCH_AI_USAGE_FIXTURES: join(directory, "usage-fixtures"), LIFECYCLE_QA_LOG: lifecycleLog });
 let app;
 let page;
 const errors = [];
@@ -137,9 +153,32 @@ try {
   await page.waitForTimeout(1_000);
   assert.equal((await asked()).length, first.length, "focusing again right away asks nothing");
 
+  // An agent opens a pull request mid-turn: when the turn ends the row is asked about again, without waiting minutes
+  // for a focus or a timer. Wait out main's 5 s refresh window first, so no earlier answer is reused.
+  await row("no-pr").click();
+  const pill = (label) => page.waitForFunction((text) => document.querySelector(".session-pill")?.textContent.includes(text), label);
+  await page.getByRole("button", { name: /Select model/ }).click();
+  await page.getByRole("option", { name: "Haiku", exact: true }).click();
+  const send = async (text) => {
+    await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(text);
+    await page.getByRole("button", { name: "Send prompt", exact: true }).click();
+  };
+  // A first turn starts the CLI (its start asks too); the pull request is opened during the next one.
+  await send("Hello there");
+  await pill("Ready");
+  await page.waitForTimeout(6_000);
+  await writeFile(pullsFile, JSON.stringify({ ...pulls, "no-pr": [pull(21, "Ship the agent's work", "OPEN", "no-pr")] }));
+  await send("QUIET turn");
+  await pill("Working");
+  assert.equal(await row("Ship the agent's work").count(), 0, "not shown before the turn ends");
+  await pill("Ready");
+  await until(async () => (await row("Ship the agent's work").count()) > 0, "the pull request the agent opened names its row");
+  assert.equal(await row("Ship the agent's work").locator(".review-icon.review-open").count(), 1);
+  await shot("pull-requests-after-turn");
+
   await until(async () => (await saved()).workspaces.find((item) => item.id === "wt-0")?.review?.number === 12, "answer saved");
   const reviews = Object.fromEntries((await saved()).workspaces.map((item) => [item.name, item.review?.number]));
-  assert.deepEqual(reviews, { repo: 3, "feature-open": 12, "feature-merged": 9, reused: undefined, forked: undefined, "no-pr": undefined, other: undefined });
+  assert.deepEqual(reviews, { repo: 3, "feature-open": 12, "feature-merged": 9, reused: undefined, forked: undefined, "no-pr": 21, other: undefined });
   await app.close();
 
   // A restart names rows from the saved answers before gh answers: make gh unable to answer, then look.
