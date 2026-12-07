@@ -132,7 +132,10 @@ export class ReviewService {
   private async isDefaultBranch(root: string, branch: string): Promise<boolean> {
     const defaultRef = (await this.sourceControl.baseBranches(root).catch(() => undefined))?.defaultRef;
     if (!defaultRef) return false;
-    const name = defaultRef.replace(/^refs\/heads\//, "").replace(/^refs\/remotes\/[^/]+\//, "");
-    return name === branch;
+    // A remote's default, or a local main or master when there is no remote. Without either, the base picker falls
+    // back to the current branch, which says nothing about which branch is the default.
+    const remote = /^refs\/remotes\/[^/]+\/(.+)$/.exec(defaultRef)?.[1];
+    const local = /^refs\/heads\/(main|master)$/.exec(defaultRef)?.[1];
+    return (remote ?? local) === branch;
   }
 }
