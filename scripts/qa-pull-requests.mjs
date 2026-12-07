@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { URLSearchParams } from "node:url";
 import { _electron as electron } from "playwright";
 import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 
@@ -42,15 +43,19 @@ for (const branch of branches) {
 }
 const headOf = (branch) => git(join(worktrees, branch), "rev-parse", "HEAD");
 const pull = (number, title, state, branch, extra = {}) => ({
-  number, title, state, isDraft: false, url: `https://github.com/qa/repo/pull/${number}`, headRefOid: headOf(branch), headRepositoryOwner: { login: "qa" }, ...extra,
+  number, title, state, url: `https://github.com/qa/repo/pull/${number}`, headRefOid: headOf(branch), owner: "qa", ...extra,
 });
 await writeFile(pullsFile, JSON.stringify({
   "feature-open": [pull(12, "Add pull request links", "OPEN", "feature-open")],
-  "feature-merged": [pull(9, "Fix the flaky upload test", "MERGED", "feature-merged")],
   // The branch name was used before, for work this checkout doesn't have.
   reused: [pull(5, "An old pull request", "MERGED", "reused", { headRefOid: "0123456789abcdef0123456789abcdef01234567" })],
   // Someone else's branch of the same name, in their fork.
-  forked: [pull(7, "Someone else's work", "OPEN", "forked", { headRepositoryOwner: { login: "someone-else" } })],
+  forked: [pull(7, "Someone else's work", "OPEN", "forked", { owner: "someone-else" })],
+  // Many forks' same-named branches never crowd out this checkout's own: GitHub is asked for its owner's alone.
+  "feature-merged": [
+    ...Array.from({ length: 12 }, (_, index) => pull(40 + index, `Fork ${index}`, "OPEN", "feature-merged", { owner: `fork-${index}` })),
+    pull(9, "Fix the flaky upload test", "MERGED", "feature-merged"),
+  ],
   main: [pull(3, "Release notes", "OPEN", "no-pr", { headRefOid: git(repo, "rev-parse", "HEAD") })],
   "hidden-away": [pull(15, "Never asked about", "OPEN", "hidden-away")],
 }));
@@ -96,7 +101,10 @@ const until = async (check, what) => {
 };
 const tree = () => page.getByRole("treegrid", { name: "Workspaces" });
 const row = (name) => tree().getByRole("row", { name, exact: true }).first();
-const asked = async () => (await readFile(calls, "utf8").catch(() => "")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line).find((arg) => arg.startsWith("--head=")).slice(7));
+const asked = async () => (await readFile(calls, "utf8").catch(() => "")).trim().split("\n").filter(Boolean).map((line) => {
+  const path = JSON.parse(line).find((arg) => arg.startsWith("repos/"));
+  return new URLSearchParams(path.slice(path.indexOf("?") + 1)).get("head").replace(/^qa:/, "");
+});
 const saved = async () => JSON.parse(await readFile(join(directory, "workbench-state.json"), "utf8"));
 
 try {

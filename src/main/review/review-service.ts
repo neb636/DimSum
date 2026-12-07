@@ -33,10 +33,11 @@ export interface ReviewProvider {
   /** The repository on this host that a remote's address names, or undefined when it names none this provider can ask. */
   repository: (url: string) => ReviewRepository | undefined;
   /**
-   * Recent reviews of every state whose branch is named `branch`, from any owner. Throws `ReviewUnavailable` when the
-   * host can't be asked.
+   * Recent reviews of every state from `headOwner`'s branch named `branch`, newest first. The owner is part of the
+   * question, so other owners' same-named branches can't crowd these out. Throws `ReviewUnavailable` when the host
+   * can't be asked.
    */
-  forBranch: (repository: ReviewRepository, branch: string) => Promise<ReviewCandidate[]>;
+  forBranch: (repository: ReviewRepository, branch: string, headOwner: string) => Promise<ReviewCandidate[]>;
 }
 
 /** How long a host's answer about one branch is reused before asking again. */
@@ -70,13 +71,14 @@ export class ReviewService {
 
     let candidates: ReviewCandidate[];
     try {
-      candidates = await this.ask(provider, base, branch, refresh);
+      candidates = await this.ask(provider, base, branch, headOwner, refresh);
     } catch (error) {
       if (!(error instanceof ReviewUnavailable)) console.warn("Pull request lookup failed:", String(error));
       return { known: false };
     }
 
-    // Only reviews from this checkout's own repository: a fork's branch of the same name is someone else's work.
+    // Only reviews from this checkout's own repository (hosts are asked for those alone; checked again here): a fork's
+    // branch of the same name is someone else's work.
     const mine = candidates.filter((candidate) => same(candidate.headOwner, headOwner)).sort((a, b) => b.number - a.number);
     const open = mine.find(isOpen);
     if (open) return { known: true, review: strip(open) };
@@ -106,7 +108,7 @@ export class ReviewService {
     return undefined;
   }
 
-  private async ask(provider: ReviewProvider, repository: ReviewRepository, branch: string, refresh: boolean): Promise<ReviewCandidate[]> {
+  private async ask(provider: ReviewProvider, repository: ReviewRepository, branch: string, headOwner: string, refresh: boolean): Promise<ReviewCandidate[]> {
     const hostKey = `${provider.id}:${repository.host}`;
     const repositoryKey = `${hostKey}/${repository.owner}/${repository.name}`.toLowerCase();
     const now = Date.now();
@@ -114,11 +116,11 @@ export class ReviewService {
       const until = this.blocked.get(key) ?? 0;
       if (until > now) throw new ReviewUnavailable("Not asking yet.", until);
     }
-    const answerKey = `${repositoryKey}#${branch}`;
+    const answerKey = `${repositoryKey}#${headOwner.toLowerCase()}:${branch}`;
     const cached = this.answers.get(answerKey);
     if (cached && now - cached.at < (refresh ? REFRESH_MS : ANSWER_MS)) return cached.value;
     for (const [key, answer] of this.answers) if (now - answer.at > ANSWER_MS) this.answers.delete(key);
-    const value = provider.forBranch(repository, branch);
+    const value = provider.forBranch(repository, branch, headOwner);
     this.answers.set(answerKey, { at: now, value });
     try {
       return await value;

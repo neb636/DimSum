@@ -9,20 +9,20 @@ import { ReviewUnavailable, type ReviewCandidate, type ReviewProvider, type Revi
 const GH_MS = 15_000;
 const OUTPUT_LIMIT = 1024 * 1024;
 const LIMIT = 10;
-const FIELDS = "number,title,state,isDraft,url,headRefOid,headRepositoryOwner";
 // gh never asks anything, updates itself, or colours its output here.
 const GH_ENV = { GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_SPINNER_DISABLED: "1", NO_COLOR: "1" };
 const MINUTE = 60_000;
 const HOSTS_MS = MINUTE;
 
+/** The fields used from the REST API's pull request list. */
 interface GhPullRequest {
   number?: unknown;
   title?: unknown;
   state?: unknown;
-  isDraft?: unknown;
-  url?: unknown;
-  headRefOid?: unknown;
-  headRepositoryOwner?: { login?: unknown } | null;
+  draft?: unknown;
+  merged_at?: unknown;
+  html_url?: unknown;
+  head?: { sha?: unknown; user?: { login?: unknown } | null; repo?: { owner?: { login?: unknown } | null } | null } | null;
 }
 
 /** `owner/name` from a remote's address: an https or ssh URL, or scp-like `git@host:owner/name.git`. */
@@ -63,9 +63,8 @@ function knownHosts(): Set<string> {
 }
 
 function state(pull: GhPullRequest): CodeReview["state"] | undefined {
-  if (pull.state === "OPEN") return pull.isDraft === true ? "draft" : "open";
-  if (pull.state === "MERGED") return "merged";
-  if (pull.state === "CLOSED") return "closed";
+  if (pull.state === "open") return pull.draft === true ? "draft" : "open";
+  if (pull.state === "closed") return typeof pull.merged_at === "string" ? "merged" : "closed";
   return undefined;
 }
 
@@ -90,20 +89,23 @@ export class GitHubReviewProvider implements ReviewProvider {
     return repository && knownHosts().has(repository.host) ? repository : undefined;
   }
 
-  async forBranch(repository: ReviewRepository, branch: string): Promise<ReviewCandidate[]> {
-    const output = await this.gh(["pr", "list", "--repo", `${repository.host}/${repository.owner}/${repository.name}`, `--head=${branch}`, "--state", "all", "--limit", String(LIMIT), "--json", FIELDS]);
+  async forBranch(repository: ReviewRepository, branch: string, headOwner: string): Promise<ReviewCandidate[]> {
+    // The REST list filters by `owner:branch` before limiting, unlike `gh pr list --head`, which matches any owner.
+    const query = new URLSearchParams({ head: `${headOwner}:${branch}`, state: "all", per_page: String(LIMIT) });
+    const output = await this.gh(["api", "--method", "GET", "--hostname", repository.host, `repos/${repository.owner}/${repository.name}/pulls?${query}`]);
     let pulls: unknown;
     try { pulls = JSON.parse(output); } catch { throw unavailable("The GitHub CLI's answer wasn't understood."); }
     if (!Array.isArray(pulls)) return [];
     const candidates: ReviewCandidate[] = [];
     for (const pull of pulls as GhPullRequest[]) {
       const review = state(pull);
-      if (!review || typeof pull.number !== "number" || typeof pull.title !== "string" || typeof pull.url !== "string" || !pull.url.startsWith("https://")) continue;
-      const owner = pull.headRepositoryOwner?.login;
+      if (!review || typeof pull.number !== "number" || typeof pull.title !== "string" || typeof pull.html_url !== "string" || !pull.html_url.startsWith("https://")) continue;
+      // A deleted fork has no repository; its pull request is then nobody's checkout.
+      const owner = pull.head?.repo?.owner?.login;
       candidates.push({
-        provider: this.id, number: pull.number, title: pull.title.slice(0, 1000), state: review, url: pull.url,
+        provider: this.id, number: pull.number, title: pull.title.slice(0, 1000), state: review, url: pull.html_url,
         ...(typeof owner === "string" ? { headOwner: owner } : {}),
-        ...(typeof pull.headRefOid === "string" ? { headCommit: pull.headRefOid } : {}),
+        ...(typeof pull.head?.sha === "string" ? { headCommit: pull.head.sha } : {}),
       });
     }
     return candidates;
