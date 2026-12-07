@@ -11,6 +11,8 @@ import { lookUpReview, STATE_LABELS } from "./review-store";
 
 /** How often a checkout is asked about while one of its sessions works, or while it's active with an open pull request. */
 const EVERY_MS = 30_000;
+/** Past main's 5 s reuse of a refreshed answer, so a turn's second look reaches the host. */
+const AFTER_TURN_MS = 6_000;
 /** A push takes a moment to reach the host's pull request. */
 const AFTER_PUSH_MS = 2_500;
 
@@ -68,8 +70,13 @@ export function WorkspacePullRequest({ workspaceId }: WidgetProps) {
     const stopped = wasWorking.current && !working;
     wasWorking.current = working;
     if (!showPullRequests || !workspaceId) return;
-    // A turn just ended: whatever it did to a pull request is on the host by now.
-    if (stopped) void lookUpReview(workspaceId, { now: true, refresh: true });
+    if (stopped) {
+      // A turn just ended: whatever it did to a pull request is on the host by now. Main reuses an answer up to 5 s old
+      // even on a refresh, so a tick just before the agent opened one could answer for it: ask once more after that.
+      void lookUpReview(workspaceId, { now: true, refresh: true });
+      const again = setTimeout(() => void lookUpReview(workspaceId, { now: true, refresh: true }), AFTER_TURN_MS);
+      return () => clearTimeout(again);
+    }
     if (!working) return;
     // While it works it may push and open one, then keep going (waiting on a review, say); the row needn't wait for it.
     const timer = setInterval(() => void lookUpReview(workspaceId, { now: true }), EVERY_MS);
