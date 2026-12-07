@@ -14,6 +14,14 @@ export const workbenchViewSchema = z.object({
   state: z.unknown().optional(),
 });
 
+export const codeReviewSchema = z.object({
+  provider: z.string().min(1).max(64),
+  number: z.number().int().positive(),
+  title: z.string().max(1000),
+  state: z.enum(["open", "draft", "merged", "closed"]),
+  url: z.string().max(2048).regex(/^https:\/\/[^\s]+$/),
+});
+
 export const workspaceSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -26,6 +34,8 @@ export const workspaceSchema = z.object({
   disabledInstructionIds: z.array(z.string()).optional(),
   opensWebLinks: z.boolean().optional(),
   agentProviderId: z.string().max(100).optional(),
+  // Only a cache of what the host said: a bad one is dropped rather than failing the whole saved state.
+  review: codeReviewSchema.optional().catch(undefined),
   views: z.array(workbenchViewSchema).max(1000),
   activeViewId: z.string().optional(),
 });
@@ -102,6 +112,7 @@ export const preferencesSchema = z.object({
     .default({ fontFamily: "system", fontSize: 13, syntaxTheme: "gatito" }),
   composer: z.object({ hiddenMenus: z.array(z.string().max(200)).max(200).default([]) }).default({ hiddenMenus: [] }),
   automaticallyNameSessions: z.boolean().default(true),
+  showPullRequests: z.boolean().default(true),
 });
 
 export const generateSessionTitleSchema = z.object({
@@ -316,6 +327,7 @@ export const sourceControlStashActionSchema = z.object({ root: z.string().min(1)
 export const createWorktreeSchema = z.object({ root: z.string().min(1), branch: z.string().min(1).max(200), base: z.string().min(1).max(500).optional() });
 export const openWorktreeSchema = z.object({ root: z.string().min(1), path: z.string().min(1).max(4096), adopting: z.boolean().optional() });
 export const removeWorktreeSchema = z.object({ root: z.string().min(1), path: z.string().min(1).max(4096), force: z.boolean().optional() });
+export const reviewForCheckoutSchema = z.object({ root: z.string().min(1), refresh: z.boolean().optional() });
 export const baseBranchesSchema = z.object({ root: z.string().min(1), refresh: z.boolean().optional() });
 export const checkoutSchema = z.object({ root: z.string().min(1), branch: z.string().min(1).max(200) });
 export const fileWriteSchema = z.object({ root: z.string().min(1), path: z.string().min(1).max(4096), content: z.string().max(2 * 1024 * 1024), expectedHash: z.string().max(64).nullable() });

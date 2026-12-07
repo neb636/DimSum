@@ -1,0 +1,83 @@
+import { useEffect, useRef } from "react";
+import type { WidgetProps } from "../../core/widget-registry";
+import type { CodeReview, Workspace } from "../../../shared/models";
+import { isFilesWorkspace } from "../../../shared/files-workspace";
+import { usePreferences } from "../../state/preferences";
+import { useWorkbenchStore } from "../../state/workbench-store";
+import { MergedIcon, PullRequestIcon } from "../../ui/icons";
+import { useSourceControlStatus } from "../source-control/source-control-store";
+import { lookUpReview, STATE_LABELS } from "./review-store";
+
+/** How often the active checkout's open pull request is asked about while the window stays open. */
+const ACTIVE_EVERY_MS = 2 * 60_000;
+/** A push takes a moment to reach the host's pull request. */
+const AFTER_PUSH_MS = 2_500;
+
+export function ReviewIcon({ review, size = 13 }: { review: CodeReview; size?: number }) {
+  return <span className={`review-icon review-${review.state}`}>{review.state === "merged" ? <MergedIcon size={size} /> : <PullRequestIcon size={size} />}</span>;
+}
+
+/**
+ * Keeps a sidebar row's pull request current, and names it on rows whose own name isn't the pull request's title.
+ * Rendered only while the row is in the sidebar, so only shown checkouts are asked about: when they appear, when the
+ * window is focused, when their branch or commit changes, after a push, and on a timer while active with an open one.
+ */
+export function WorkspacePullRequest({ workspaceId }: WidgetProps) {
+  const workspace = useWorkbenchStore((state) => state.workspaces.find((item) => item.id === workspaceId));
+  const active = useWorkbenchStore((state) => state.activeWorkspaceId === workspaceId);
+  const { showPullRequests } = usePreferences();
+  const path = workspace && !isFilesWorkspace(workspace) ? workspace.path : undefined;
+  const status = useSourceControlStatus(showPullRequests ? path : undefined, false)?.status;
+  const review = showPullRequests ? workspace?.review : undefined;
+
+  const previous = useRef<{ branch?: string; head?: string; upstream?: string; ahead: number } | undefined>(undefined);
+  const branch = status?.branch;
+  const head = status?.head;
+  const upstream = status?.upstream;
+  const ahead = status?.ahead ?? 0;
+  const known = Boolean(status);
+  useEffect(() => {
+    if (!showPullRequests || !workspaceId || !known) return;
+    const before = previous.current;
+    previous.current = { branch, head, upstream, ahead };
+    if (!before) { void lookUpReview(workspaceId); return; }
+    if (before.branch === branch && before.head === head && before.upstream === upstream && before.ahead === ahead) return;
+    // Pushed: the same commit is now on the remote, or the branch was just published. The host has news.
+    const pushed = branch === before.branch && head === before.head && ((before.ahead > 0 && ahead === 0) || (!before.upstream && Boolean(upstream)));
+    const timer = setTimeout(() => void lookUpReview(workspaceId, { now: true, refresh: pushed }), pushed ? AFTER_PUSH_MS : 0);
+    return () => clearTimeout(timer);
+  }, [showPullRequests, workspaceId, known, branch, head, upstream, ahead]);
+
+  useEffect(() => {
+    if (!showPullRequests || !workspaceId) return;
+    const focused = () => void lookUpReview(workspaceId);
+    window.addEventListener("focus", focused);
+    return () => window.removeEventListener("focus", focused);
+  }, [showPullRequests, workspaceId]);
+
+  const open = review?.state === "open" || review?.state === "draft";
+  useEffect(() => {
+    if (!showPullRequests || !workspaceId || !active || !open) return;
+    const timer = setInterval(() => { if (document.hasFocus()) void lookUpReview(workspaceId); }, ACTIVE_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [showPullRequests, workspaceId, active, open]);
+
+  if (!review || !workspace) return null;
+  // A worktree's row is already named after its pull request; Local and a lone repository keep their own names.
+  const named = Boolean(workspace.parentId);
+  return <span className={`workspace-review review-${review.state}`} title={`#${review.number} · ${STATE_LABELS[review.state]}\n${review.title}`}>
+    #{review.number}{!named && <> {review.title}</>}
+  </span>;
+}
+
+/** The checkout's pull request in the Source Control panel, opening it on its host. */
+export function PullRequestLink({ workspace, root }: { workspace: Workspace; root: string }) {
+  const { showPullRequests } = usePreferences();
+  const review = showPullRequests && workspace.path === root ? workspace.review : undefined;
+  if (!review) return null;
+  return <a className="review-row" href={review.url} target="_blank" rel="noreferrer" title={`${review.title}\nOpen in the browser`}>
+    <ReviewIcon review={review} size={14} />
+    <span className="review-title">{review.title}</span>
+    <small>#{review.number} · {STATE_LABELS[review.state]}</small>
+  </a>;
+}

@@ -54,6 +54,7 @@ export const IPC = {
   filesWatch: "files:watch",
   filesUnwatch: "files:unwatch",
   filesChanged: "files:changed",
+  reviewForCheckout: "review:for-checkout",
   sourceControlDetect: "source-control:detect",
   sourceControlStatus: "source-control:status",
   sourceControlCommit: "source-control:commit",

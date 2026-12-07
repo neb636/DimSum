@@ -41,6 +41,7 @@ import {
   ptyResizeSchema,
   ptyTerminateSchema,
   workspaceRootSchema,
+  reviewForCheckoutSchema,
   sourceControlActionSchema,
   sourceControlBranchActionSchema,
   sourceControlCommitFileSchema,
@@ -60,6 +61,7 @@ import type { PromptAttachments } from "./prompt-attachments";
 import { PtyManager } from "./pty-manager";
 import type { ResourceMonitor } from "./resource-monitor";
 import type { SourceControlService } from "./source-control/source-control-provider";
+import type { ReviewService } from "./review/review-service";
 import type { WorkspaceFiles, WorkspaceRoots } from "./workspace-files";
 import type { FilePreviews } from "./file-previews";
 
@@ -69,6 +71,7 @@ export interface WorkspaceServices {
   previews: FilePreviews;
   sourceControl: SourceControlService;
   commitMessages: CommitMessages;
+  reviews: ReviewService;
 }
 
 /** File watches are owned by the window that asked for them and end with it. */
@@ -339,6 +342,10 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   });
   listen(IPC.filesWatch, (event, input: unknown) => watches.watch(event.sender, workspaceRootSchema.parse(input).root));
   listen(IPC.filesUnwatch, (event, input: unknown) => watches.unwatch(event.sender, workspaceRootSchema.parse(input).root));
+  handle(IPC.reviewForCheckout, async (_event, input: unknown) => {
+    const { root, refresh } = reviewForCheckoutSchema.parse(input);
+    return workspace.reviews.forCheckout(await allowedRoot(root), refresh);
+  });
   handle(IPC.sourceControlDetect, async (_event, input: unknown) => {
     const root = await allowedRoot(workspaceRootSchema.parse(input).root);
     return Boolean(await workspace.sourceControl.providerFor(root));

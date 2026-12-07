@@ -5,7 +5,7 @@ import { services } from "../../core/services";
 import { useContributions } from "../../core/registry";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { updatePreferences, usePreferences } from "../../state/preferences";
-import { ChevronDownIcon, LockIcon, SparkIcon } from "../../ui/icons";
+import { ChevronDownIcon, LockIcon, PullRequestIcon, SparkIcon } from "../../ui/icons";
 import { SettingsCard, SettingsRow } from "./settings-ui";
 import { relistWorkspaceExtensions } from "../../extensions/workspace-extensions";
 import { useDefaultCli } from "./default-cli";
@@ -14,7 +14,7 @@ export function GeneralSettings() {
   useContributions();
   const [storageNotice, setStorageNotice] = useState("");
   const { agents, current } = useDefaultCli();
-  const { automaticallyNameSessions } = usePreferences();
+  const { automaticallyNameSessions, showPullRequests } = usePreferences();
   const setDefaultAgentProvider = useWorkbenchStore((state) => state.setDefaultAgentProvider);
   // Settings are app-wide; a workspace extension's section shows while its workspace is the active one.
   const activeWorkspaceId = useWorkbenchStore((state) => state.activeWorkspaceId ?? state.workspaces[0]?.id);
@@ -37,6 +37,15 @@ export function GeneralSettings() {
         <span className="settings-row-copy">
           <span className="settings-row-label">Automatically name sessions</span>
           <span className="settings-row-help">Sends text from the first prompt to the Default CLI, which may differ from the session harness.</span>
+        </span>
+        <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
+      </Switch>
+    </SettingsCard>
+    <SettingsCard title="Pull requests" description="Finds each checkout's pull request with the GitHub CLI (gh) and its sign-in, and names worktrees in the sidebar after it." icon={<PullRequestIcon size={16} />}>
+      <Switch className="settings-switch-row" isSelected={showPullRequests} onChange={(enabled) => updatePreferences({ showPullRequests: enabled })}>
+        <span className="settings-row-copy">
+          <span className="settings-row-label">Show pull requests</span>
+          <span className="settings-row-help">Asks GitHub about checkouts shown in the sidebar when they appear, when DimSum is focused, and after a push.</span>
         </span>
         <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
       </Switch>

@@ -28,6 +28,10 @@ import type { PanelProps } from "../../core/panel-registry";
 import { services } from "../../core/services";
 import type { WidgetProps } from "../../core/widget-registry";
 import { useWorkbenchStore } from "../../state/workbench-store";
+import { usePreferences } from "../../state/preferences";
+import { checkoutName } from "../../../shared/workspace-tree";
+import { PullRequestLink } from "../review/PullRequest";
+import { lookUpReview } from "../review/review-store";
 import { Button, IconButton } from "../../ui/controls";
 import { confirmDestructive } from "../../ui/confirm";
 import { ArrowUpIcon, BranchIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, FileIcon, MinusIcon, PlusIcon, RefreshIcon, SparkIcon, UndoIcon } from "../../ui/icons";
@@ -237,7 +241,10 @@ export function SourceControlPanel({ workspace }: PanelProps) {
       <h2>{folderName(root)}</h2>
       <div className="side-panel-actions">
         {status && <SourceControlToolbar root={root} status={status} />}
-        <IconButton label="Refresh changes" onPress={() => reloadSourceControl(root)}><RefreshIcon size={14} /></IconButton>
+        <IconButton label="Refresh changes" onPress={() => {
+          reloadSourceControl(root);
+          if (root === workspace.path) void lookUpReview(workspace.id, { refresh: true });
+        }}><RefreshIcon size={14} /></IconButton>
         {status && <SourceControlMoreMenu root={root} status={status} />}
       </div>
     </div>
@@ -247,6 +254,7 @@ export function SourceControlPanel({ workspace }: PanelProps) {
         {(status.ahead > 0 || status.behind > 0) && <small>↑{status.ahead} ↓{status.behind}</small>}
         <small className="branch-provider">{status.providerLabel}</small>
       </div>
+      <PullRequestLink workspace={workspace} root={root} />
       {activity?.running && <p className="panel-note" role="status">{activity.running}</p>}
       {activity?.error && <div role="alert" className="source-control-error">
         <p className="agent-error">{activity.error}</p>
@@ -297,10 +305,14 @@ export function SourceControlBadge({ workspace }: PanelProps) {
 
 /** Branch name for a workspace row in the sidebar. */
 export function WorkspaceBranch({ workspaceId }: WidgetProps) {
+  const { showPullRequests } = usePreferences();
   const path = useWorkbenchStore((state) => state.workspaces.find((item) => item.id === workspaceId)?.path || undefined);
-  const name = useWorkbenchStore((state) => state.workspaces.find((item) => item.id === workspaceId)?.name);
+  const name = useWorkbenchStore((state) => {
+    const workspace = state.workspaces.find((item) => item.id === workspaceId);
+    return workspace && checkoutName(workspace, showPullRequests);
+  });
   const branch = useSourceControlStatus(path, false)?.status?.branch;
-  // A worktree's row is already named after its branch.
+  // A worktree's row is usually already named after its branch.
   return branch && branch !== name ? <span className="workspace-branch">{branch}</span> : null;
 }
 
