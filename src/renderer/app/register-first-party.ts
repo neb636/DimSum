@@ -26,7 +26,6 @@ import { FilesPanel } from "../features/files/FilesPanel";
 import { registerFileCommands } from "../features/files/file-commands";
 import { CommitFileView } from "../features/source-control/CommitFileView";
 import { registerSourceControlCommands } from "../features/source-control/source-control-commands";
-import { ActiveViewsPanel } from "../features/views/ActiveViewsPanel";
 import { SourceControlBadge, SourceControlPanel, StatusBranch, WorkspaceBranch } from "../features/source-control/SourceControlPanel";
 import { SessionSummary } from "../features/status/StatusItems";
 import { ResourceManager } from "../features/resources/ResourceManager";
@@ -37,7 +36,7 @@ import { activateExtension } from "../extensions/host";
 import { publishWorkbenchEvents } from "./workbench-events";
 import { closeWorkspace, registerWorktrees, supportsWorktrees } from "../features/worktrees/worktrees";
 import { defineExtension, guard, maxLength, nativeCommand, secrets, type ExtensionDefinition } from "@dimsum/sdk";
-import { BranchIcon, CommitIcon, FileIcon, FilesIcon, LayersIcon, TerminalIcon } from "../ui/icons";
+import { BranchIcon, CommitIcon, FileIcon, FilesIcon, TerminalIcon } from "../ui/icons";
 
 
 /** The workbench's own views, panels, menus and commands: an extension like any other, with the same context. */
@@ -106,7 +105,6 @@ const workbench = defineExtension({
     services.sessions.register(cliAgentProvider("codex.cli", "Codex", "OpenAI", CodexMark));
     services.sessions.register(localTerminalProvider);
 
-    ctx.panels.register({ id: "views", label: "Active views", icon: LayersIcon, order: 10, component: ActiveViewsPanel });
     ctx.panels.register({ id: "files", label: "Files", icon: FilesIcon, order: 20, component: FilesPanel });
     ctx.panels.register({ id: "source-control", label: "Source control", icon: BranchIcon, order: 30, component: SourceControlPanel, badge: SourceControlBadge });
 
