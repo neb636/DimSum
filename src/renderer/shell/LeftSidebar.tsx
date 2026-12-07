@@ -84,8 +84,6 @@ function CheckoutRow({ workspace, isLocal, isActive, statuses, menu }: { workspa
   const label = isLocal ? "Local" : checkoutName(workspace, showPullRequests);
   const review = showPullRequests && !isLocal ? workspace.review : undefined;
   // The name a pull request's title replaced (usually the branch) stays in the tooltip.
-  // A finished pull request (Local's too) says so beside the row: the worktree is usually done with.
-  const finished = showPullRequests && (workspace.review?.state === "merged" || workspace.review?.state === "closed") ? workspace.review.state : undefined;
   const tooltip = [review && label, review && `#${review.number} · ${STATE_LABELS[review.state]}`, review && workspace.name, workspace.path].filter(Boolean).join("\n");
   return <TreeItem id={isLocal ? `${LOCAL}${workspace.id}` : workspace.id} textValue={label} hasChildItems={sessions.length > 0}
     className={`checkout-row ${isActive ? "is-active" : ""}`} {...menu.bind(() => workspaceActions(workspace, isLocal))}>
@@ -97,7 +95,6 @@ function CheckoutRow({ workspace, isLocal, isActive, statuses, menu }: { workspa
           {/* Mounted on every row (the widgets keep it current); a row named after its pull request leaves the rest to the tooltip. */}
           <small><WorkspaceMeta workspace={workspace} /></small>
         </span>
-        {finished && <small className={`checkout-review-state review-${finished}`}>{STATE_LABELS[finished]}</small>}
         {!isExpanded && <Hidden sessions={sessions} statuses={statuses} />}
         {menu.overflow(workspaceActions(workspace, isLocal), label)}
       </div>}

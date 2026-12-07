@@ -496,13 +496,10 @@
 
 /* Pull requests: a worktree row's icon, and its number beside the branch. */
 .review-icon { display: inline-grid; place-items: center; }
-.review-open { color: var(--wb-status-ready); }
-.review-draft { color: var(--wb-text-muted); }
-.review-merged { color: var(--wb-status-merged); }
-.review-closed { color: var(--wb-status-error); }
+.review-open { color: var(--wb-review-open); }
+.review-draft { color: var(--wb-review-draft); }
+.review-merged { color: var(--wb-review-merged); }
+.review-closed { color: var(--wb-review-closed); }
 .tree-label small .workspace-review { color: var(--wb-text-muted); }
 .tree-label small .workspace-branch + .workspace-review::before { content: "·"; margin: 0 0.35em; }
 .is-named-by-review .tree-label small { display: none; }
-/* A merged or closed pull request labels its checkout's row, where a session row shows its status. */
-.checkout-review-state { flex: none; font-size: var(--wb-font-size-xs); font-weight: 500; white-space: nowrap; }
-.checkout-review-state.review-closed { color: var(--wb-text-muted); }

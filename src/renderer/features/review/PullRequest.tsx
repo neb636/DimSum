@@ -4,7 +4,7 @@ import type { CodeReview, Workspace } from "../../../shared/models";
 import { isFilesWorkspace } from "../../../shared/files-workspace";
 import { usePreferences } from "../../state/preferences";
 import { useWorkbenchStore } from "../../state/workbench-store";
-import { MergedIcon, PullRequestIcon } from "../../ui/icons";
+import { MergedIcon, PullRequestClosedIcon, PullRequestDraftIcon, PullRequestIcon } from "../../ui/icons";
 import { useSourceControlStatus } from "../source-control/source-control-store";
 import { lookUpReview, STATE_LABELS } from "./review-store";
 
@@ -13,8 +13,12 @@ const ACTIVE_EVERY_MS = 2 * 60_000;
 /** A push takes a moment to reach the host's pull request. */
 const AFTER_PUSH_MS = 2_500;
 
+/** GitHub's icon for each pull request state, coloured as GitHub colours it. */
+const STATE_ICONS = { open: PullRequestIcon, draft: PullRequestDraftIcon, merged: MergedIcon, closed: PullRequestClosedIcon };
+
 export function ReviewIcon({ review, size = 13 }: { review: CodeReview; size?: number }) {
-  return <span className={`review-icon review-${review.state}`}>{review.state === "merged" ? <MergedIcon size={size} /> : <PullRequestIcon size={size} />}</span>;
+  const Icon = STATE_ICONS[review.state];
+  return <span className={`review-icon review-${review.state}`}><Icon size={size} /></span>;
 }
 
 /**
