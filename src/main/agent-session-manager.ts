@@ -42,6 +42,8 @@ interface Session {
   resized: boolean;
   /** What the CLI reports about itself, when its adapter reads that; the window title may show it is starting up. */
   reportedState?: "idle" | "working";
+  /** The prompt being delivered, from its paste until Enter. */
+  pasted?: string;
   title: string;
   conversationId?: string;
   /** The footer's mode when the CLI first took prompts; leaving Plan returns to it. */
@@ -242,6 +244,7 @@ export class AgentSessionManager {
         if (index > 0 && index < submission.paste.length - 1) await sleep(PASTE_CHUNK_PAUSE_MS);
       }
       // Wait for the native input editor to acknowledge a draft, not just a delay.
+      s.pasted = request.prompt;
       const pasted = await this.waitFor(s, () => s.status.inputState === "draft", 2000);
       if (!pasted) throw new Error("Prompt may be pasted. Inspect the terminal before sending again.");
       // Let the editor finish taking the paste before Enter.
@@ -253,6 +256,7 @@ export class AgentSessionManager {
       stage = "enter";
       s.submittedAtEnter = s.submitted;
       s.process.write("\r");
+      s.pasted = undefined;
       s.inputWasEdited = false;
       s.interrupted = false;
       // A CLI that is still busy, such as finishing startup, may hold the submitted draft until it can accept it.
@@ -278,7 +282,7 @@ export class AgentSessionManager {
     } catch (error) {
       // A failed mode switch stops before the prompt is pasted: nothing was sent, though the CLI's mode may have moved.
       return { outcome: stage === "none" || stage === "mode" ? "not-sent" : "uncertain", stage, message: error instanceof Error ? error.message : String(error) };
-    } finally { s.sending = false; }
+    } finally { s.sending = false; s.pasted = undefined; }
   }
 
   input(id: string, data: string, owner: WebContents): void {
@@ -513,7 +517,7 @@ export class AgentSessionManager {
     const lines = Array.from({ length: s.terminal.rows }, (_, i) => buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? "");
     return { lines, cursorLine: lines[buffer.cursorY] ?? "", cursorX: buffer.cursorX, cursorY: buffer.cursorY,
       cursorCellDim: Boolean(buffer.getLine(buffer.baseY + buffer.cursorY)?.getCell(buffer.cursorX)?.isDim()),
-      inputWasEdited: s.inputWasEdited, bracketedPaste: s.terminal.modes.bracketedPasteMode, reportedState: s.reportedState };
+      inputWasEdited: s.inputWasEdited, bracketedPaste: s.terminal.modes.bracketedPasteMode, reportedState: s.reportedState, pasted: s.pasted };
   }
   private emitPending(s: Session): void {
     clearTimeout(s.dataTimer);

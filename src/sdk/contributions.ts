@@ -52,7 +52,7 @@ export interface ViewDefinition {
   listInSidebar?: boolean;
   /** The tab's title is in italics (a preview tab, replaced by the next one). */
   isPreview?: (view: WorkbenchView) => boolean;
-  /** Extra view actions shared by tabs, sidebar rows, and Active views, after the close group. */
+  /** Extra view actions shared by tabs and sidebar rows, after the close group. */
   tabMenu?: (view: WorkbenchView) => { id: string; label: string; run: () => void }[];
   /** The person clicked this view's tab or list row, or the app reopened on it; showing it some other way doesn't count. */
   onActivate?: (view: WorkbenchView) => void;
@@ -148,7 +148,14 @@ export interface ContextAction {
 export interface TextSelection { location: FileLocation; text: string; fromLine: number; toLine: number }
 
 export type MenuContext =
-  | { kind: "workspace"; workspace: Workspace }
+  | {
+    kind: "workspace"; workspace: Workspace;
+    /**
+     * The menu is for the repository's own checkout, listed as Local beside its worktrees, not for the workspace with
+     * its worktrees: leave out what acts on the whole workspace, such as removing it.
+     */
+    local?: boolean;
+  }
   | { kind: "view"; workspace: Workspace; view: WorkbenchView }
   | { kind: "file"; workspace: Workspace; location: FileLocation; directory: boolean; available?: boolean; line?: number }
   | { kind: "selection"; workspace: Workspace; selection: TextSelection };

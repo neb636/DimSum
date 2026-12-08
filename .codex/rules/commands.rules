@@ -113,7 +113,7 @@ prefix_rule(
     justification = "No admin commands from Codex.",
 )
 
-# --- Opening a PR is expected work (ship skill) ---
+# --- Opening a PR is expected work (ship-pr skill) ---
 prefix_rule(pattern = ["gh", "pr", "create"], decision = "allow")
 prefix_rule(pattern = ["npx", "electron"], decision = "allow")
 prefix_rule(pattern = ["npx", "eslint"], decision = "allow")

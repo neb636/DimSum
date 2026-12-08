@@ -1,15 +1,17 @@
 import { create } from "zustand";
+import { getPreferences } from "../../state/preferences";
 import type { AgentDeliveryResult, AgentModelSettings, AgentPromptRequest, AgentViewState, PromptAttachment } from "../../../shared/models";
 import { resumeRequest, savedConversation } from "../../../shared/agent-conversations";
 import { attachmentsPrompt, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from "../../../shared/prompt-attachments";
 import { resetSelections, resolveOptions, type PromptSelections } from "../../../shared/prompt-options";
+import { sessionTitleDraft } from "../../../shared/session-title";
 import type { AssembledPrompt } from "../../core/prompt-assembler";
 import { createId } from "../../core/id";
 import { errorMessage } from "../../core/errors";
 import { services } from "../../core/services";
 import { closeAgentRuntime, isUnusedConversation, markAgentPrompted, startAgentRuntime, untilSubmittable, useAgentRuntimes, type AgentRuntime } from "../../core/agent-runtimes";
 import { useWorkbenchStore } from "../../state/workbench-store";
-import { modelSettings, needsModelChoice, rememberAgentModels, useDefaultHarness } from "./agent-models";
+import { modelSettings, needsModelChoice, rememberAgentModels, workspaceHarness } from "./agent-models";
 import { confirmDestructive } from "../../ui/confirm";
 import { SendIcon } from "../../ui/icons";
 import { createElement } from "react";
@@ -26,6 +28,10 @@ export interface PromptHistoryEntry {
   outcome: AgentDeliveryResult["outcome"] | "saved";
   message: string;
 }
+interface FirstTitle {
+  fallback: string;
+  draft?: string;
+}
 interface ComposerRuntime {
   history: PromptHistoryEntry[];
   sending: boolean;
@@ -34,7 +40,7 @@ interface ComposerRuntime {
   attaching: number;
   result?: AgentDeliveryResult;
   /** An uncertain delivery whose Enter went: main may still see the CLI take it (`confirmedDeliveries` rises). */
-  unconfirmed?: { entryId: string; revision: number; controller: AgentRuntime["controller"]; confirmedBefore: number };
+  unconfirmed?: { entryId: string; revision: number; controller: AgentRuntime["controller"]; confirmedBefore: number; firstTitle?: FirstTitle };
   resumeError?: string;
 }
 const emptyRuntime: ComposerRuntime = { history: [], sending: false, launching: false, attaching: 0 };
@@ -63,13 +69,14 @@ export function patchComposer(target: ComposerTarget, patch: Pick<AgentViewState
 export function setPromptSelections(target: ComposerTarget, promptSelections: PromptSelections): void {
   patchView(target, { promptSelections });
 }
-/** The agent harness this composer sends to: the running CLI's, else the one chosen for the view, else the default. */
+/** The agent harness this composer sends to: the running CLI's, else the one chosen for the view, else the workspace's. */
 export function harnessOf(target: ComposerTarget): string | undefined {
-  return useAgentRuntimes.getState().sessions[target.viewId]?.providerId ?? stateFor(target)?.providerId ?? useDefaultHarness.getState().id;
+  return useAgentRuntimes.getState().sessions[target.viewId]?.providerId ?? stateFor(target)?.providerId ?? workspaceHarness(current(target).workspaceId);
 }
-/** The composer menus for this view, with what their conditions may ask about. */
+/** The composer menus for this view, with what their conditions may ask about. Menus hidden in Settings are left out. */
 export function promptMenusFor(target: ComposerTarget) {
-  return services.promptMenus.resolve({ ...target, providerId: harnessOf(target) });
+  const hidden = new Set(getPreferences().composer.hiddenMenus);
+  return services.promptMenus.resolve({ ...target, providerId: harnessOf(target) }).filter(({ menu }) => !hidden.has(menu.id));
 }
 function exists(target: ComposerTarget): boolean {
   const { workspaceId, viewId } = current(target);
@@ -196,15 +203,27 @@ function titleFromPrompt(draft: string): string {
   return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
 }
 
+function nameSession(target: ComposerTarget, controller: AgentRuntime["controller"], { fallback, draft }: FirstTitle): void {
+  const runtime = useAgentRuntimes.getState().sessions[target.viewId];
+  if (runtime?.controller !== controller || !stateFor(target)?.autoTitle) return;
+  const store = useWorkbenchStore.getState();
+  store.renameView(current(target).workspaceId, target.viewId, fallback);
+  patchView(target, { autoTitle: false });
+  if (!draft || runtime.settings === undefined || !getPreferences().automaticallyNameSessions) return;
+  void window.workbench.agent.generateTitle(draft, store.defaultAgentProviderId).then((title) => {
+    if (!title || !getPreferences().automaticallyNameSessions || useAgentRuntimes.getState().sessions[target.viewId]?.controller !== controller) return;
+    const { workspaceId, viewId } = current(target);
+    const latest = useWorkbenchStore.getState();
+    const view = latest.workspaces.find((item) => item.id === workspaceId)?.views.find((item) => item.id === viewId);
+    if (view?.title === fallback) latest.renameView(workspaceId, viewId, title);
+  }).catch(() => { /* Keep the excerpt if Built-in AI is unavailable. */ });
+}
+
 /** After the CLI takes a prompt: menus reset, the view is titled, and the composer clears unless edited meanwhile. */
-function finishSubmitted(target: ComposerTarget, draft: string, revision: number, prompt: string): void {
+function finishSubmitted(target: ComposerTarget, controller: AgentRuntime["controller"], revision: number, prompt: string, firstTitle?: FirstTitle): void {
   services.events.emit("prompt.sent", { ...current(target), providerId: useAgentRuntimes.getState().sessions[target.viewId]?.providerId, prompt });
   resetMenusAfterSend(target);
-  if (stateFor(target)?.autoTitle && draft.trim()) {
-    const { workspaceId, viewId } = current(target);
-    useWorkbenchStore.getState().renameView(workspaceId, viewId, titleFromPrompt(draft));
-    patchView(target, { autoTitle: false });
-  }
+  if (firstTitle) nameSession(target, controller, firstTitle);
   if ((stateFor(target)?.composerRevision ?? 0) === revision) {
     patchComposer(target, { draft: "", attachments: [], intent: "default" });
   }
@@ -220,7 +239,7 @@ function confirmLate(target: ComposerTarget): void {
   const history = composer.history.map((item) => item.id === pending.entryId ? { ...item, outcome: "submitted" as const, message } : item);
   const entry = history.find((item) => item.id === pending.entryId);
   updateRuntime(target.viewId, { unconfirmed: undefined, history, result: { outcome: "submitted", stage: "enter", message } });
-  if (exists(target)) finishSubmitted(target, entry?.draft ?? "", pending.revision, entry?.preview.content ?? "");
+  if (exists(target)) finishSubmitted(target, pending.controller, pending.revision, entry?.preview.content ?? "", pending.firstTitle);
 }
 function confirmLateDeliveries(): void {
   useAgentRuntimes.subscribe((state, previous) => {
@@ -307,6 +326,8 @@ export function registerComposerContributions(): void {
       });
       if (!send || !exists(target) || (stateFor(target)?.composerRevision ?? 0) !== revision) return;
     }
+    // A warning approved for the session does not also authorize sending the draft to the Default CLI.
+    const firstTitle = state.autoTitle ? { fallback: titleFromPrompt(entry.draft), draft: warnings.length ? undefined : sessionTitleDraft(entry.draft) } : undefined;
     updateRuntime(target.viewId, { sending: true, result: undefined, unconfirmed: undefined });
     const confirmedBefore = useAgentRuntimes.getState().sessions[target.viewId]?.status?.confirmedDeliveries ?? 0;
     let result: AgentDeliveryResult;
@@ -314,13 +335,13 @@ export function registerComposerContributions(): void {
     catch { result = { outcome: "uncertain", stage: "unknown", message: "Delivery could not be confirmed. Inspect the terminal before retrying." }; }
     if (!exists(target)) return;
     remember(target.viewId, { ...entry, outcome: result.outcome, message: result.message });
-    const unconfirmed = result.outcome === "uncertain" && result.stage === "enter" ? { entryId: entry.id, revision, controller: runtime.controller, confirmedBefore } : undefined;
+    const unconfirmed = result.outcome === "uncertain" && result.stage === "enter" ? { entryId: entry.id, revision, controller: runtime.controller, confirmedBefore, firstTitle } : undefined;
     updateRuntime(target.viewId, { sending: false, result, unconfirmed });
     if (result.outcome !== "not-sent") markAgentPrompted(target.viewId);
     // The CLI may already have taken it while the result was on its way.
     if (unconfirmed) confirmLate(target);
     if (result.outcome !== "submitted") return;
-    finishSubmitted(target, entry.draft, revision, entry.preview.content);
+    finishSubmitted(target, runtime.controller, revision, entry.preview.content, firstTitle);
   });
   // The CLI starts when the first prompt is sent: prepare its folder, launch it, wait for its input, then deliver.
   // `providerId` is the harness shown as selected, which may be a default that was never saved to the view.
@@ -335,6 +356,7 @@ export function registerComposerContributions(): void {
     if (provider?.kind !== "agent") { notSent(target.viewId, "Choose an available harness first."); return; }
     if (!reopen && needsModelChoice(provider.id, state.modelSettings?.[provider.id])) { notSent(target.viewId, "Choose a model first."); return; }
     if (state.providerId !== provider.id) patchView(target, { providerId: provider.id });
+    if (!reopen) useWorkbenchStore.getState().rememberAgentProvider(workspace.id, provider.id);
     updateRuntime(target.viewId, { launching: true, result: undefined, resumeError: undefined });
     try {
       const cwd = await prepareSessionFolder(target, Boolean(reopen));

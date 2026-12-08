@@ -1,13 +1,14 @@
 import { imagePreview } from "./image-previews";
+import { windowBackground } from "./appearance";
 import { mergePersonalFiles } from "./worktree-adoption";
-import { withConversations } from "./worktree-conversations";
+import { hasConversations, withConversations } from "./worktree-conversations";
 import { worktreeContainer } from "./worktree-location";
 import type { AgentProviderAdapter } from "./agent-provider";
-import { app, dialog, ipcMain, shell, Menu, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, Menu, type WebContents } from "electron";
 import { promises as fs } from "node:fs";
 import { FileOperations } from "./file-operations";
 import { basename, join } from "node:path";
-import { authorizeWorkspaceExecution, revokeExecutionTrust } from "./workspace-trust";
+import { authorizeWorkspaceExecution, isWorkspaceTrusted, loadExecutionTrust, revokeExecutionTrust } from "./workspace-trust";
 import { assertInputBudget } from "../shared/input-budget";
 import { assertAppSender } from "./security";
 import { IPC } from "../shared/ipc";
@@ -33,12 +34,14 @@ import {
   fileSearchSchema,
   fileWriteSchema,
   generateCommitMessageSchema,
+  generateSessionTitleSchema,
   persistedStateSchema,
   ptyCreateOptionsSchema,
   ptyInputSchema,
   ptyResizeSchema,
   ptyTerminateSchema,
   workspaceRootSchema,
+  reviewForCheckoutSchema,
   sourceControlActionSchema,
   sourceControlBranchActionSchema,
   sourceControlCommitFileSchema,
@@ -46,15 +49,19 @@ import {
   sourceControlHistorySchema,
   sourceControlPathsSchema,
   sourceControlStashActionSchema,
+  themePreferenceSchema,
 } from "../shared/schemas";
 import type { FilesChangedEvent } from "../shared/models";
 import { AgentSessionManager } from "./agent-session-manager";
 import type { CommitMessages } from "./internal-ai/commit-message";
+import type { InternalAiService } from "./internal-ai/internal-ai-service";
+import { generateSessionTitle } from "./internal-ai/session-title";
 import { loadState, saveState, saveStateNow } from "./persistence";
 import type { PromptAttachments } from "./prompt-attachments";
 import { PtyManager } from "./pty-manager";
 import type { ResourceMonitor } from "./resource-monitor";
 import type { SourceControlService } from "./source-control/source-control-provider";
+import type { ReviewService } from "./review/review-service";
 import type { WorkspaceFiles, WorkspaceRoots } from "./workspace-files";
 import type { FilePreviews } from "./file-previews";
 
@@ -64,6 +71,7 @@ export interface WorkspaceServices {
   previews: FilePreviews;
   sourceControl: SourceControlService;
   commitMessages: CommitMessages;
+  reviews: ReviewService;
 }
 
 /** File watches are owned by the window that asked for them and end with it. */
@@ -164,9 +172,13 @@ export function handle(channel: string, listener: (event: Electron.IpcMainInvoke
   });
 }
 
-export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSessionManager, workspace: WorkspaceServices, attachments: PromptAttachments, resources: ResourceMonitor, agentProviders: readonly AgentProviderAdapter[]): void {
+export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSessionManager, workspace: WorkspaceServices, attachments: PromptAttachments, resources: ResourceMonitor, agentProviders: readonly AgentProviderAdapter[], internalAi: InternalAiService): void {
   resolveExecutionRoot = (root) => workspace.roots.resolve(root);
   handle(IPC.revokeExecutionTrust, () => revokeExecutionTrust());
+  handle(IPC.appSetTheme, (_event, input) => {
+    nativeTheme.themeSource = themePreferenceSchema.parse(input);
+    for (const window of BrowserWindow.getAllWindows()) window.setBackgroundColor(windowBackground());
+  });
   handle(IPC.storageMaintenance, async (_event, prune) => {
     if (typeof prune !== "boolean") throw new Error("Invalid maintenance request.");
     if (prune) {
@@ -330,6 +342,10 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   });
   listen(IPC.filesWatch, (event, input: unknown) => watches.watch(event.sender, workspaceRootSchema.parse(input).root));
   listen(IPC.filesUnwatch, (event, input: unknown) => watches.unwatch(event.sender, workspaceRootSchema.parse(input).root));
+  handle(IPC.reviewForCheckout, async (_event, input: unknown) => {
+    const { root, refresh } = reviewForCheckoutSchema.parse(input);
+    return workspace.reviews.forCheckout(await allowedRoot(root), refresh);
+  });
   handle(IPC.sourceControlDetect, async (_event, input: unknown) => {
     const root = await allowedRoot(workspaceRootSchema.parse(input).root);
     return Boolean(await workspace.sourceControl.providerFor(root));
@@ -421,6 +437,19 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     await Promise.all([ptyManager.terminateIn(folder), agentSessionManager.terminateIn(folder), ptyManager.terminateIn(match.path), agentSessionManager.terminateIn(match.path)]);
     await workspace.sourceControl.removeWorktree(allowed, match.path, Boolean(force));
   });
+  handle(IPC.sourceControlRemoveUnusedWorktree, async (_event, input: unknown) => {
+    const { root, path: requested } = workspaceRootSchema.extend({ path: removeWorktreeSchema.shape.path }).parse(input);
+    const allowed = await allowedRoot(root);
+    // Tidying up after a close runs git, but never asks for trust: a repository no longer trusted keeps the checkout.
+    await loadExecutionTrust();
+    if (!isWorkspaceTrusted(allowed)) return false;
+    const match = await listedWorktree(allowed, requested);
+    const folder = await fs.realpath(match.path);
+    await Promise.all([ptyManager.terminateIn(folder), agentSessionManager.terminateIn(folder), ptyManager.terminateIn(match.path), agentSessionManager.terminateIn(match.path)]);
+    // An agent conversation there, even one from before the app last started, is work worth keeping the checkout for.
+    if (await hasConversations(agentProviders, [...new Set([match.path, folder])])) return false;
+    return workspace.sourceControl.removeUnusedWorktree(allowed, match.path);
+  });
   handle(IPC.sourceControlBranches, async (_event, input: unknown) =>
     workspace.sourceControl.branches(await allowedRoot(workspaceRootSchema.parse(input).root)));
   handle(IPC.sourceControlBaseBranches, async (_event, input: unknown) => {
@@ -481,6 +510,10 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   handle(IPC.agentSendPrompt, (event, input: unknown) => {
     const parsed = agentPromptSchema.parse(input);
     return agentSessionManager.sendPrompt(parsed.sessionId, { prompt: parsed.prompt, intent: parsed.intent }, event.sender);
+  });
+  handle(IPC.agentGenerateTitle, (_event, input) => {
+    const { draft, providerId } = generateSessionTitleSchema.parse(input);
+    return generateSessionTitle(internalAi, draft, providerId).catch(() => null);
   });
   listen(IPC.agentInterrupt, (event, input: unknown) => {
     agentSessionManager.interrupt(agentSessionActionSchema.parse(input).sessionId, event.sender);

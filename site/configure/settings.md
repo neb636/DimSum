@@ -1,21 +1,31 @@
 # Settings
 
-Open Settings with the button at the bottom of the left sidebar. It has three tabs.
+Open Settings with the button at the bottom of the left sidebar. It fills the window: choose a section in its sidebar, and press **Done** or <kbd>Esc</kbd> to go back. Appearance and composer changes apply at once.
 
 ## General
 
-The General tab groups its settings into **Built-in AI**, **Storage and trust** and **AI usage**.
+The General section groups its settings into **Built-in AI**, **Pull requests**, **Storage and trust** and **AI usage**.
 
-- **Default CLI**: the agent CLI used for DimSum's own AI actions, such as writing commit messages. Agent sessions don't use it: you choose a harness each time you start one.
+- **Default CLI** runs DimSum’s built-in AI actions, including writing commit messages and naming sessions. You choose the agent session’s harness separately.
+- **Automatically name sessions** is on by default. DimSum uses the Default CLI to generate a short title from up to 8,000 characters of the first submitted composer draft. The title request excludes attachments and instructions added by the composer. Turning this off keeps the first-line excerpt for new sessions.
+- **Show pull requests** is on by default. DimSum asks GitHub, through the GitHub CLI (`gh`), for the pull request of each checkout shown in the sidebar, names worktrees after it, and links it from the Source control panel. Turn it off and DimSum never runs `gh`. See [Pull requests](/guide/source-control#pull-requests).
 - **Remove attachments for closed views**: deletes attachment copies that belong to views you have closed. Attachments for open views are kept so their conversations still work.
 - **Reset workspace execution trust**: forgets which workspaces you trusted. See [Workspace trust](/guide/trust).
 - **AI usage**: show or hide the plan-usage meter, and choose which CLIs it shows. See [AI usage and resources](/guide/ai-usage-resources).
 
-Extensions can add their own sections to this tab; each shows as its own group.
+Extensions can add their own groups to this section.
 
 ## Appearance
 
-DimSum follows your Mac's appearance: it is light or dark as System Settings ▸ Appearance is, and switches when that changes. Terminals and the file viewer stay dark in both.
+- **Theme**: **Light**, **Dark**, or **System**, which follows your Mac's appearance (System Settings ▸ Appearance) and switches when it does. Terminals and the file editor stay dark in every theme.
+- **Terminal**: the font and size of terminals and agent sessions. Open terminals change at once.
+- **File editor**: the font and size of files opened in a tab and of commit diffs, and the syntax theme, which also colors Markdown previews. Choose from **Gatito** (the default), **One Dark Pro**, **Dracula**, **Tokyo Night**, **Night Owl**, **One Monokai** and **DimSum**, DimSum's original palette. Each is DimSum's closest match to the VS Code theme of that name; each card shows a sample in its colors.
+
+The font lists show the monospace fonts installed on your Mac; **System (SF Mono)** is the default.
+
+## Prompt composer
+
+Show or hide each menu under the prompt, such as **Persona** and **Instructions**. A hidden menu adds nothing to your prompts, even if something was chosen in it, until you show it again. Menus that extensions add are listed here too.
 
 ## Personas
 

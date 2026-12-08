@@ -4,7 +4,7 @@ An agent session runs a coding agent's own CLI in a terminal, with DimSum's comp
 
 ## The launcher
 
-A new agent session view opens on the launcher. Choose the **coding harness**, where it should **run** (the current checkout or a new worktree), and a **model** if the composer offers a model picker. Then select **Start session**, or **Resume previous…** to pick up a saved conversation from that CLI. See [Your first session](/first-session) for a step-by-step walkthrough.
+A new agent session view opens on the launcher. Choose the **coding harness** (it starts as the one you last chose in this workspace or its worktrees), where it should **run** (the checkout it was opened in, or a new worktree that it moves into when it starts), and a **model** if the composer offers a model picker. Then select **Start session**, or **Resume previous…** to pick up a saved conversation from that CLI. See [Your first session](/first-session) for a step-by-step walkthrough.
 
 ## GitHub Copilot CLI
 
@@ -25,6 +25,8 @@ The composer toolbar has:
 Changing the model of a running session offers **Restart with…**, which restarts the CLI with the new model. The list of models is refreshed from each CLI about every 30 minutes.
 
 Press <kbd>⌘</kbd><kbd>Enter</kbd> to send. Plain <kbd>Enter</kbd> adds a new line.
+
+When the CLI accepts the first composer prompt in a new session, DimSum shows an excerpt in the sidebar and tab. Built-in AI generates a short title in the background, and the title is saved with the view. If generation fails or sending raised a warning, the excerpt stays visible. See [Built-in AI settings](/configure/settings) to choose the CLI or turn automatic naming off.
 
 ## Attachments
 
@@ -59,6 +61,16 @@ Select code in a file and press <kbd>⌘</kbd><kbd>L</kbd>, or choose **Send to 
 ## Links in the terminal
 
 File paths in the agent's output are links. Click one to open the file at that line.
+
+Web links the agent prints open in your default browser, including long ones that wrap onto the next lines. The first time you click one in a workspace, DimSum asks before opening it. Choose **Open Link** and later links in that workspace open without asking. Choose **Cancel** and DimSum asks again next time.
+
+## What agents know about DimSum
+
+Every agent session DimSum starts carries a two-sentence note: it is running inside DimSum, and before changing DimSum itself it should read DimSum's agent reference. The reference is a few short files that ship with DimSum and explain how to add or edit [instructions](/guide/personas-instructions#instructions), turn [extensions](/extend/) off or on, and build an extension. The agent reads a file only when your request needs it, so the note is all that sits in its context otherwise.
+
+So you can ask the agent directly, for example "add a repo instruction called Run e2e tests that tells you to run `npm run e2e` before finishing". It writes the option into `.dimsum/instructions.json`, or into `.dimsum/instructions.local.json` if you say it's just for you, and the option appears in the Instructions menu.
+
+The note is passed when the CLI starts (see [Harnesses](/reference/harnesses)), not written to the CLI's configuration. Sessions you start outside DimSum don't get it. The reference's path is also in `$DIMSUM_REFERENCE` in every terminal; see [Environment variables](/configure/environment#inside-sessions-and-terminals).
 
 ## Closing and stopping
 

@@ -7,7 +7,7 @@ import type {
   SourceControlCommitFile, SourceControlCommitFileContents, SourceControlHistory, SourceControlOperation, SourceControlStash, SourceControlStashAction, WorktreeDetails,
 } from "../../shared/models";
 import { executablePath } from "../executables";
-import type { PendingChanges, ProviderStatus, SourceControlProvider } from "../source-control/source-control-provider";
+import type { CheckoutHead, PendingChanges, ProviderStatus, SourceControlProvider } from "../source-control/source-control-provider";
 
 const OUTPUT_LIMIT = 8 * 1024 * 1024;
 const CHANGE_LIMIT = 5_000;
@@ -460,6 +460,37 @@ export class GitSourceControlProvider implements SourceControlProvider {
     await this.git(root, ["worktree", "remove", ...(force ? ["--force"] : []), "--", worktree]);
   }
 
+  /**
+   * The checkout's HEAD reflog starts where `git worktree add` made it, from nothing (it may log a no-op reset there
+   * too); every commit, reset or checkout since adds an entry. While that first entry is still there, none points
+   * anywhere else or switched branches, HEAD is still where it started and there are no files git doesn't track
+   * (ignored ones included, which `git worktree remove` would delete too) or tracked files status can't see (marked
+   * skip-worktree or assume-unchanged), the checkout was never used. Its branch goes
+   * too, only while it still points where it started.
+   */
+  async removeUnusedWorktree(root: string, worktree: string): Promise<boolean> {
+    const gitDir = (await this.git(worktree, ["rev-parse", "--absolute-git-dir"])).trim();
+    const entries = (await readFile(path.join(gitDir, "logs", "HEAD"), "utf8").catch(() => "")).split("\n").filter(Boolean)
+      .map((line) => ({ from: line.split(" ")[0], to: line.split(" ")[1], message: line.split("\t")[1] ?? "" }));
+    const created = entries[0]?.to;
+    // An expired creation entry leaves a later one first, which doesn't start from nothing.
+    if (!created || !/^0+$/.test(entries[0].from) || entries.some((entry) => entry.to !== created || entry.message.startsWith("checkout:"))) return false;
+    const [head, branch, { changes }, ignored, tracked] = await Promise.all([
+      this.git(worktree, ["rev-parse", "HEAD"]).then((output) => output.trim()),
+      this.git(worktree, ["symbolic-ref", "-q", "HEAD"]).then((output) => output.trim(), () => ""),
+      this.status(worktree),
+      this.git(worktree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]),
+      // -v tags skip-worktree files "S" and assume-unchanged ones in lowercase: edits there don't show in status.
+      this.git(worktree, ["ls-files", "-v", "-z"]),
+    ]);
+    const hidden = tracked.split("\0").some((entry) => entry && (entry[0] === "S" || entry[0] !== entry[0].toUpperCase()));
+    if (head !== created || changes.length || ignored.length || hidden) return false;
+    // Without --force, git itself still refuses a checkout that has changes after all.
+    await this.git(root, ["worktree", "remove", "--", worktree]);
+    if (branch.startsWith("refs/heads/")) await this.git(root, ["update-ref", "-d", branch, created]).catch(() => undefined);
+    return true;
+  }
+
   /** The ref comes from the renderer, so it must name an existing branch; one on origin is first brought up to date. */
   private async prepareBase(root: string, base: string): Promise<void> {
     if (!/^refs\/(heads|remotes)\/./.test(base)) throw new Error("Choose a branch to create the worktree from.");
@@ -576,6 +607,45 @@ export class GitSourceControlProvider implements SourceControlProvider {
         if ((output.match(/\n/g)?.length ?? 0) >= SEARCH_MATCHES) { limited = true; child.kill(); }
       });
     });
+  }
+
+  async head(root: string): Promise<CheckoutHead> {
+    const [branch, commit] = await Promise.all([
+      this.git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]).then((output) => output.trim(), () => ""),
+      this.git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]).then((output) => output.trim(), () => ""),
+    ]);
+    const head: CheckoutHead = {};
+    if (branch) head.branch = branch;
+    if (COMMIT_ID.test(commit)) head.commit = commit;
+    if (branch) {
+      // The remote and the name there, which can differ from the local branch's.
+      const [remote, merge] = (await this.git(root, ["for-each-ref", "--format=%(upstream:remotename)%00%(upstream)", `refs/heads/${branch}`]).catch(() => "")).trim().split("\0");
+      const prefix = `refs/remotes/${remote}/`;
+      if (remote && merge?.startsWith(prefix)) head.upstream = { remote, branch: merge.slice(prefix.length) };
+    }
+    // Only a candidate that exists counts; the base picker's fallback to the current branch says nothing about it.
+    for (const candidate of await this.defaultBranchCandidates(root)) {
+      const ref = candidate.includes("/") ? `refs/remotes/${candidate}` : `refs/heads/${candidate}`;
+      if (await this.git(root, ["show-ref", "--verify", "--quiet", ref]).then(() => true, () => false)) {
+        head.defaultBranch = candidate.includes("/") ? candidate.slice(candidate.indexOf("/") + 1) : candidate;
+        break;
+      }
+    }
+    return head;
+  }
+
+  async remotes(root: string): Promise<{ name: string; url: string }[]> {
+    const remotes: { name: string; url: string }[] = [];
+    for (const line of (await this.git(root, ["remote", "-v"])).split("\n")) {
+      const match = /^(\S+)\s+(\S+)\s+\(fetch\)$/.exec(line.trim());
+      if (match) remotes.push({ name: match[1], url: match[2] });
+    }
+    return remotes;
+  }
+
+  async isAncestor(root: string, ancestor: string, descendant: string): Promise<boolean> {
+    if (!COMMIT_ID.test(ancestor) || !COMMIT_ID.test(descendant)) return false;
+    return this.git(root, ["merge-base", "--is-ancestor", ancestor, descendant]).then(() => true, () => false);
   }
 
   /** origin's default branch when the remote says, then the usual names. */

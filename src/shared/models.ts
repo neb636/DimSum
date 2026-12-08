@@ -28,12 +28,45 @@ export interface Workspace {
    * and is listed under that workspace in the sidebar, beside its local checkout.
    */
   parentId?: string;
+  /**
+   * A worktree made here (New worktree) that no agent session has worked in yet. Closing it while it is still unused
+   * deletes its checkout and branch, when its source control also shows nothing done there.
+   */
+  unused?: boolean;
   /** A PNG data URL shown instead of the folder icon. */
   icon?: string;
   /** Global or shared instructions the person turned off in this workspace. */
   disabledInstructionIds?: string[];
+  /** The person said yes to opening a web link from this workspace's terminals, so later links open without asking. */
+  opensWebLinks?: boolean;
+  /** The harness last chosen for an agent session here; new sessions start with it. Kept on the repository, not its worktrees. */
+  agentProviderId?: string;
+  /**
+   * The pull request (or other code review) last found for this checkout's branch, kept so the sidebar can name the
+   * checkout after it at once, offline, or while the host can't be asked. Missing when none was found.
+   */
+  review?: CodeReview;
   views: WorkbenchView[];
   activeViewId?: string;
+}
+
+/** A pull request, or a code host's equivalent, opened from a checkout's branch. */
+export interface CodeReview {
+  /** The host's review provider, such as "github". */
+  provider: string;
+  number: number;
+  title: string;
+  state: "open" | "draft" | "merged" | "closed";
+  url: string;
+}
+
+/**
+ * What asking a checkout's code host learned. `known` is false when it couldn't be asked (no CLI, signed out, offline,
+ * rate-limited, not a host DimSum knows): whatever was shown before still stands. Known with no `review` means none.
+ */
+export interface CodeReviewLookup {
+  known: boolean;
+  review?: CodeReview;
 }
 
 export interface Persona {
@@ -70,6 +103,22 @@ export interface LayoutState {
   rightPanel?: string;
 }
 
+/** The app's appearance: "system" follows macOS. */
+export type ThemePreference = "light" | "dark" | "system";
+
+/** App-wide preferences set in Settings. Every field has a default, so a profile may store none of them. */
+export interface Preferences {
+  theme: ThemePreference;
+  /** Font ids name an entry of the renderer's monospace font list; an unknown id falls back to the system font. */
+  terminal: { fontFamily: string; fontSize: number };
+  editor: { fontFamily: string; fontSize: number; syntaxTheme: string };
+  /** Prompt menus (by menu id) left out of the composer: neither shown nor added to prompts. */
+  composer: { hiddenMenus: string[] };
+  automaticallyNameSessions: boolean;
+  /** Look up each checkout's pull request and name worktrees after it. */
+  showPullRequests: boolean;
+}
+
 export interface PersistedState {
   workspaces: Workspace[];
   activeWorkspaceId?: string;
@@ -82,6 +131,7 @@ export interface PersistedState {
   defaultAgentProviderId?: string;
   /** Each self-contained feature's own settings, by feature id. The feature validates its entry. */
   featureSettings?: Record<string, unknown>;
+  preferences?: Preferences;
 }
 
 export interface PtyCreateOptions {
@@ -490,6 +540,8 @@ export interface WorkbenchApi {
     textMenu: () => void;
     storageMaintenance: (prune: boolean) => Promise<number>;
     revokeExecutionTrust: () => Promise<void>;
+    /** Light, dark, or the system's appearance, for the whole window (native controls included). */
+    setTheme: (theme: ThemePreference) => Promise<void>;
     /** Returns unsubscribe. */
     onMenuCommand: (listener: (command: MenuCommand) => void) => () => void;
     /** Files the system asked the app to open (Finder, the dock, File ▸ Open File…), as absolute paths. Returns unsubscribe. */
@@ -529,6 +581,13 @@ export interface WorkbenchApi {
     unwatch: (root: string) => void;
     onChanged: (listener: (event: FilesChangedEvent) => void) => () => void;
   };
+  review: {
+    /**
+     * The pull request for the checkout at `root`, from its code host. Answers come from a short cache; `refresh` asks
+     * the host again unless it was just asked.
+     */
+    forCheckout: (root: string, refresh?: boolean) => Promise<CodeReviewLookup>;
+  };
   sourceControl: {
     detect: (root: string) => Promise<boolean>;
     status: (root: string) => Promise<SourceControlStatus | null>;
@@ -562,6 +621,11 @@ export interface WorkbenchApi {
     worktreeDetails: (root: string) => Promise<WorktreeDetails[]>;
     /** Deletes one of `worktrees(root)` from disk; its branch is kept. `force`: even with uncommitted changes. */
     removeWorktree: (root: string, path: string, force?: boolean) => Promise<void>;
+    /**
+     * Deletes one of `worktrees(root)` and its branch only if nothing was ever done there: no changes, no commits or
+     * checkouts, and no agent conversation. Resolves whether it did.
+     */
+    removeUnusedWorktree: (root: string, path: string) => Promise<boolean>;
     branches: (root: string) => Promise<string[]>;
     /** With `refresh`, first updates from the remote (best effort). */
     baseBranches: (root: string, refresh?: boolean) => Promise<BaseBranches>;
@@ -598,6 +662,7 @@ export interface WorkbenchApi {
     input: (sessionId: string, data: string) => void;
     resize: (sessionId: string, cols: number, rows: number) => void;
     sendPrompt: (sessionId: string, request: AgentPromptRequest) => Promise<AgentDeliveryResult>;
+    generateTitle: (draft: string, providerId?: string) => Promise<string | null>;
     interrupt: (sessionId: string) => void;
     terminate: (sessionId: string) => void;
     onEvent: (listener: (event: AgentSessionEvent) => void) => () => void;

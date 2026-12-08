@@ -10,6 +10,8 @@ export interface ScreenObservation {
   bracketedPaste: boolean;
   /** What the CLI last reported about itself through its own escape sequence, if its adapter reads one. */
   reportedState?: "idle" | "working";
+  /** The prompt just pasted, until Enter goes: lets an adapter recognize a draft taller than the terminal. */
+  pasted?: string;
 }
 export type AgentDetection = Pick<AgentSessionStatus, "activity" | "canSubmit" | "inputState" | "reason" | "rule" | "queuedPrompt">;
 
@@ -81,6 +83,11 @@ export interface AgentProviderAdapter {
    * Returns launch arguments. Best effort: when it can't, the CLI asks in the terminal as usual.
    */
   trustFolder?: (folder: string) => string[];
+  /**
+   * Launch arguments that add `note` to the session's system (or developer) instructions for this launch only, without
+   * writing the CLI's own configuration. Sessions started outside DimSum never see it.
+   */
+  systemNoteArgs?: (note: string) => string[];
   /** Models offered for new conversations until the CLI's own list has been read, or when it can't be. */
   models?: AgentModelChoice[];
   listModels?: AgentModelListing;
@@ -91,6 +98,8 @@ export interface AgentProviderAdapter {
    * nothing; best effort, so an empty list when it can't tell.
    */
   conversationTitles?: (folder: string) => Promise<ConversationTitle[]>;
+  /** Whether the CLI has any conversation in `folder`, titled or not, read from its own files. Sends nothing. */
+  hasConversations?: (folder: string) => Promise<boolean>;
   /** Run once without a terminal: prompt on stdin, answer as plain text on stdout. Used only by InternalAiService. */
   oneShot?: { args: () => string[]; quickTaskModel: AgentModelSettings };
   /**

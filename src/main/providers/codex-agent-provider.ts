@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import type { AgentModelListing, AgentProviderAdapter, AgentSubmission, ScreenObservation } from "../agent-provider";
-import { codexConversationTitles } from "./codex-conversations";
+import { codexConversationTitles, codexHasConversations } from "./codex-conversations";
 import { codexPlanMode, detectCliScreen, pasteChunks } from "./cli-screen";
 import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume } from "../../shared/models";
 
@@ -20,6 +20,7 @@ export class CodexAgentProvider implements AgentProviderAdapter {
   readonly executable = process.env.WORKBENCH_CODEX_PATH ?? "codex";
   readonly interrupt = "\u001b";
   readonly conversationTitles = codexConversationTitles;
+  readonly hasConversations = codexHasConversations;
   // Model names change with Codex releases: this list only stands in until `listModels` has answered.
   readonly models: AgentModelChoice[] = ["gpt-6.1-sol", "gpt-6-astra", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"].map((id) => ({
     id, label: id, efforts: id === "gpt-6-luna" ? EFFORTS.slice(0, -1) : EFFORTS,
@@ -38,6 +39,9 @@ export class CodexAgentProvider implements AgentProviderAdapter {
     try { return ["-c", `projects={${JSON.stringify(realpathSync(folder))}={trust_level="trusted"}}`]; }
     catch { return []; }
   }
+  // Developer instructions for this launch; a JSON string is a valid TOML string. A `developer_instructions` in the
+  // person's own config.toml is replaced for the session, as `-c` overrides that key.
+  systemNoteArgs(note: string) { return ["-c", `developer_instructions=${JSON.stringify(note)}`]; }
   modelArgs(settings: AgentModelSettings) {
     // Plan mode has its own effort setting; without it, switching to Plan changes the chosen effort.
     if (!settings.effort) return ["--model", settings.model];

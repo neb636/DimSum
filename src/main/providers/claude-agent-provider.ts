@@ -1,5 +1,5 @@
 import type { AgentModelListing, AgentProviderAdapter, AgentSubmission, ScreenObservation } from "../agent-provider";
-import { claudeConversationTitles } from "./claude-conversations";
+import { claudeConversationTitles, claudeHasConversations } from "./claude-conversations";
 import { acceptClaudeFolderTrust } from "./claude-config";
 import { claudeLifecycle, mergeClaudeSettings } from "./claude-hooks";
 import { claudeMode, detectCliScreen, pasteChunks } from "./cli-screen";
@@ -23,6 +23,7 @@ export class ClaudeAgentProvider implements AgentProviderAdapter {
   readonly executable = process.env.WORKBENCH_CLAUDE_PATH ?? "claude";
   readonly interrupt = "\u001b";
   readonly conversationTitles = claudeConversationTitles;
+  readonly hasConversations = claudeHasConversations;
   // Claude Code's model aliases follow its newest model of each family.
   readonly models: AgentModelChoice[] = ["opus", "fable", "sonnet", "haiku"].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1), efforts: EFFORTS }));
   // The handshake that opens a headless session lists the models and starts no conversation. Setting sources are
@@ -42,6 +43,7 @@ export class ClaudeAgentProvider implements AgentProviderAdapter {
   readFolderArgs(folder: string) { return ["--add-dir", folder]; }
   // Claude has no launch flag for folder trust; it keeps the answer in its own state file.
   trustFolder(folder: string) { acceptClaudeFolderTrust(folder); return []; }
+  systemNoteArgs(note: string) { return ["--append-system-prompt", note]; }
   modelArgs(settings: AgentModelSettings) { return ["--model", settings.model, ...(settings.effort ? ["--effort", settings.effort] : [])]; }
   // --safe-mode leaves the user's hooks, MCP servers and instructions out. Not --bare: it skips the keychain login.
   readonly oneShot = {

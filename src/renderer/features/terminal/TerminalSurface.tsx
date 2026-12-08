@@ -2,15 +2,20 @@ import { useContextMenu } from "../../ui/ContextMenu";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
 import type { AgentSessionController, TerminalSessionController } from "../../core/session-provider-registry";
 import { pathsInLine } from "../../../shared/terminal-paths";
+import { openWebLink } from "./web-links";
+import { getPreferences, monoFontStack, usePreferences } from "../../state/preferences";
 
 export interface TerminalSurfaceHandle { focus: () => void; }
 
-export function TerminalSurface({ controller, ref, root, onOpenPath }: {
+export function TerminalSurface({ controller, ref, workspaceId, root, onOpenPath }: {
   controller: AgentSessionController | TerminalSessionController;
   ref?: Ref<TerminalSurfaceHandle>;
+  /** The workspace whose terminal this is: it remembers whether web links in the output may open without asking. */
+  workspaceId: string;
   /** The folder the session runs in: paths in the output that are its files become links (`onOpenPath` opens them). */
   root?: string;
   onOpenPath?: (path: string, line?: number) => void;
@@ -21,6 +26,8 @@ export function TerminalSurface({ controller, ref, root, onOpenPath }: {
   useEffect(() => { openPath.current = onOpenPath; }, [onOpenPath]);
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
+  const refit = useRef<() => void>(undefined);
+  const { fontFamily, fontSize } = usePreferences().terminal;
   useImperativeHandle(ref, () => ({ focus: () => terminalRef.current?.focus() }), []);
   useEffect(() => {
     setExited(false);
@@ -28,8 +35,13 @@ export function TerminalSurface({ controller, ref, root, onOpenPath }: {
     if (!host) return;
     const styles = getComputedStyle(document.documentElement);
     const token = (name: string) => styles.getPropertyValue(name).trim();
-    const terminal = new Terminal({ cursorBlink: true, fontFamily: token("--wb-font-mono"), fontSize: 13, lineHeight: 1.25,
-      scrollback: 2000, theme: {
+    const font = getPreferences().terminal;
+    const terminal = new Terminal({ cursorBlink: true, fontFamily: monoFontStack(font.fontFamily), fontSize: font.fontSize, lineHeight: 1.25,
+      scrollback: 2000,
+      // Hyperlinks the program prints (OSC 8). xterm's own handler asks with `confirm` and opens a blank window it then
+      // navigates, which the main process refuses, so the link never opened.
+      linkHandler: { activate: (_event, uri) => void openWebLink(workspaceId, uri) },
+      theme: {
         background: token("--wb-terminal-bg"), foreground: token("--wb-terminal-fg"), cursor: token("--wb-terminal-cursor"),
         selectionBackground: token("--wb-terminal-selection"), scrollbarSliderBackground: token("--wb-code-border"), black: token("--wb-terminal-black"), red: token("--wb-terminal-red"),
         green: token("--wb-terminal-green"), yellow: token("--wb-terminal-yellow"), blue: token("--wb-terminal-blue"),
@@ -38,6 +50,9 @@ export function TerminalSurface({ controller, ref, root, onOpenPath }: {
     });
     const fit = new FitAddon(); terminal.loadAddon(fit); terminal.open(host);
     terminalRef.current = terminal;
+    // Plain URLs in the output open in the browser. `linkHandler` only covers OSC 8 hyperlinks, which many programs don't
+    // print and which the screen snapshot a view gets on attach doesn't keep. A URL may wrap onto the next rows.
+    terminal.loadAddon(new WebLinksAddon((_event, uri) => void openWebLink(workspaceId, uri)));
     // Paths in the output open that file (at that line) when clicked; only real files under the root are links.
     const known = new Map<string, boolean>();
     const links = root ? terminal.registerLinkProvider({
@@ -100,13 +115,24 @@ export function TerminalSurface({ controller, ref, root, onOpenPath }: {
     }, write, (message) => write(`\r\n${message}\r\n`));
     const input = terminal.onData((data) => { if (attached) { followOutput = true; controller.input(data); } });
     const observer = new ResizeObserver(resize); observer.observe(host);
+    refit.current = resize;
     return () => {
-      active = false; observer.disconnect(); detach(); offExit?.(); offStatus?.(); input.dispose(); scroll.dispose();
+      active = false; refit.current = undefined; observer.disconnect(); detach(); offExit?.(); offStatus?.(); input.dispose(); scroll.dispose();
       links?.dispose(); terminalRef.current = null;
       host.removeEventListener("wheel", wheel, { capture: true }); host.removeEventListener("pointerdown", pointer, { capture: true });
       host.removeEventListener("keydown", key, { capture: true }); terminal.dispose();
     };
-  }, [controller, root]);
+  }, [controller, root, workspaceId]);
+  // A new font from Settings applies in place: the grid refits and the session learns its new size.
+  useEffect(() => {
+    const terminal = terminalRef.current;
+    if (!terminal) return;
+    const stack = monoFontStack(fontFamily);
+    if (terminal.options.fontFamily === stack && terminal.options.fontSize === fontSize) return;
+    terminal.options.fontFamily = stack;
+    terminal.options.fontSize = fontSize;
+    refit.current?.();
+  }, [fontFamily, fontSize]);
   return <><div className="terminal-host" ref={hostRef} aria-label="Native CLI terminal" {...menu.bind(() => {
     const terminal = terminalRef.current;
     return [

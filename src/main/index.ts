@@ -1,8 +1,11 @@
+import { windowBackground } from "./appearance";
+import { savedTheme } from "./persistence";
 import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItem, nativeTheme, shell, type WebContents } from "electron";
 import path from "node:path";
 import { promises as fs } from "node:fs";
 import { AgentModelCatalogue } from "./agent-model-catalogue";
 import { AgentLifecycleChannel } from "./agent-lifecycle-channel";
+import { agentBriefing } from "./agent-briefing";
 import { AgentSessionManager } from "./agent-session-manager";
 import { CommitMessages } from "./internal-ai/commit-message";
 import { InternalAiService } from "./internal-ai/internal-ai-service";
@@ -14,6 +17,8 @@ import { ClaudeAgentProvider } from "./providers/claude-agent-provider";
 import { CodexAgentProvider } from "./providers/codex-agent-provider";
 import { CopilotAgentProvider } from "./providers/copilot-agent-provider";
 import { GitSourceControlProvider } from "./providers/git-source-control-provider";
+import { GitHubReviewProvider } from "./providers/github-review-provider";
+import { ReviewService } from "./review/review-service";
 import { imagePreview } from "./image-previews";
 import { PromptAttachments, THUMBNAIL_SIDE } from "./prompt-attachments";
 import { PtyManager } from "./pty-manager";
@@ -37,11 +42,11 @@ if (app.isPackaged) adoptLoginShellPath();
 
 const ptyManager = new PtyManager();
 const attachments = new PromptAttachments(() => path.join(app.getPath("userData"), "attachments"), (bytes) => imagePreview(bytes, THUMBNAIL_SIDE));
-const agentProviders = [new CodexAgentProvider(), new ClaudeAgentProvider(), new CopilotAgentProvider()];
+const agentProviders = [new ClaudeAgentProvider(), new CodexAgentProvider(), new CopilotAgentProvider()];
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);
 const lifecycleChannel = new AgentLifecycleChannel();
-const agentSessionManager = new AgentSessionManager(agentProviders, undefined, (viewId) => attachments.folderFor(viewId), agentModels, [aiUsage.launchArgs], isWorkspaceTrusted,
+const agentSessionManager = new AgentSessionManager(agentProviders, undefined, (viewId) => attachments.folderFor(viewId), agentModels, [aiUsage.launchArgs, agentBriefing(agentProviders)], isWorkspaceTrusted,
   lifecycleChannel);
 const internalAi = new InternalAiService(agentProviders, () => path.join(app.getPath("userData"), "internal-ai"));
 const resources = new ResourceMonitor([ptyManager, agentSessionManager]);
@@ -54,6 +59,7 @@ const workspaceServices = {
   previews: new FilePreviews(files),
   sourceControl,
   commitMessages: new CommitMessages(sourceControl, internalAi),
+  reviews: new ReviewService([new GitHubReviewProvider()], sourceControl),
 };
 
 /**
@@ -144,7 +150,7 @@ function createWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 640,
     // The window canvas (--wb-bg-app) in the system appearance, so the first frame matches the page.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#161618" : "#ececee",
+    backgroundColor: windowBackground(),
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 22, y: 22 },
     show: !qaHidden,
@@ -195,7 +201,7 @@ app.whenReady().then(async () => {
   configureSecurity();
   workspaceServices.previews.register();
   if (process.env.WORKBENCH_QA_HIDDEN === "1") app.dock?.hide();
-  registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders);
+  registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders, internalAi);
   registerAiUsage(aiUsage);
   registerDimsum(roots);
   // The page says when it listens for files to open; anything that arrived before then is delivered at that point.
@@ -206,6 +212,7 @@ app.whenReady().then(async () => {
   });
   addMenuItems();
   addFileMenuItems();
+  nativeTheme.themeSource = await savedTheme();
   createWindow();
   void openFiles(commandLineFiles(process.argv));
   agentModels.start(() => {

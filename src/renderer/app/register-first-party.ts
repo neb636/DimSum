@@ -26,8 +26,8 @@ import { FilesPanel } from "../features/files/FilesPanel";
 import { registerFileCommands } from "../features/files/file-commands";
 import { CommitFileView } from "../features/source-control/CommitFileView";
 import { registerSourceControlCommands } from "../features/source-control/source-control-commands";
-import { ActiveViewsPanel } from "../features/views/ActiveViewsPanel";
 import { SourceControlBadge, SourceControlPanel, StatusBranch, WorkspaceBranch } from "../features/source-control/SourceControlPanel";
+import { WorkspacePullRequest } from "../features/review/PullRequest";
 import { SessionSummary } from "../features/status/StatusItems";
 import { ResourceManager } from "../features/resources/ResourceManager";
 import { SettingsButton } from "../features/settings/SettingsButton";
@@ -35,9 +35,9 @@ import { aiUsage } from "../features/ai-usage/register-ai-usage";
 import { extensions } from "../features/extensions/register-extensions";
 import { activateExtension } from "../extensions/host";
 import { publishWorkbenchEvents } from "./workbench-events";
-import { registerWorktrees, supportsWorktrees } from "../features/worktrees/worktrees";
+import { closeWorkspace, registerWorktrees, supportsWorktrees } from "../features/worktrees/worktrees";
 import { defineExtension, guard, maxLength, nativeCommand, secrets, type ExtensionDefinition } from "@dimsum/sdk";
-import { BranchIcon, CommitIcon, FileIcon, FilesIcon, LayersIcon, TerminalIcon } from "../ui/icons";
+import { BranchIcon, CommitIcon, FileIcon, FilesIcon, TerminalIcon } from "../ui/icons";
 
 
 /** The workbench's own views, panels, menus and commands: an extension like any other, with the same context. */
@@ -107,7 +107,6 @@ const workbench = defineExtension({
     services.sessions.register(cliAgentProvider("copilot.cli", "GitHub Copilot CLI"));
     services.sessions.register(localTerminalProvider);
 
-    ctx.panels.register({ id: "views", label: "Active views", icon: LayersIcon, order: 10, component: ActiveViewsPanel });
     ctx.panels.register({ id: "files", label: "Files", icon: FilesIcon, order: 20, component: FilesPanel });
     ctx.panels.register({ id: "source-control", label: "Source control", icon: BranchIcon, order: 30, component: SourceControlPanel, badge: SourceControlBadge });
 
@@ -120,6 +119,7 @@ const workbench = defineExtension({
 
     ctx.widgets.register({ id: "settings", slot: "sidebar.footer", order: 100, component: SettingsButton });
     ctx.widgets.register({ id: "workspace-branch", slot: "sidebar.workspace.meta", component: WorkspaceBranch });
+    ctx.widgets.register({ id: "workspace-pull-request", slot: "sidebar.workspace.meta", order: 10, component: WorkspacePullRequest });
     ctx.widgets.register({ id: "sessions", slot: "statusbar.start", order: 10, component: SessionSummary });
     ctx.widgets.register({ id: "branch", slot: "statusbar.end", order: 10, component: StatusBranch });
     ctx.widgets.register({ id: "resources", slot: "statusbar.end", order: 20, component: ResourceManager });
@@ -149,6 +149,9 @@ const workbench = defineExtension({
       const { workspace } = context;
       if (isFilesWorkspace(workspace)) return [{ id: "remove", label: "Close All Files", destructive: true, section: "remove", run: () => services.commands.execute("workspace.remove", workspace.id) }];
       const worktree = Boolean(workspace.parentId);
+      // Local sits among the worktree rows, where the last item closes just that checkout. There it would remove the
+      // repository with every worktree, so the icon and removal stay on the repository's own row.
+      const whole = !worktree && !context.local;
       return [
         ...services.views.list(workspace.id).filter((d) => d.creatable !== false).map((d) => ({ id: `new-${d.id}`, label: `New ${d.label}`, section: "create", run: () => services.commands.execute("view.create", { workspaceId: workspace.id, viewType: d.id }) })),
         ...(supportsWorktrees(workspace) ? [
@@ -157,11 +160,11 @@ const workbench = defineExtension({
         ] : []),
         ...[{ id: "reveal", label: "Reveal Folder", command: "workspace.reveal" }, { id: "terminal", label: "Open in Terminal", command: "workspace.terminal" }, { id: "copy", label: "Copy Path", command: "workspace.copyPath" }].map((item) => ({ ...item, section: "workspace", run: () => services.commands.execute(item.command, { workspaceId: workspace.id }) })),
         // A worktree is shown with its repository's icon row above it, so only the repository has one.
-        ...(worktree ? [] : [
+        ...(whole ? [
           { id: "choose-icon", label: workspace.icon ? "Change Custom Icon…" : "Set Custom Icon…", section: "icon", run: () => services.commands.execute("workspace.chooseIcon", { workspaceId: workspace.id }) },
           ...(workspace.icon ? [{ id: "remove-icon", label: "Remove Custom Icon", section: "icon", run: () => services.commands.execute("workspace.removeIcon", { workspaceId: workspace.id }) }] : []),
-        ]),
-        { id: "remove", label: worktree ? "Close Worktree" : "Remove Workspace", destructive: true, section: "remove", run: () => services.commands.execute("workspace.remove", workspace.id) },
+        ] : []),
+        ...(worktree || whole ? [{ id: "remove", label: worktree ? "Close Worktree" : "Remove Workspace", destructive: true, section: "remove", run: () => services.commands.execute("workspace.remove", workspace.id) }] : []),
       ];
     } });
     registerFileActionContributions();
@@ -201,7 +204,7 @@ const workbench = defineExtension({
           if (!await services.commands.execute<boolean>("view.close", { workspaceId: owner.id, viewId: view.id, confirmed: true })) return;
         }
       }
-      useWorkbenchStore.getState().removeWorkspace(workspaceId);
+      closeWorkspace(workspaceId);
     });
     ctx.commands.register<{ workspaceId: string; viewType: string }>("view.create", ({ workspaceId, viewType }) => {
       const definition = services.views.get(viewType, workspaceId);
@@ -226,7 +229,7 @@ const workbench = defineExtension({
       if (confirmation && last) {
         const answer = await confirmDestructiveWithOption(confirmation, {
           label: `Also close the worktree ${last.name}`,
-          detail: "Takes it out of the sidebar. Its folder and branch stay on disk.",
+          detail: last.unused ? "Takes it out of the sidebar. If nothing was done in it, its folder and branch are deleted." : "Takes it out of the sidebar. Its folder and branch stay on disk.",
           selected: closeEmptiedWorktree,
         });
         if (answer === undefined) return false;
@@ -240,7 +243,7 @@ const workbench = defineExtension({
       clearComposerRuntime(viewId);
       useWorkbenchStore.getState().closeView(workspaceId, viewId);
       if (closeWorktree && useWorkbenchStore.getState().workspaces.find((item) => item.id === workspaceId)?.views.length === 0) {
-        useWorkbenchStore.getState().removeWorkspace(workspaceId);
+        closeWorkspace(workspaceId);
       }
       return true;
     });

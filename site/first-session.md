@@ -10,7 +10,7 @@ Select **Add workspace** (the + at the top of the left sidebar) and choose a fol
 
 Create a new **Agent session** view in the workspace. The launcher asks for:
 
-- **Coding harness**: the CLI to run. DimSum supports Claude Code, Codex, and GitHub Copilot CLI. A CLI DimSum can't find is shown as *Not installed*.
+- **Coding harness**: the CLI to run. DimSum supports Claude Code, Codex, and GitHub Copilot CLI. A CLI DimSum can't find is shown as *Not installed*. A new session starts with the harness you last chose in that workspace (its worktrees share it).
 - **Run in**: where the agent works.
   - **Local checkout** (the default) runs the agent in the folder the session was opened in: the workspace itself, or the worktree whose tabs it's in (shown as **This worktree**).
   - **New worktree** (in a Git repository) gives the session its own branch and folder, in `~/dimsum/worktrees/<repository>-<id>/`. It is created from the default branch, or from a branch you pick under **Create from**. When the session starts, the worktree appears under the workspace in the sidebar and the session moves into it.
@@ -20,7 +20,7 @@ Select **Start session**. The CLI starts in the terminal, and the composer appea
 
 ## Send a prompt
 
-Type in the composer and press <kbd>⌘</kbd><kbd>Enter</kbd>. Plain <kbd>Enter</kbd> adds a new line. Your first prompt becomes the session's title.
+Type in the composer and press <kbd>⌘</kbd><kbd>Enter</kbd>. Plain <kbd>Enter</kbd> adds a new line. The sidebar and tab show an excerpt from your first prompt right away. DimSum generates a short session title in the background using your [Built-in AI settings](/configure/settings).
 
 You can keep drafting while the agent works. When you send, the prompt goes through the CLI's own queue or steering. Answer approvals and run slash commands in the terminal itself, just as you would outside DimSum.
 

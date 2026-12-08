@@ -25,6 +25,14 @@ export function repositoryIdOf(workspaces: readonly Pick<Workspace, "id" | "pare
   return workspace ? repositoryOf(workspaces, workspace).id : workspaceId;
 }
 
+/**
+ * What a worktree's row is called: its pull request's title when it has one (and pull requests are shown), otherwise the
+ * name it was opened with, usually its branch.
+ */
+export function checkoutName(workspace: Pick<Workspace, "name" | "review">, showPullRequests: boolean): string {
+  return (showPullRequests && workspace.review?.title.trim()) || workspace.name;
+}
+
 /** A repository's worktrees, in the order they were opened. */
 export function worktreesOf<T extends Pick<Workspace, "parentId">>(workspaces: readonly T[], repositoryId: string): T[] {
   return workspaces.filter((item) => item.parentId === repositoryId);

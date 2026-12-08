@@ -4,6 +4,7 @@ import { MAX_ATTACHMENT_BYTES } from "./prompt-attachments";
 import { defaultInstructions } from "./default-instructions";
 import type { SourceControlAction } from "./models";
 import { worktreeNameIn } from "./workspace-tree";
+import { SESSION_TITLE_DRAFT_LIMIT } from "./session-title";
 
 export const workbenchViewSchema = z.object({
   id: z.string(),
@@ -13,15 +14,28 @@ export const workbenchViewSchema = z.object({
   state: z.unknown().optional(),
 });
 
+export const codeReviewSchema = z.object({
+  provider: z.string().min(1).max(64),
+  number: z.number().int().positive(),
+  title: z.string().max(1000),
+  state: z.enum(["open", "draft", "merged", "closed"]),
+  url: z.string().max(2048).regex(/^https:\/\/[^\s]+$/),
+});
+
 export const workspaceSchema = z.object({
   id: z.string(),
   name: z.string(),
   path: z.string(),
   kind: z.enum(["folder", "files"]).optional(),
   parentId: z.string().optional(),
+  unused: z.boolean().optional(),
   // A bad icon falls back to the folder rather than failing validation, which would discard the whole saved state.
   icon: z.string().max(64 * 1024).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/).optional().catch(undefined),
   disabledInstructionIds: z.array(z.string()).optional(),
+  opensWebLinks: z.boolean().optional(),
+  agentProviderId: z.string().max(100).optional(),
+  // Only a cache of what the host said: a bad one is dropped rather than failing the whole saved state.
+  review: codeReviewSchema.optional().catch(undefined),
   views: z.array(workbenchViewSchema).max(1000),
   activeViewId: z.string().optional(),
 });
@@ -89,6 +103,23 @@ export const layoutStateSchema = z.object({
   rightPanel: z.string().optional(),
 });
 
+export const themePreferenceSchema = z.enum(["light", "dark", "system"]);
+const fontSizeSchema = z.number().int().min(8).max(32);
+export const preferencesSchema = z.object({
+  theme: themePreferenceSchema.default("system"),
+  terminal: z.object({ fontFamily: z.string().max(64).default("system"), fontSize: fontSizeSchema.default(13) }).default({ fontFamily: "system", fontSize: 13 }),
+  editor: z.object({ fontFamily: z.string().max(64).default("system"), fontSize: fontSizeSchema.default(13), syntaxTheme: z.string().max(64).default("gatito") })
+    .default({ fontFamily: "system", fontSize: 13, syntaxTheme: "gatito" }),
+  composer: z.object({ hiddenMenus: z.array(z.string().max(200)).max(200).default([]) }).default({ hiddenMenus: [] }),
+  automaticallyNameSessions: z.boolean().default(true),
+  showPullRequests: z.boolean().default(true),
+});
+
+export const generateSessionTitleSchema = z.object({
+  draft: z.string().max(SESSION_TITLE_DRAFT_LIMIT).trim().min(1),
+  providerId: z.string().min(1).max(100).optional(),
+});
+
 export const persistedStateSchema = z.object({
   workspaces: z.array(workspaceSchema).max(1000).default([]),
   activeWorkspaceId: z.string().optional(),
@@ -98,6 +129,7 @@ export const persistedStateSchema = z.object({
   layout: layoutStateSchema.default({ leftCollapsed: false, rightCollapsed: false }),
   defaultAgentProviderId: z.string().optional(),
   featureSettings: z.record(z.string(), z.unknown()).optional(),
+  preferences: preferencesSchema.optional(),
 });
 
 const legacyInstructionSchema = z.object({ id: z.string(), workspaceId: z.string(), content: z.string(), enabled: z.boolean() });
@@ -295,6 +327,7 @@ export const sourceControlStashActionSchema = z.object({ root: z.string().min(1)
 export const createWorktreeSchema = z.object({ root: z.string().min(1), branch: z.string().min(1).max(200), base: z.string().min(1).max(500).optional() });
 export const openWorktreeSchema = z.object({ root: z.string().min(1), path: z.string().min(1).max(4096), adopting: z.boolean().optional() });
 export const removeWorktreeSchema = z.object({ root: z.string().min(1), path: z.string().min(1).max(4096), force: z.boolean().optional() });
+export const reviewForCheckoutSchema = z.object({ root: z.string().min(1), refresh: z.boolean().optional() });
 export const baseBranchesSchema = z.object({ root: z.string().min(1), refresh: z.boolean().optional() });
 export const checkoutSchema = z.object({ root: z.string().min(1), branch: z.string().min(1).max(200) });
 export const fileWriteSchema = z.object({ root: z.string().min(1), path: z.string().min(1).max(4096), content: z.string().max(2 * 1024 * 1024), expectedHash: z.string().max(64).nullable() });

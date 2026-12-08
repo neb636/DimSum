@@ -110,8 +110,7 @@ const tree = () => page.getByRole("treegrid", { name: "Workspaces" });
 const row = (name) => tree().getByRole("row", { name, exact: true }).first();
 const level = (name) => row(name).getAttribute("aria-level");
 const newWorktree = async () => {
-  // The + shows on hover, like the tree's other row actions.
-  await row("repo").hover();
+  // The + is always on the repository's row, like the tree's other row actions.
   await row("repo").getByRole("button", { name: "New worktree" }).click();
 };
 const tab = (name) => page.getByRole("tab", { name, exact: true });
@@ -151,6 +150,10 @@ try {
   // Worktrees not open in the app are offered.
   await dialog.getByRole("button", { name: "Open elsewhere" }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Open wb/legacy" }).count(), 0);
+  // The dialog keeps a fixed height, so Create worktree doesn't move when the existing worktrees load in.
+  const sheet = page.locator(".worktree-modal");
+  const expected = await page.evaluate(() => Math.min(600, globalThis.innerHeight * 0.86));
+  assert(Math.abs((await sheet.boundingBox()).height - expected) < 1, "the dialog has its fixed height");
   await shot("2-dialog");
   await dialog.getByRole("button", { name: "Create worktree" }).click();
   await dialog.waitFor({ state: "detached" });

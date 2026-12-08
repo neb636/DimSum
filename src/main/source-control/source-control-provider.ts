@@ -17,6 +17,15 @@ export interface PendingChanges {
   truncated: boolean;
 }
 
+/** Where a checkout is: its branch (none when detached), its commit, and the remote branch it tracks. */
+export interface CheckoutHead {
+  branch?: string;
+  commit?: string;
+  upstream?: { remote: string; branch: string };
+  /** The repository's default branch, by its name on the remote; missing when the system can't say which it is. */
+  defaultBranch?: string;
+}
+
 /** A version-control system behind a narrow, fixed set of operations. */
 export interface SourceControlProvider {
   id: string;
@@ -51,6 +60,11 @@ export interface SourceControlProvider {
   worktreeDetails?: (root: string) => Promise<WorktreeDetails[]>;
   /** Deletes a checkout `worktrees(root)` listed, keeping its branch; refuses one with uncommitted changes unless `force`. */
   removeWorktree?: (root: string, worktree: string, force: boolean) => Promise<void>;
+  /**
+   * Deletes a checkout `worktrees(root)` listed, and its branch, only if nothing was ever done there: no changes, and
+   * nothing committed or checked out since it was made. Resolves whether it did.
+   */
+  removeUnusedWorktree?: (root: string, worktree: string) => Promise<boolean>;
   branches: (root: string) => Promise<string[]>;
   /** Every branch a worktree can start from and which is the default; `refresh` first updates from the remote, best effort. */
   baseBranches: (root: string, refresh?: boolean) => Promise<BaseBranches>;
@@ -62,6 +76,12 @@ export interface SourceControlProvider {
   pendingChanges?: (root: string, stagedOnly?: boolean) => Promise<PendingChanges>;
   /** Paths the system ignores (folded to their top folder), to dim in the file tree. */
   ignored?: (root: string) => Promise<string[]>;
+  /** Where the checkout is, cheaply: without reading its files the way `status` does. */
+  head?: (root: string) => Promise<CheckoutHead>;
+  /** The repository's remotes and the address each fetches from. */
+  remotes?: (root: string) => Promise<{ name: string; url: string }[]>;
+  /** Whether commit `ancestor` is in the history of commit `descendant`; false when either isn't known here. */
+  isAncestor?: (root: string, ancestor: string, descendant: string) => Promise<boolean>;
   /** Text search inside the files the system knows about (tracked and untracked, not ignored). */
   search?: (root: string, query: string, options: SearchOptions) => Promise<SearchResult>;
 }
@@ -174,6 +194,21 @@ export class SourceControlService {
   async baseBranches(root: string, refresh?: boolean): Promise<BaseBranches> { return (await this.require(root)).baseBranches(root, refresh); }
   async checkout(root: string, branch: string): Promise<void> { return (await this.require(root)).checkout(root, branch); }
 
+  async head(root: string): Promise<CheckoutHead | undefined> {
+    const provider = await this.providerFor(root);
+    return provider?.head?.(root);
+  }
+
+  async remotes(root: string): Promise<{ name: string; url: string }[]> {
+    const provider = await this.providerFor(root);
+    return provider?.remotes ? provider.remotes(root) : [];
+  }
+
+  async isAncestor(root: string, ancestor: string, descendant: string): Promise<boolean> {
+    const provider = await this.providerFor(root);
+    return provider?.isAncestor ? provider.isAncestor(root, ancestor, descendant).catch(() => false) : false;
+  }
+
   async fileAt(root: string, file: string, base: DiffBase): Promise<string | null> {
     const provider = await this.require(root);
     if (!provider.fileAt) throw new Error(`${provider.label} can't show older versions.`);
@@ -223,6 +258,11 @@ export class SourceControlService {
     const provider = await this.require(root);
     if (!provider.removeWorktree) throw unsupported(provider);
     return provider.removeWorktree(root, worktree, force);
+  }
+
+  async removeUnusedWorktree(root: string, worktree: string): Promise<boolean> {
+    const provider = await this.providerFor(root);
+    return provider?.removeUnusedWorktree ? provider.removeUnusedWorktree(root, worktree) : false;
   }
 
   private async require(root: string): Promise<SourceControlProvider> {

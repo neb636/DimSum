@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type {
+  CodeReview,
   LayoutState,
   PersistedState,
   Persona,
@@ -8,7 +9,7 @@ import type {
 } from "../../shared/models";
 import { FILES_WORKSPACE_ID, isFilesWorkspace } from "../../shared/files-workspace";
 import { createId } from "../core/id";
-import { worktreeNameIn } from "../../shared/workspace-tree";
+import { repositoryOf, worktreeNameIn } from "../../shared/workspace-tree";
 
 interface WorkbenchStore extends PersistedState {
   isHydrated: boolean;
@@ -18,7 +19,7 @@ interface WorkbenchStore extends PersistedState {
    * Adds a folder (or selects it when it's already open). A folder that is a worktree of an open workspace is listed
    * under it; `parentId` says so outright. `initialView` is the tab it opens with: an agent session unless told otherwise.
    */
-  addWorkspace: (path: string, options?: { parentId?: string; /** The repository main found this folder to be a worktree of. */ repositoryPath?: string; name?: string; initialView?: "agent" | "terminal" | null }) => string;
+  addWorkspace: (path: string, options?: { parentId?: string; /** The repository main found this folder to be a worktree of. */ repositoryPath?: string; name?: string; initialView?: "agent" | "terminal" | null; /** A worktree just made here: see `Workspace.unused`. */ unused?: boolean }) => string;
   /** The built-in Files workspace (files opened from outside every workspace), created the first time it's needed. */
   ensureFilesWorkspace: () => string;
   /** Moves a view to another workspace, as its active tab. */
@@ -32,6 +33,12 @@ interface WorkbenchStore extends PersistedState {
   removeWorkspace: (workspaceId: string) => void;
   selectWorkspace: (workspaceId: string) => void;
   setWorkspaceIcon: (workspaceId: string, icon: string | undefined) => void;
+  /** What the checkout's code host last said its pull request is; undefined when it has none. */
+  setWorkspaceReview: (workspaceId: string, review: CodeReview | undefined) => void;
+  /** Web links clicked in this workspace's terminals open from now on without asking. */
+  allowWebLinks: (workspaceId: string) => void;
+  /** An agent session has worked in this worktree, so closing it keeps its checkout. */
+  markWorktreeUsed: (workspaceId: string) => void;
   createView: (workspaceId: string, type: string, title: string, state?: unknown) => string;
   selectView: (workspaceId: string, viewId: string) => void;
   closeView: (workspaceId: string, viewId: string) => void;
@@ -49,6 +56,8 @@ interface WorkbenchStore extends PersistedState {
   dropStoredInstruction: (layer: "global" | "personal", workspaceId: string, optionId: string) => void;
   updateLayout: (patch: Partial<LayoutState>) => void;
   setDefaultAgentProvider: (providerId: string) => void;
+  /** Remembers the harness chosen for a session, on the workspace's repository so its worktrees share it. */
+  rememberAgentProvider: (workspaceId: string, providerId: string) => void;
   /** Replaces one feature's settings; the feature owns their shape. */
   setFeatureSettings: (featureId: string, settings: unknown) => void;
 }
@@ -102,6 +111,7 @@ export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
       name: options.name ?? workspaceName(path),
       path,
       ...(repository ? { parentId: repository.id } : {}),
+      ...(repository && options.unused ? { unused: true } : {}),
       views: initialView ? [initialView] : [],
       activeViewId: initialView?.id,
     };
@@ -159,6 +169,24 @@ export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
   selectWorkspace: (workspaceId) => set({ activeWorkspaceId: workspaceId }),
   setWorkspaceIcon: (workspaceId, icon) => set((state) => ({
     workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => ({ ...workspace, icon })),
+  })),
+  setWorkspaceReview: (workspaceId, review) => set((state) => {
+    const current = state.workspaces.find((workspace) => workspace.id === workspaceId);
+    // Unchanged answers leave the state alone, so nothing re-renders or saves.
+    if (!current || JSON.stringify(current.review) === JSON.stringify(review)) return {};
+    return {
+      workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => {
+        const next = { ...workspace, review };
+        if (!review) delete next.review;
+        return next;
+      }),
+    };
+  }),
+  allowWebLinks: (workspaceId) => set((state) => ({
+    workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => ({ ...workspace, opensWebLinks: true })),
+  })),
+  markWorktreeUsed: (workspaceId) => set((state) => ({
+    workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => { const used = { ...workspace }; delete used.unused; return used; }),
   })),
   updateViewState: (workspaceId, viewId, patch) => set((state) => ({
     workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => ({
@@ -241,6 +269,12 @@ export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
     })),
   updateLayout: (patch) => set((state) => ({ layout: { ...state.layout, ...patch } })),
   setDefaultAgentProvider: (providerId) => set({ defaultAgentProviderId: providerId }),
+  rememberAgentProvider: (workspaceId, providerId) =>
+    set((state) => {
+      const repository = repositoryOf(state.workspaces, state.workspaces.find((workspace) => workspace.id === workspaceId));
+      if (!repository || repository.agentProviderId === providerId) return {};
+      return { workspaces: mapWorkspace(state.workspaces, repository.id, (workspace) => ({ ...workspace, agentProviderId: providerId })) };
+    }),
   setFeatureSettings: (featureId, settings) => set((state) => ({ featureSettings: { ...state.featureSettings, [featureId]: settings } })),
 }));
 
@@ -254,6 +288,7 @@ function persistedSnapshot(state: WorkbenchStore): PersistedState {
     layout: state.layout,
     defaultAgentProviderId: state.defaultAgentProviderId,
     featureSettings: state.featureSettings,
+    preferences: state.preferences,
   };
 }
 

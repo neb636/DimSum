@@ -55,6 +55,7 @@ const api: WorkbenchApi = {
   app: {
     storageMaintenance: (prune) => ipcRenderer.invoke(IPC.storageMaintenance, prune),
     revokeExecutionTrust: () => ipcRenderer.invoke(IPC.revokeExecutionTrust),
+    setTheme: (theme) => ipcRenderer.invoke(IPC.appSetTheme, theme),
     textMenu: () => ipcRenderer.send(IPC.appTextMenu),
     onMenuCommand: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent, command: MenuCommand) => listener(command);
@@ -105,6 +106,9 @@ const api: WorkbenchApi = {
       return () => ipcRenderer.removeListener(IPC.filesChanged, wrapped);
     },
   },
+  review: {
+    forCheckout: (root, refresh) => ipcRenderer.invoke(IPC.reviewForCheckout, { root, refresh }),
+  },
   sourceControl: {
     detect: (root) => ipcRenderer.invoke(IPC.sourceControlDetect, { root }),
     status: (root) => ipcRenderer.invoke(IPC.sourceControlStatus, { root }),
@@ -126,6 +130,7 @@ const api: WorkbenchApi = {
     openWorktree: (root, path, adopting) => ipcRenderer.invoke(IPC.sourceControlOpenWorktree, { root, path, adopting }),
     worktreeDetails: (root) => ipcRenderer.invoke(IPC.sourceControlWorktreeDetails, { root }),
     removeWorktree: (root, path, force) => ipcRenderer.invoke(IPC.sourceControlRemoveWorktree, { root, path, force }),
+    removeUnusedWorktree: (root, path) => ipcRenderer.invoke(IPC.sourceControlRemoveUnusedWorktree, { root, path }),
     branches: (root) => ipcRenderer.invoke(IPC.sourceControlBranches, { root }),
     baseBranches: (root, refresh) => ipcRenderer.invoke(IPC.sourceControlBaseBranches, { root, refresh }),
     checkout: (root, branch) => ipcRenderer.invoke(IPC.sourceControlCheckout, { root, branch }),
@@ -170,6 +175,7 @@ const api: WorkbenchApi = {
       ipcRenderer.invoke(IPC.agentCreate, options) as Promise<string>,
     sendPrompt: (sessionId, request) =>
       ipcRenderer.invoke(IPC.agentSendPrompt, { sessionId, ...request }),
+    generateTitle: (draft, providerId) => ipcRenderer.invoke(IPC.agentGenerateTitle, { draft, providerId }),
     interrupt: (sessionId) => ipcRenderer.send(IPC.agentInterrupt, { sessionId }),
     terminate: (sessionId) => ipcRenderer.send(IPC.agentTerminate, { sessionId }),
     onEvent: (listener) => {

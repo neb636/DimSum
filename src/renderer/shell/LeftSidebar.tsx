@@ -10,8 +10,11 @@ import { useWorkbenchStore } from "../state/workbench-store";
 import { IconButton } from "../ui/controls";
 import { BranchIcon, ChevronRightIcon, FileIcon, FolderIcon, PlusIcon, SidebarLeftIcon } from "../ui/icons";
 import { isFilesWorkspace } from "../../shared/files-workspace";
-import { worktreesOf } from "../../shared/workspace-tree";
+import { checkoutName, worktreesOf } from "../../shared/workspace-tree";
 import { useWorktreeSupport } from "../features/worktrees/worktrees";
+import { ReviewIcon } from "../features/review/PullRequest";
+import { STATE_LABELS } from "../features/review/review-store";
+import { usePreferences } from "../state/preferences";
 
 type ViewStatuses = Record<string, ViewStatus>;
 type ContextMenuController = ReturnType<typeof useContextMenu>;
@@ -33,8 +36,8 @@ function WorkspaceMeta({ workspace }: { workspace: Workspace }) {
 }
 
 /**
- * A row's icon, which becomes its expand/collapse chevron while the row is hovered or focused, so the tree spends no
- * width on a separate chevron column.
+ * A row's icon, which doubles as its expand/collapse button: the chevron shows only while the icon itself is hovered
+ * or focused, so the tree spends no width on a separate chevron column and hovering the row keeps its icon.
  */
 function TreeToggle({ isExpanded, hasChildItems, name, className, children }: { isExpanded: boolean; hasChildItems: boolean; name: string; className: string; children: ReactNode }) {
   return <span className={`tree-toggle ${className} ${hasChildItems ? "has-chevron" : ""}`}>
@@ -77,19 +80,23 @@ function SessionRows({ workspace, isCurrent, statuses, menu }: { workspace: Work
 /** Local or one worktree, with its sessions under it. */
 function CheckoutRow({ workspace, isLocal, isActive, statuses, menu }: { workspace: Workspace; isLocal: boolean; isActive: boolean; statuses: ViewStatuses; menu: ContextMenuController }) {
   const sessions = sidebarViews(workspace);
-  const label = isLocal ? "Local" : workspace.name;
+  const { showPullRequests } = usePreferences();
+  const label = isLocal ? "Local" : checkoutName(workspace, showPullRequests);
+  const review = showPullRequests && !isLocal ? workspace.review : undefined;
+  // The name a pull request's title replaced (usually the branch) stays in the tooltip.
+  const tooltip = [review && label, review && `#${review.number} · ${STATE_LABELS[review.state]}`, review && workspace.name, workspace.path].filter(Boolean).join("\n");
   return <TreeItem id={isLocal ? `${LOCAL}${workspace.id}` : workspace.id} textValue={label} hasChildItems={sessions.length > 0}
-    className={`checkout-row ${isActive ? "is-active" : ""}`} {...menu.bind(() => workspaceActions(workspace))}>
+    className={`checkout-row ${isActive ? "is-active" : ""}`} {...menu.bind(() => workspaceActions(workspace, isLocal))}>
     <TreeItemContent>
-      {({ isExpanded, hasChildItems }) => <div className="checkout-row-content" title={workspace.path}>
-        <TreeToggle isExpanded={isExpanded} hasChildItems={hasChildItems} name={label} className="tree-icon">{isLocal ? <FolderIcon size={13} /> : <BranchIcon size={13} />}</TreeToggle>
+      {({ isExpanded, hasChildItems }) => <div className={`checkout-row-content ${review ? "is-named-by-review" : ""}`} title={tooltip}>
+        <TreeToggle isExpanded={isExpanded} hasChildItems={hasChildItems} name={label} className="tree-icon">{isLocal ? <FolderIcon size={13} /> : review ? <ReviewIcon review={review} /> : <BranchIcon size={13} />}</TreeToggle>
         <span className="tree-label">
           <strong>{label}</strong>
-          {/* Local's branch; a worktree is named after its own. */}
-          {isLocal && <small><WorkspaceMeta workspace={workspace} /></small>}
+          {/* Mounted on every row (the widgets keep it current); a row named after its pull request leaves the rest to the tooltip. */}
+          <small><WorkspaceMeta workspace={workspace} /></small>
         </span>
         {!isExpanded && <Hidden sessions={sessions} statuses={statuses} />}
-        {menu.overflow(workspaceActions(workspace), label)}
+        {menu.overflow(workspaceActions(workspace, isLocal), label)}
       </div>}
     </TreeItemContent>
     <SessionRows workspace={workspace} isCurrent={isActive} statuses={statuses} menu={menu} />
@@ -173,7 +180,7 @@ export function LeftSidebar({ onCollapse }: { onCollapse: () => void }) {
   return <aside className="sidebar-card left-sidebar" aria-label="Workspaces sidebar" onKeyDown={menu.bind((target) => {
     const key = target.closest("[role=row]")?.getAttribute("data-key");
     const workspace = workspaceOf(key);
-    if (workspace) return workspaceActions(workspace);
+    if (workspace) return workspaceActions(workspace, Boolean(key?.startsWith(LOCAL)));
     const owner = stored.find((w) => w.views.some((v) => v.id === key));
     const view = owner?.views.find((v) => v.id === key);
     return owner && view ? viewActions(owner, view) : [];

@@ -6,10 +6,18 @@ import { setTimeout } from "node:timers";
 // The model list is read with -p too, over stream-json; this fixture doesn't offer one for that protocol.
 if (process.argv.includes("--input-format")) process.exit(1);
 if (process.argv[2] === "exec" || process.argv[2] === "-p") {
+  if (!process.env.COMPOSER_QA_ONE_SHOTS) process.exit(1);
   let input = "";
   process.stdin.setEncoding("utf8");
   for await (const chunk of process.stdin) input += chunk;
   appendFileSync(process.env.COMPOSER_QA_ONE_SHOTS, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), prompt: input }) + "\n");
+  if (input.startsWith("Write a short title for an agent session")) {
+    const draft = JSON.parse(input.split("\n").at(-1));
+    await new Promise((resolve) => setTimeout(resolve, draft.includes("SLOW TITLE") ? 4_000 : 1_600));
+    const label = draft.match(/PR #(\d+)/)?.[1];
+    process.stdout.write(draft.includes("INVALID TITLE") ? "Poor response\nAnother line\n" : `"Review PR #${label}"\n`);
+    process.exit(0);
+  }
   await new Promise((resolve) => setTimeout(resolve, 600));
   process.stdout.write("```\nAdd QA notes\n```\n");
   process.exit(0);
@@ -50,7 +58,9 @@ if (process.argv.includes("app-server")) {
 process.stdin.setRawMode(true);
 process.stdin.setEncoding("utf8");
 const screen = (text) => process.stdout.write(`\x1b[2J\x1b[H\x1b[?2004h${text}`);
-const ready = () => screen(`ERROR: Connection refused\r\n› ${plan ? "\r\n\r\n  Plan mode (⇧tab to cycle)\x1b[2;3H" : ""}`);
+const ready = () => screen(`${said}ERROR: Connection refused\r\n› ${plan ? "\r\n\r\n  Plan mode (⇧tab to cycle)\x1b[2;3H" : ""}`);
+// What the last reply said, drawn above the input like a transcript.
+let said = "";
 let pending = "";
 let prompt = "";
 let plan = false;
@@ -82,12 +92,20 @@ process.stdin.on("data", (data) => {
   if (start >= 0 && end >= start) {
     prompt = pending.slice(0, start) + pending.slice(start + 6, end);
     pending = pending.slice(end + 6);
-    screen("› pasted draft");
+    // AS TYPED: the draft drawn in full as Codex draws a paste under its collapse size, wrapped lines indented under
+    // the prompt. A tall one puts "›" far above the cursor, or off the top of the screen.
+    if (prompt.includes("AS TYPED")) {
+      const width = (process.stdout.columns || 80) - 2;
+      const rows = prompt.split("\n").flatMap((line) => line.match(new RegExp(`.{1,${width}}`, "g")) ?? [""]);
+      screen(rows.map((row, index) => (index ? "  " : "› ") + row).join("\r\n"));
+    } else screen(`${said}› pasted draft`);
   }
   if (pending.includes("\r") && prompt) {
     appendFileSync(process.env.COMPOSER_QA_LOG, JSON.stringify({ prompt, model, effort, plan, cwd: process.cwd() }) + "\n");
     const sent = prompt;
     pending = ""; prompt = "";
+    // SAYS SIGN IN: a reply whose words are a question's ("sign in"), left in the transcript above the next draft.
+    said = sent.includes("SAYS SIGN IN") ? "Recap: a clearer sign in the sidebar when a pull request is merged.\r\n" : "";
     setTimeout(() => {
       if (sent.includes("UNCERTAIN")) screen("Do you want to proceed?\r\n› Yes, proceed");
       // LATE: a hint the composer's rules don't know stays in the input past the confirmation deadline, then clears.
