@@ -16,7 +16,7 @@ The first time DimSum writes a local file, it makes sure `.dimsum/.gitignore` ke
 
 Workspace files must be ordinary files inside the workspace. If `.dimsum`, or anything inside it, is a symbolic link, DimSum won't read from it or write to it.
 
-There are two configuration files: `instructions` and `settings`. The extensions folders `~/.dimsum/extensions/` and `<workspace>/.dimsum/extensions/` follow the same split. See [Extensions](/extend/).
+There are two layered configuration files: `instructions` and `settings`. A third, `quick-commands.json`, is yours alone and lives only in `~/.dimsum/`. The extensions folders `~/.dimsum/extensions/` and `<workspace>/.dimsum/extensions/` follow the same split. See [Extensions](/extend/).
 
 DimSum watches these files. Edits you make in an editor, or that come in with `git pull`, show up straight away. A file that isn't valid JSON, or doesn't match the format, is reported in the app and isn't used until it is fixed.
 
@@ -113,6 +113,31 @@ Small switches that layer the same way.
 - **Your own extension** (`user:<name>`) runs in every workspace, so only `~/.dimsum/settings.json` turns it off. Listing it in a workspace's file has no effect.
 
 The Extensions panel writes the right file for you.
+
+## quick-commands.json
+
+Your [quick commands](/guide/quick-commands), which the menu bar item runs. This file has one layer: `~/.dimsum/quick-commands.json`. A workspace can't add quick commands, so opening a repository never puts a command in your menu bar.
+
+```json
+{
+  "version": 1,
+  "commands": [
+    { "id": "run-app", "kind": "shell", "label": "Run app", "command": "npm run app", "cwd": "~/projects/app" },
+    { "id": "screenshots", "kind": "clear-folder", "label": "Clear screenshots", "folder": "~/Pictures/Screenshots" }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `id` | yes | A unique id. |
+| `kind` | yes | `shell` or `clear-folder`. |
+| `label` | no | What the menu shows, up to 80 characters. |
+| `command` | for `shell` | Run by your login shell, up to 4,000 characters. |
+| `cwd` | no, for `shell` | The working folder: an absolute path or one starting with `~/`. Your home folder when absent. |
+| `folder` | for `clear-folder` | The folder whose contents move to the Trash: an absolute path or one starting with `~/`. |
+
+The file can hold up to 50 commands and be up to 256 KB. If it isn't valid, the menu shows none and Settings says what is wrong, without saving over it.
 
 ## Other data
 

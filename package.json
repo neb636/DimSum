@@ -25,6 +25,7 @@
     "qa:ai-usage": "npm run build && node scripts/qa-ai-usage.mjs",
     "qa:source-control": "npm run build && node scripts/qa-source-control.mjs",
     "qa:pull-requests": "npm run build && node scripts/qa-pull-requests.mjs",
+    "qa:quick-commands": "npm run build && node scripts/qa-quick-commands.mjs",
     "qa:send-selection": "npm run build && node scripts/qa-send-selection.mjs",
     "postinstall": "electron-rebuild -f -w node-pty",
     "dist": "npm run build && electron-builder --mac && npm run open:app",
@@ -200,6 +201,11 @@
       {
         "from": "dist-electron/sdk",
         "to": "sdk"
+      },
+      {
+        "from": "build/tray",
+        "to": "tray",
+        "filter": ["*.png"]
       }
     ]
   },

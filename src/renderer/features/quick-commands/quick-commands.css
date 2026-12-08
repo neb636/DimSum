@@ -1,0 +1,42 @@
+/* Settings ▸ Quick commands */
+.quick-commands { display: grid; gap: var(--wb-space-3); }
+.quick-commands-intro { display: flex; align-items: center; justify-content: space-between; gap: var(--wb-space-4); }
+.quick-commands-intro p { margin: 0; color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); line-height: 16px; }
+.quick-commands-add { flex: none; }
+.quick-commands-error { margin: 0; color: var(--wb-status-error); font-size: var(--wb-font-size-sm); line-height: 18px; }
+.quick-commands .settings-notice.is-error { color: var(--wb-status-error); }
+.quick-commands-empty { margin: 0; padding: var(--wb-space-6) var(--wb-space-4); border-radius: var(--wb-radius-lg); background: var(--wb-bg-field); color: var(--wb-text-secondary); text-align: center; }
+.quick-commands-list { display: grid; margin: 0; padding: 0 var(--wb-space-4); border-radius: var(--wb-radius-lg); background: var(--wb-bg-field); list-style: none; }
+.quick-command-row { display: flex; align-items: center; gap: var(--wb-space-3); min-height: 56px; padding: var(--wb-space-2) 0; border-top: 0.5px solid var(--wb-border); }
+.quick-command-row:first-child { border-top: 0; }
+.quick-command-copy { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.quick-command-title { overflow: hidden; color: var(--wb-text-primary); font-size: var(--wb-font-size-md); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.quick-command-summary { overflow: hidden; color: var(--wb-text-secondary); font-family: var(--wb-font-mono); font-size: var(--wb-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
+.quick-command-actions { display: flex; flex: none; gap: 2px; }
+
+/* The add and edit dialog */
+.wb-modal.quick-command-modal { width: min(520px, 92vw); }
+.quick-command-form { display: grid; gap: var(--wb-space-4); }
+.quick-command-form p { margin: 0; }
+.quick-command-field { display: grid; }
+.quick-command-form label, .quick-command-label { display: block; margin-bottom: var(--wb-space-1-5); color: var(--wb-text-primary); font-size: var(--wb-font-size-sm); font-weight: 500; }
+.quick-command-form input, .quick-command-form textarea {
+  width: 100%;
+  min-height: var(--wb-control-md);
+  padding: 5px var(--wb-space-2);
+  border: 0;
+  border-radius: var(--wb-radius-sm);
+  background: var(--wb-bg-raised);
+  box-shadow: inset 0 0 0 1px var(--wb-border);
+  outline: none;
+  resize: vertical;
+  transition: box-shadow 120ms;
+}
+.quick-command-form textarea { line-height: 18px; }
+.quick-command-form input:focus, .quick-command-form textarea:focus { box-shadow: inset 0 0 0 1px var(--wb-accent), 0 0 0 3px var(--wb-focus-ring); }
+.quick-command-form [data-invalid] input { box-shadow: inset 0 0 0 1px var(--wb-status-error); }
+.quick-command-form .quick-command-mono { font-family: var(--wb-font-mono); font-size: var(--wb-font-size-sm); }
+.quick-command-folder { display: flex; gap: var(--wb-space-2); }
+.quick-command-folder .wb-button { flex: none; }
+.quick-command-form .segmented { justify-self: start; }
+.quick-command-form .dialog-actions { margin-top: var(--wb-space-1); }
