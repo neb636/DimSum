@@ -10,7 +10,7 @@ A new agent session view opens on the launcher. Choose the **coding harness** (i
 
 Install [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli) and select it in the launcher. If DimSum can't find it, set `WORKBENCH_COPILOT_PATH` to the executable's absolute path before starting DimSum. The integration was verified with Copilot CLI 1.0.114.
 
-Sign in and answer folder-trust or permission questions in Copilot's terminal. Choose a Copilot model, or **Auto**, in the composer's model picker. Copilot doesn't report effort levels per model, so DimSum offers no effort picker for it; use Copilot's `/model` command to change effort, and its native controls for Plan mode. DimSum's composer waits for Copilot to finish its current turn. To queue a prompt during a turn, use Copilot's terminal. Choose **Resume previous…** to select a saved session in Copilot's picker.
+Sign in and answer folder-trust or permission questions in Copilot's terminal. Choose a Copilot model, or **Auto**, in the composer's model picker, and an effort in its effort picker. Copilot doesn't report which effort levels each model supports, so DimSum offers the same levels for every model; Copilot uses the model's default effort when it doesn't support the one you chose. **Auto** has no effort picker. Use Copilot's native controls for Plan mode. DimSum's composer waits for Copilot to finish its current turn. To queue a prompt during a turn, use Copilot's terminal. Choose **Resume previous…** to select a saved session in Copilot's picker.
 
 The **Default CLI** setting for built-in AI actions and the plan usage display support Claude Code and Codex.
 
