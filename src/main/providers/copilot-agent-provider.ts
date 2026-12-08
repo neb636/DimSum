@@ -7,13 +7,15 @@ const idleFooter = /(?:^|·)\s*(?:Interactive|Plan|Autopilot)\s*·/;
 const interruptHint = /\bctrl\+c interrupt\b/i;
 const decision = /Confirm folder trust|Do you trust the files|enter to select|allow (?:once|always)|No, and tell Copilot|(?:use|run) \/login|sign in to (?:GitHub|use Copilot)/i;
 
-// Copilot lets the service choose the model for each request.
+// Copilot lets the service choose the model for each request, and ignores an effort with it.
 const AUTO: AgentModelChoice = { id: "auto", label: "Auto", efforts: [] };
 
-/**
- * `copilot help config` lists the models `--model` accepts under its `model` setting, one quoted id per line. Effort
- * levels aren't listed per model, so none are offered; Copilot's own default applies and `/model` can change it.
- */
+// Copilot doesn't list effort levels per model, so every model offers low through max.
+// Copilot drops one the model doesn't support and uses that model's default instead.
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const model = (id: string): AgentModelChoice => ({ id, label: id, efforts: EFFORTS });
+
+/** `copilot help config` lists the models `--model` accepts under its `model` setting, one quoted id per line. */
 function parseCopilotModels(stdout: string): AgentModelChoice[] {
   const lines = stdout.split("\n");
   const start = lines.findIndex((line) => /^\s*`model`:/.test(line));
@@ -24,7 +26,7 @@ function parseCopilotModels(stdout: string): AgentModelChoice[] {
     if (!id) break;
     ids.push(id);
   }
-  return ids.length ? [AUTO, ...ids.filter((id) => id !== AUTO.id).map((id) => ({ id, label: id, efforts: [] }))] : [];
+  return ids.length ? [AUTO, ...ids.filter((id) => id !== AUTO.id).map(model)] : [];
 }
 
 function detectCopilotScreen(screen: ScreenObservation): AgentDetection {
@@ -73,7 +75,7 @@ export class CopilotAgentProvider implements AgentProviderAdapter {
   readonly detect = detectCopilotScreen;
   // Copilot's model list changes with its releases: this only stands in until `listModels` has answered.
   readonly models: AgentModelChoice[] = [AUTO, ...["claude-sonnet-5.5", "claude-opus-5.5", "gpt-6.2-sol", "gpt-6-luna"]
-    .map((id) => ({ id, label: id, efforts: [] }))];
+    .map(model)];
   // Help text: it starts no session, signs nothing in and sends nothing.
   readonly listModels: AgentModelListing = { args: ["help", "config"], parse: parseCopilotModels };
   // Copilot's OSC states are idle, working and done. Its screen still determines whether input is safe.
@@ -91,7 +93,9 @@ export class CopilotAgentProvider implements AgentProviderAdapter {
 
   conversationArgs(id: string): string[] { return [`--session-id=${id}`]; }
 
-  modelArgs(settings: AgentModelSettings): string[] { return [`--model=${settings.model}`]; }
+  modelArgs(settings: AgentModelSettings): string[] {
+    return [`--model=${settings.model}`, ...(settings.effort ? [`--reasoning-effort=${settings.effort}`] : [])];
+  }
 
   submit(request: AgentPromptRequest): AgentSubmission {
     if (request.prompt.trim() === "$") throw new Error("Use native commands directly in the terminal.");
