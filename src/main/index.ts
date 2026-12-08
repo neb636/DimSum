@@ -15,6 +15,7 @@ import { APP_URL, assertAppSender, registerAppWindow, developmentUrl, configureS
 import { registerIpc } from "./ipc";
 import { ClaudeAgentProvider } from "./providers/claude-agent-provider";
 import { CodexAgentProvider } from "./providers/codex-agent-provider";
+import { CopilotAgentProvider } from "./providers/copilot-agent-provider";
 import { GitSourceControlProvider } from "./providers/git-source-control-provider";
 import { GitHubReviewProvider } from "./providers/github-review-provider";
 import { ReviewService } from "./review/review-service";
@@ -41,7 +42,7 @@ if (app.isPackaged) adoptLoginShellPath();
 
 const ptyManager = new PtyManager();
 const attachments = new PromptAttachments(() => path.join(app.getPath("userData"), "attachments"), (bytes) => imagePreview(bytes, THUMBNAIL_SIDE));
-const agentProviders = [new ClaudeAgentProvider(), new CodexAgentProvider()];
+const agentProviders = [new ClaudeAgentProvider(), new CodexAgentProvider(), new CopilotAgentProvider()];
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);
 const lifecycleChannel = new AgentLifecycleChannel();

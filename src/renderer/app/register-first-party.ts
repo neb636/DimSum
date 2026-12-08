@@ -104,6 +104,7 @@ const workbench = defineExtension({
 
     services.sessions.register(cliAgentProvider("claude.cli", "Claude Code", "Anthropic", ClaudeCodeMark));
     services.sessions.register(cliAgentProvider("codex.cli", "Codex", "OpenAI", CodexMark));
+    services.sessions.register(cliAgentProvider("copilot.cli", "GitHub Copilot CLI"));
     services.sessions.register(localTerminalProvider);
 
     ctx.panels.register({ id: "files", label: "Files", icon: FilesIcon, order: 20, component: FilesPanel });
