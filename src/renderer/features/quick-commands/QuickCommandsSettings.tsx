@@ -29,7 +29,7 @@ export function QuickCommandsSettings() {
     // A file that became unreadable while a dialog was open is never saved over (the main process refuses too).
     if (!state || state.error) throw new Error("Quick commands can't be saved until their file is fixed.");
     try { setState(await api().save(commands)); }
-    catch (error) { throw new Error(errorMessage(error)); }
+    catch (error) { throw new Error(errorMessage(error), { cause: error }); }
   };
   const commands = state?.commands ?? [];
   const run = (command: QuickCommand) => void api().run(command.id).then(setNotice, (error: unknown) => setNotice({ ok: false, message: errorMessage(error) }));
