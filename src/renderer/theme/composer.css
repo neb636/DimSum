@@ -8,7 +8,7 @@
 .dock-resize[data-separator="hover"] span, .dock-resize[data-separator="active"] span { background: var(--wb-border-strong); }
 .dock-resize[data-separator="focus"] span { background: var(--wb-accent); }
 
-.terminal-card, .terminal-view .terminal-host {
+.terminal-card {
   display: flex;
   flex: 1;
   min-height: 0;
