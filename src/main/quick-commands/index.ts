@@ -1,8 +1,8 @@
-import { app, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray, type MenuItemConstructorOptions, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray, type MenuItemConstructorOptions, type WebContents } from "electron";
 import { promises as fs, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
 import { APP_NAME } from "../../shared/app-identity";
-import { QUICK_COMMANDS_FILE, QUICK_COMMANDS_IPC, quickCommandRunSchema, quickCommandSaveSchema, quickCommandTitle, type QuickCommandResult, type QuickCommandsState } from "../../shared/quick-commands";
+import { QUICK_COMMANDS_FILE, QUICK_COMMANDS_IPC, quickCommandRunSchema, quickCommandSaveSchema, quickCommandTitle, type QuickCommand, type QuickCommandResult, type QuickCommandsState } from "../../shared/quick-commands";
 import { dimsumHome } from "../dimsum-home";
 import { handle } from "../ipc";
 import { assertAppSender } from "../security";
@@ -96,8 +96,13 @@ export function registerQuickCommands(host: QuickCommandsHost): void {
   }
 
   handle(QUICK_COMMANDS_IPC.read, () => reload());
-  handle(QUICK_COMMANDS_IPC.save, async (_event, input) => {
-    await writeQuickCommands(quickCommandSaveSchema.parse(input).commands);
+  handle(QUICK_COMMANDS_IPC.save, async (event, input) => {
+    const { commands } = quickCommandSaveSchema.parse(input);
+    const current = await readQuickCommands();
+    // A file that can't be read is the person's to fix; saving would replace whatever it holds.
+    if (current.error) throw new Error(`${QUICK_COMMANDS_FILE} can't be read (${current.error}). Fix or remove it first.`);
+    await approveShellCommands(commands, current.commands, BrowserWindow.fromWebContents(event.sender) ?? undefined);
+    await writeQuickCommands(commands);
     return reload();
   });
   handle(QUICK_COMMANDS_IPC.run, (_event, input) => run(quickCommandRunSchema.parse(input).id));
@@ -124,6 +129,27 @@ export function registerQuickCommands(host: QuickCommandsHost): void {
   }
   void reload();
   watchFile(() => void reload());
+}
+
+/**
+ * The window can only propose a shell command: the person approves each new or changed one in a native dialog, which
+ * the page can't draw or answer, before it is saved and can be run. Commands written to the file by hand need no
+ * approval; the file is the person's own.
+ */
+async function approveShellCommands(next: QuickCommand[], current: QuickCommand[], window?: BrowserWindow): Promise<void> {
+  const known = new Set(current.flatMap((item) => item.kind === "shell" ? [`${item.command}\0${item.cwd ?? ""}`] : []));
+  const added = next.filter((item): item is Extract<QuickCommand, { kind: "shell" }> => item.kind === "shell" && !known.has(`${item.command}\0${item.cwd ?? ""}`));
+  if (!added.length) return;
+  const options: Electron.MessageBoxOptions = {
+    type: "warning",
+    message: added.length === 1 ? "Allow this quick command?" : `Allow these ${added.length} quick commands?`,
+    detail: `${added.map((item) => `${item.command}\n(in ${item.cwd ?? "~"})`).join("\n\n")}\n\nIt runs in your login shell whenever you choose it from the menu bar or Settings.`,
+    buttons: ["Allow", "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+  };
+  const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
+  if (response !== 0) throw new Error("Not saved: the command wasn't allowed.");
 }
 
 /** An edit to the file from anywhere (an editor, an agent) updates the menu. */

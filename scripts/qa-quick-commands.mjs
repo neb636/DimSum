@@ -1,6 +1,7 @@
 // Quick commands: Settings ▸ Quick commands adds, edits, runs and deletes them; the file in ~/.dimsum is the source of
 // truth (an edit from outside shows up, a broken file is reported and never overwritten); Manage Quick Commands… from
-// the menu bar item opens the section; a folder that holds the home folder is never cleared.
+// the menu bar item opens the section; a folder that holds the home folder is never cleared; a shell command from the
+// window is saved only after the native approval dialog (answered here by a stand-in) allows it.
 import { _electron as electron } from "playwright";
 import { mkdtemp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -34,6 +35,12 @@ const saved = async () => JSON.parse(await readFile(file, "utf8"));
 try {
   // Cleared files are deleted rather than sent to the person's own Trash.
   await app.evaluate(({ shell }) => { const fs = process.mainModule.require("node:fs"); shell.trashItem = async (target) => fs.rmSync(target, { recursive: true }); });
+  // The native approval dialog, answered by `globalThis.qaApprove` and counted.
+  await app.evaluate(({ dialog }) => {
+    globalThis.qaApprove = 1; globalThis.qaApprovals = [];
+    dialog.showMessageBox = async (...args) => { const options = args.at(-1); globalThis.qaApprovals.push(options.detail); return { response: globalThis.qaApprove ? 0 : 1, checkboxChecked: false }; };
+  });
+  const approvals = () => app.evaluate(() => globalThis.qaApprovals.length);
   const page = await app.firstWindow(); await assertQaWindowVisibility(app);
   const errors = []; page.on("pageerror", (error) => errors.push(String(error)));
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -71,6 +78,14 @@ try {
   await form.getByRole("textbox", { name: "Working folder" }).fill(work);
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(shots, "03-add-shell.png") });
+  assert.equal(await approvals(), 0, "a folder clean-up needs no approval");
+  // Declined: nothing is saved and the dialog says why.
+  await app.evaluate(() => { globalThis.qaApprove = 0; });
+  await form.getByRole("button", { name: "Save" }).click();
+  await form.getByText("Not saved: the command wasn't allowed.").waitFor();
+  assert.equal((await saved()).commands.length, 1);
+  assert.equal(await approvals(), 1);
+  await app.evaluate(() => { globalThis.qaApprove = 1; });
   await form.getByRole("button", { name: "Save" }).click();
   await form.waitFor({ state: "detached" });
   await until(async () => (await saved()).commands.length === 2, "saved shell command");
@@ -95,6 +110,7 @@ try {
   await edit.waitFor({ state: "detached" });
   await settings.getByRole("button", { name: "Run Say hello" }).waitFor();
   assert.equal((await saved()).commands[1].label, "Say hello");
+  assert.equal(await approvals(), 2, "a label change needs no new approval");
 
   // An edit from outside the app shows up; a folder holding the home folder is refused.
   const outside = await saved();

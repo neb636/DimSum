@@ -24,16 +24,20 @@ export function QuickCommandsSettings() {
     return () => clearTimeout(timer);
   }, [notice]);
 
+  /** Throws with a readable message when nothing was saved. */
   const save = async (commands: QuickCommand[]) => {
-    try { setState(await api().save(commands)); return true; }
-    catch (error) { setNotice({ ok: false, message: errorMessage(error) }); return false; }
+    // A file that became unreadable while a dialog was open is never saved over (the main process refuses too).
+    if (!state || state.error) throw new Error("Quick commands can't be saved until their file is fixed.");
+    try { setState(await api().save(commands)); }
+    catch (error) { throw new Error(errorMessage(error)); }
   };
   const commands = state?.commands ?? [];
   const run = (command: QuickCommand) => void api().run(command.id).then(setNotice, (error: unknown) => setNotice({ ok: false, message: errorMessage(error) }));
-  const remove = (command: QuickCommand) => void save(commands.filter((item) => item.id !== command.id));
+  const remove = (command: QuickCommand) => void save(commands.filter((item) => item.id !== command.id)).catch((error: unknown) => setNotice({ ok: false, message: errorMessage(error) }));
   const upsert = async (command: QuickCommand) => {
     const next = commands.some((item) => item.id === command.id) ? commands.map((item) => item.id === command.id ? command : item) : [...commands, command];
-    if (await save(next)) setEditing(undefined);
+    await save(next);
+    setEditing(undefined);
   };
 
   return <div className="quick-commands">
@@ -79,6 +83,7 @@ function QuickCommandForm({ command, onCancel, onSave }: { command?: QuickComman
   const [folder, setFolder] = useState(command?.kind === "clear-folder" ? command.folder : "");
   const [label, setLabel] = useState(command?.label ?? "");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const [id] = useState(() => command?.id ?? createId("quick-command"));
   const draft = kind === "shell"
     ? { id, kind, command: shellCommand, ...(cwd.trim() ? { cwd: cwd.trim() } : {}), ...(label.trim() ? { label: label.trim() } : {}) }
@@ -91,7 +96,8 @@ function QuickCommandForm({ command, onCancel, onSave }: { command?: QuickComman
     event.preventDefault();
     if (!parsed.success || busy) return;
     setBusy(true);
-    void onSave(parsed.data).finally(() => setBusy(false));
+    setError("");
+    void onSave(parsed.data).catch((failure: unknown) => { setError(errorMessage(failure)); setBusy(false); });
   };
 
   const folderField = (name: string, value: string, set: (value: string) => void, placeholder: string, help: string) => <div className="quick-command-field">
@@ -135,6 +141,7 @@ function QuickCommandForm({ command, onCancel, onSave }: { command?: QuickComman
       </TextField>
       <span className="settings-help">Optional. Shown in the menu bar.</span>
     </div>
+    {error && <p role="alert" className="agent-error">{error}</p>}
     <div className="dialog-actions">
       <Button onPress={onCancel}>Cancel</Button>
       <Button type="submit" className="primary-button" isDisabled={!parsed.success || busy}>Save</Button>

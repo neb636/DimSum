@@ -41,12 +41,15 @@ let writing: Promise<unknown> = Promise.resolve();
 /** Replaces the list, atomically. Saves run one at a time. */
 export function writeQuickCommands(commands: QuickCommand[]): Promise<void> {
   const value = quickCommandsFileSchema.parse({ version: 1, commands });
+  const text = `${JSON.stringify(value, null, 2)}\n`;
+  // Never save what the reader would refuse: that would empty the menu until the file is fixed by hand.
+  if (Buffer.byteLength(text, "utf8") > READ_LIMIT) return Promise.reject(new Error("Quick commands would be larger than 256 KB, so they weren't saved. Shorten or remove some."));
   const next = writing.catch(() => undefined).then(async () => {
     const file = quickCommandsPath();
     await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     // A fresh name, created exclusively: an existing file or symlink at that path can't redirect the write.
     const temporary = `${file}.${randomUUID()}.next`;
-    await fs.writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    await fs.writeFile(temporary, text, { encoding: "utf8", mode: 0o600, flag: "wx" });
     try { await fs.rename(temporary, file); }
     catch (error) { await fs.rm(temporary, { force: true }).catch(() => undefined); throw error; }
   });
