@@ -23,6 +23,10 @@ Extensions can add their own groups to this section.
 
 The font lists show the monospace fonts installed on your Mac; **System (SF Mono)** is the default.
 
+## Quick commands
+
+Add, edit, run and delete the shell commands and housekeeping tasks the menu bar item runs, even when the window is closed. **Run** starts a command straight away. See [Menu bar and quick commands](/guide/quick-commands).
+
 ## Prompt composer
 
 Show or hide each menu under the prompt, such as **Persona** and **Instructions**. A hidden menu adds nothing to your prompts, even if something was chosen in it, until you show it again. Menus that extensions add are listed here too.

@@ -96,6 +96,24 @@ export interface WidgetDefinition {
   component: ComponentType<WidgetProps>;
 }
 
+// Settings ---------------------------------------------------------------------------------------------------------
+
+/**
+ * A section of Settings, with its own entry in the Settings sidebar. Open one with the `settings.open` command
+ * (`{ section: id }`). The app's own sections are ordered General 10, Appearance 20, Prompt composer 40, Personas 50
+ * and Instructions 60.
+ */
+export interface SettingsSectionDefinition {
+  id: string;
+  label: string;
+  /** One line under the section's heading. */
+  description: string;
+  icon: ComponentType<{ size?: number }>;
+  order?: number;
+  /** `workspaceId`: the active workspace, for settings that depend on it. */
+  component: ComponentType<{ workspaceId: string }>;
+}
+
 // Composer ---------------------------------------------------------------------------------------------------------
 
 export interface PromptMenuContext {

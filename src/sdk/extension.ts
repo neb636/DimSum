@@ -2,7 +2,8 @@
 // receive the same context, so anything a first-party feature can contribute, a workspace extension can as well.
 import type { ComponentType } from "react";
 import type {
-  CommandHandler, LocalPreviewProps, MenuContribution, PanelDefinition, PromptContributor, PromptMenuDefinition, ViewDefinition, WidgetDefinition,
+  CommandHandler, LocalPreviewProps, MenuContribution, PanelDefinition, PromptContributor, PromptMenuDefinition, SettingsSectionDefinition,
+  ViewDefinition, WidgetDefinition,
 } from "./contributions";
 import type { WorkbenchEventHandler, WorkbenchEventName } from "./events";
 import type { SendGuard } from "./guards";
@@ -54,6 +55,8 @@ export interface ExtensionContext {
   views: { register(definition: ViewDefinition): Disposable };
   panels: { register(definition: PanelDefinition): Disposable };
   widgets: { register(definition: WidgetDefinition): Disposable };
+  /** A section of Settings with its own sidebar entry. */
+  settings: { register(definition: SettingsSectionDefinition): Disposable };
   commands: {
     register<TArgs = unknown, TResult = unknown>(id: string, handler: CommandHandler<TArgs, TResult>): Disposable;
     execute<TResult = unknown>(id: string, args?: unknown): Promise<TResult>;

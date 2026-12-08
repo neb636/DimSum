@@ -31,6 +31,7 @@ import { WorkspaceFiles, WorkspaceRoots } from "./workspace-files";
 import { FilePreviews } from "./file-previews";
 import { createAiUsage, registerAiUsage } from "./ai-usage";
 import { registerDimsum } from "./extensions";
+import { registerQuickCommands } from "./quick-commands";
 import { chooseUserData } from "./user-data";
 
 try { chooseUserData(); }
@@ -195,6 +196,16 @@ function createWindow(): BrowserWindow {
   return window;
 }
 
+/** Brings a window forward, opening one when every window was closed (the app keeps running in the menu bar). */
+function showWindow(): void {
+  const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  if (!window) { createWindow(); return; }
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  app.focus({ steal: true });
+}
+
 app.whenReady().then(async () => {
   await fs.mkdir(app.getPath("userData"), { recursive: true, mode: 0o700 });
   await fs.chmod(app.getPath("userData"), 0o700);
@@ -205,6 +216,7 @@ app.whenReady().then(async () => {
   registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders, internalAi);
   registerAiUsage(aiUsage);
   registerDimsum(roots);
+  registerQuickCommands({ showWindow });
   // The page says when it listens for files to open; anything that arrived before then is delivered at that point.
   ipcMain.on(IPC.openFiles, (event) => {
     try { assertAppSender(event); } catch (error) { console.warn(`Rejected ${IPC.openFiles}:`, String(error)); return; }

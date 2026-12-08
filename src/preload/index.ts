@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import { IPC } from "../shared/ipc";
 import { AI_USAGE_IPC, type UsageSnapshot } from "../shared/ai-usage";
 import { DIMSUM_IPC } from "../shared/dimsum";
+import { QUICK_COMMANDS_IPC } from "../shared/quick-commands";
 import type {
   AgentProviderInfo,
   AgentSessionCreateOptions,
@@ -25,6 +26,19 @@ const api: WorkbenchApi = {
       const wrapped = (_event: Electron.IpcRendererEvent, payload: UsageSnapshot) => listener(payload);
       ipcRenderer.on(AI_USAGE_IPC.changed, wrapped);
       return () => ipcRenderer.removeListener(AI_USAGE_IPC.changed, wrapped);
+    },
+  },
+  quickCommands: {
+    read: () => ipcRenderer.invoke(QUICK_COMMANDS_IPC.read),
+    save: (commands) => ipcRenderer.invoke(QUICK_COMMANDS_IPC.save, { commands }),
+    run: (id) => ipcRenderer.invoke(QUICK_COMMANDS_IPC.run, { id }),
+    chooseFolder: (startIn) => ipcRenderer.invoke(QUICK_COMMANDS_IPC.chooseFolder, startIn),
+    onManage: (listener) => {
+      const wrapped = () => listener();
+      ipcRenderer.on(QUICK_COMMANDS_IPC.manage, wrapped);
+      // A Manage request from before this page listened is delivered now.
+      ipcRenderer.send(QUICK_COMMANDS_IPC.manage);
+      return () => ipcRenderer.removeListener(QUICK_COMMANDS_IPC.manage, wrapped);
     },
   },
   config: {

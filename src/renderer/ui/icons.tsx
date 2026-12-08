@@ -19,6 +19,7 @@ export const SlidersIcon = ({ size }: IconProps) => <Icon size={size}><path d="M
 export const SendIcon = ({ size }: IconProps) => <Icon size={size}><path d="m21 3-7 18-4-7-7-4zM10 14 21 3" /></Icon>;
 export const ChevronDownIcon = ({ size }: IconProps) => <Icon size={size}><path d="m7 10 5 5 5-5" /></Icon>;
 export const MoreIcon = ({ size }: IconProps) => <Icon size={size}><circle cx="5" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none" /></Icon>;
+export const PlayIcon = ({ size }: IconProps) => <Icon size={size}><path d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.8-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7z" /></Icon>;
 export const TrashIcon = ({ size }: IconProps) => <Icon size={size}><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" /></Icon>;
 export const EditIcon = ({ size }: IconProps) => <Icon size={size}><path d="m4 16-1 5 5-1L19 9l-4-4zM13.5 6.5l4 4" /></Icon>;
 export const ChevronRightIcon = ({ size }: IconProps) => <Icon size={size}><path d="m10 7 5 5-5 5" /></Icon>;

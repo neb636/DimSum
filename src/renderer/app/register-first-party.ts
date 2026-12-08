@@ -32,6 +32,8 @@ import { SessionSummary } from "../features/status/StatusItems";
 import { ResourceManager } from "../features/resources/ResourceManager";
 import { SettingsButton } from "../features/settings/SettingsButton";
 import { aiUsage } from "../features/ai-usage/register-ai-usage";
+import { quickCommands } from "../features/quick-commands/register-quick-commands";
+import { openSettings } from "../features/settings/settings-dialog";
 import { extensions } from "../features/extensions/register-extensions";
 import { activateExtension } from "../extensions/host";
 import { publishWorkbenchEvents } from "./workbench-events";
@@ -118,6 +120,7 @@ const workbench = defineExtension({
     publishAgentStatuses();
 
     ctx.widgets.register({ id: "settings", slot: "sidebar.footer", order: 100, component: SettingsButton });
+    ctx.commands.register<{ section?: string } | undefined>("settings.open", (args) => openSettings(args?.section));
     ctx.widgets.register({ id: "workspace-branch", slot: "sidebar.workspace.meta", component: WorkspaceBranch });
     ctx.widgets.register({ id: "workspace-pull-request", slot: "sidebar.workspace.meta", order: 10, component: WorkspacePullRequest });
     ctx.widgets.register({ id: "sessions", slot: "statusbar.start", order: 10, component: SessionSummary });
@@ -266,7 +269,7 @@ const sendGuards = defineExtension({
   },
 });
 
-const builtins: [string, ExtensionDefinition][] = [["workbench", workbench], ["send-guards", sendGuards], ["ai-usage", aiUsage], ["extensions", extensions]];
+const builtins: [string, ExtensionDefinition][] = [["workbench", workbench], ["send-guards", sendGuards], ["ai-usage", aiUsage], ["quick-commands", quickCommands], ["extensions", extensions]];
 let registered = false;
 
 /** Activates every built-in feature. Their registrations happen synchronously, before the shell first renders. */

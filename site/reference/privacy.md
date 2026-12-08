@@ -13,7 +13,8 @@ DimSum itself connects to the network only to read your [plan usage](/guide/ai-u
 | Workspaces, open views, layout, drafts, prompt history and personas | `workbench-state.json` in your DimSum profile |
 | Attachments | `attachments/<view>/` in your profile |
 | Workspaces you trusted | `execution-trust.json` in your profile |
-| Your instructions, settings and extensions | `~/.dimsum/` |
+| Your instructions, settings, quick commands and extensions | `~/.dimsum/` |
+| The output of each quick command's last run | `quick-commands/<id>.log` in your profile |
 | A workspace's shared and local configuration | `<workspace>/.dimsum/` |
 | Agent conversations | Wherever each CLI keeps them, managed by the CLI |
 

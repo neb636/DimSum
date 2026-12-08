@@ -79,6 +79,7 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
     } },
     panels: { register: (definition) => { owned(definition.id); return track(services.panels.register({ ...definition, icon: icon(definition.icon), component: component(definition.component), badge: definition.badge && component(definition.badge) }, scope)); } },
     widgets: { register: (definition) => { owned(definition.id); return track(services.widgets.register({ ...definition, component: component(definition.component) }, scope)); } },
+    settings: { register: (definition) => { owned(definition.id); return track(services.settingsSections.register({ ...definition, icon: icon(definition.icon), component: component(definition.component) }, scope)); } },
     commands: {
       register: (id, handler) => track(services.commands.register(owned(id), handler, scope)),
       // The lookup uses the extension's own workspace whatever the arguments look like, so its commands are found.

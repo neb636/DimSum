@@ -9,6 +9,7 @@ import { PromptMenuRegistry } from "./prompt-menu-registry";
 import { PanelRegistry } from "./panel-registry";
 import { EventBus } from "./event-bus";
 import { SendGuardRegistry } from "./send-guard-registry";
+import { SettingsSectionRegistry } from "./settings-section-registry";
 
 export const services = {
   contextMenus: new ContextMenuRegistry(),
@@ -20,6 +21,7 @@ export const services = {
   promptContributors: new PromptContributorRegistry(),
   promptMenus: new PromptMenuRegistry(),
   panels: new PanelRegistry(),
+  settingsSections: new SettingsSectionRegistry(),
   sendGuards: new SendGuardRegistry(),
   events: new EventBus(),
 };
