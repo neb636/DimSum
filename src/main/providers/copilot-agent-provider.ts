@@ -1,11 +1,31 @@
-import type { AgentDetection, AgentProviderAdapter, AgentSubmission, ScreenObservation } from "../agent-provider";
-import type { AgentPromptRequest, AgentResume } from "../../shared/models";
+import type { AgentDetection, AgentModelListing, AgentProviderAdapter, AgentSubmission, ScreenObservation } from "../agent-provider";
+import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume } from "../../shared/models";
 import { pasteChunks } from "./cli-screen";
 
 const divider = /^─{3,}$/;
 const idleFooter = /(?:^|·)\s*(?:Interactive|Plan|Autopilot)\s*·/;
 const interruptHint = /\bctrl\+c interrupt\b/i;
 const decision = /Confirm folder trust|Do you trust the files|enter to select|allow (?:once|always)|No, and tell Copilot|(?:use|run) \/login|sign in to (?:GitHub|use Copilot)/i;
+
+// Copilot lets the service choose the model for each request.
+const AUTO: AgentModelChoice = { id: "auto", label: "Auto", efforts: [] };
+
+/**
+ * `copilot help config` lists the models `--model` accepts under its `model` setting, one quoted id per line. Effort
+ * levels aren't listed per model, so none are offered; Copilot's own default applies and `/model` can change it.
+ */
+function parseCopilotModels(stdout: string): AgentModelChoice[] {
+  const lines = stdout.split("\n");
+  const start = lines.findIndex((line) => /^\s*`model`:/.test(line));
+  if (start === -1) return [];
+  const ids: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const id = /^\s*-\s*"([^"]+)"\s*$/.exec(line)?.[1];
+    if (!id) break;
+    ids.push(id);
+  }
+  return ids.length ? [AUTO, ...ids.filter((id) => id !== AUTO.id).map((id) => ({ id, label: id, efforts: [] }))] : [];
+}
 
 function detectCopilotScreen(screen: ScreenObservation): AgentDetection {
   const result = (activity: AgentDetection["activity"], inputState: AgentDetection["inputState"], rule: string, reason: string): AgentDetection =>
@@ -51,6 +71,11 @@ export class CopilotAgentProvider implements AgentProviderAdapter {
   readonly interrupt = "\x03";
   readonly startupSettleMs = 1000;
   readonly detect = detectCopilotScreen;
+  // Copilot's model list changes with its releases: this only stands in until `listModels` has answered.
+  readonly models: AgentModelChoice[] = [AUTO, ...["claude-sonnet-5.5", "claude-opus-5.5", "gpt-6.2-sol", "gpt-6-luna"]
+    .map((id) => ({ id, label: id, efforts: [] }))];
+  // Help text: it starts no session, signs nothing in and sends nothing.
+  readonly listModels: AgentModelListing = { args: ["help", "config"], parse: parseCopilotModels };
   // Copilot's OSC states are idle, working and done. Its screen still determines whether input is safe.
   readonly reportedState = { osc: 7501, parse: (data: string) => {
     const match = /^state=(idle|working|done):app=copilot$/.exec(data);
@@ -65,6 +90,8 @@ export class CopilotAgentProvider implements AgentProviderAdapter {
   }
 
   conversationArgs(id: string): string[] { return [`--session-id=${id}`]; }
+
+  modelArgs(settings: AgentModelSettings): string[] { return [`--model=${settings.model}`]; }
 
   submit(request: AgentPromptRequest): AgentSubmission {
     if (request.prompt.trim() === "$") throw new Error("Use native commands directly in the terminal.");

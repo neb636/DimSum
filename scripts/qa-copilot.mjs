@@ -47,6 +47,13 @@ try {
   const providers = await page.evaluate(() => window.workbench.agent.providers());
   assert.equal(providers.find((provider) => provider.id === "copilot.cli")?.available, true);
   assert.equal(providers.find((provider) => provider.id === "copilot.cli")?.supportsInternalAi, false);
+  // The model list is the one the CLI's help reported, with Copilot's own automatic choice first.
+  await page.waitForFunction(async () => (await window.workbench.agent.providers())
+    .find((provider) => provider.id === "copilot.cli")?.models?.some((model) => model.id === "qa-copilot-model"));
+  await page.getByRole("button", { name: /Select model/ }).click();
+  await page.getByRole("option", { name: "Auto", exact: true }).waitFor();
+  await page.getByRole("option", { name: "qa-copilot-model", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: /Effort/ }).count(), 0);
   await page.getByRole("button", { name: "Start session", exact: true }).click();
   await status("Needs input");
   await prompt().fill("Reply with OK.\nUse no tools.");
@@ -78,7 +85,7 @@ try {
   const [firstLaunch] = await entries();
   assert.equal(firstLaunch.cwd, repo);
   assert.match(firstLaunch.args[0], /^--session-id=[a-f0-9-]{36}$/);
-  assert.equal(firstLaunch.args.length, 1);
+  assert.deepEqual(firstLaunch.args.slice(1), ["--model=qa-copilot-model"]);
   assert.equal((await entries()).filter((entry) => entry.type === "interrupt").length, 1);
   assert.deepEqual((await entries()).filter((entry) => entry.type === "decision-input").map(({ mode, chunk }) => ({ mode, chunk })),
     [{ mode: "trust", chunk: "\r" }, { mode: "signed-out", chunk: "\r" }]);

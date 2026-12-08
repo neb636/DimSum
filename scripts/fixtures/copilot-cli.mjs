@@ -4,6 +4,11 @@ import { setTimeout } from "node:timers";
 
 const log = (entry) => appendFileSync(process.env.COPILOT_QA_LOG, JSON.stringify(entry) + "\n");
 const args = process.argv.slice(2);
+// The model list DimSum reads in the background, in the shape `copilot help config` prints it.
+if (args[0] === "help" && args[1] === "config") {
+  process.stdout.write('Configuration Settings:\n\n  `model`: AI model to use for Copilot CLI.\n    - "qa-copilot-model"\n    - "qa-other-model"\n\n  `contextTier`: context window tier.\n');
+  process.exit(0);
+}
 log({ type: "launch", args, cwd: process.cwd() });
 
 const write = (text) => process.stdout.write(text);
