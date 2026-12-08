@@ -23,7 +23,7 @@ import { imagePreview } from "./image-previews";
 import { PromptAttachments, THUMBNAIL_SIDE } from "./prompt-attachments";
 import { PtyManager } from "./pty-manager";
 import { ResourceMonitor } from "./resource-monitor";
-import { adoptLoginShellPath } from "./shell-environment";
+import { adoptLoginShellPath, forgetLaunchingTerminal } from "./shell-environment";
 import { IPC } from "../shared/ipc";
 import type { MenuCommand } from "../shared/models";
 import { SourceControlService } from "./source-control/source-control-provider";
@@ -38,6 +38,7 @@ catch (error) {
   dialog.showErrorBox("Profile migration failed", error instanceof Error ? error.message : String(error));
   app.exit(1);
 }
+forgetLaunchingTerminal();
 if (app.isPackaged) adoptLoginShellPath();
 
 const ptyManager = new PtyManager();
