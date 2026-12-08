@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Input, Label, Radio, RadioGroup, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import type { AgentProviderInfo, AgentViewState, Workspace } from "../../../shared/models";
 import { services } from "../../core/services";
-import { AgentIcon, BranchIcon, CheckIcon, FolderIcon } from "../../ui/icons";
+import { AgentIcon, BranchIcon, FolderIcon } from "../../ui/icons";
 import { Button } from "../../ui/controls";
 import { CreateFromPicker } from "./CreateFromPicker";
 import { useBaseBranches } from "./use-base-branches";
@@ -51,14 +51,11 @@ export function SessionLauncher({ workspace, state, providers, selected, busy, n
         const provider = services.sessions.get(p.id);
         const Mark = provider?.icon ?? AgentIcon;
         return <Radio key={p.id} value={p.id} isDisabled={!p.available || busy} className="harness-option">
-          {({ isSelected }) => <>
-            <span className="harness-icon"><Mark size={22} /></span>
-            <span className="harness-copy">
-              <strong>{p.label}</strong>
-              <small>{provider?.description && `${provider.description} · `}<span className={p.available ? "is-ready" : "is-missing"}>{p.available ? "Ready" : "Not installed"}</span></small>
-            </span>
-            <span className={`harness-check ${isSelected ? "is-selected" : ""}`} aria-hidden="true">{isSelected && <CheckIcon size={12} />}</span>
-          </>}
+          <span className="harness-icon"><Mark size={22} /></span>
+          <span className="harness-copy">
+            <strong>{p.label}</strong>
+            <small>{provider?.description && `${provider.description} · `}<span className={p.available ? "is-ready" : "is-missing"}>{p.available ? "Ready" : "Not installed"}</span></small>
+          </span>
         </Radio>;
       })}
     </RadioGroup>
