@@ -113,6 +113,7 @@ export const preferencesSchema = z.object({
   composer: z.object({ hiddenMenus: z.array(z.string().max(200)).max(200).default([]) }).default({ hiddenMenus: [] }),
   automaticallyNameSessions: z.boolean().default(true),
   showPullRequests: z.boolean().default(true),
+  disabledAgentProviders: z.array(z.string().max(100)).max(100).default([]),
 });
 
 export const generateSessionTitleSchema = z.object({

@@ -6,7 +6,7 @@ Open Settings with the button at the bottom of the left sidebar. It fills the wi
 
 The General section groups its settings into **Built-in AI**, **Pull requests**, **Storage and trust** and **AI usage**.
 
-- **Default CLI** runs DimSum’s built-in AI actions, including writing commit messages and naming sessions. You choose the agent session’s harness separately.
+- **Default CLI** runs DimSum’s built-in AI actions, including writing commit messages and naming sessions. You choose the agent session’s harness separately. Harnesses turned off in [AI providers](#ai-providers) aren't offered.
 - **Automatically name sessions** is on by default. DimSum uses the Default CLI to generate a short title from up to 8,000 characters of the first submitted composer draft. The title request excludes attachments and instructions added by the composer. Turning this off keeps the first-line excerpt for new sessions.
 - **Show pull requests** is on by default. DimSum asks GitHub, through the GitHub CLI (`gh`), for the pull request of each checkout shown in the sidebar, names worktrees after it, and links it from the Source control panel. Turn it off and DimSum never runs `gh`. See [Pull requests](/guide/source-control#pull-requests).
 - **Remove attachments for closed views**: deletes attachment copies that belong to views you have closed. Attachments for open views are kept so their conversations still work.
@@ -14,6 +14,12 @@ The General section groups its settings into **Built-in AI**, **Pull requests**,
 - **AI usage**: show or hide the plan-usage meter, and choose which CLIs it shows. See [AI usage and resources](/guide/ai-usage-resources).
 
 Extensions can add their own groups to this section.
+
+## AI providers
+
+Lists every coding harness DimSum supports (Claude Code, Codex, GitHub Copilot CLI and OpenCode), each marked **Ready** when DimSum found its CLI or **Not installed** with how to fix that.
+
+Turn a harness off with its switch to leave it out of the new-session launcher and out of the **Default CLI** list. All harnesses are on by default. A saved conversation still resumes in the harness it ran in, even when that harness is turned off.
 
 ## Appearance
 
