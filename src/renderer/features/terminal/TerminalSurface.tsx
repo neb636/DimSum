@@ -98,11 +98,15 @@ export function TerminalSurface({ controller, ref, workspaceId, root, onOpenPath
     let offStatus: (() => void) | undefined;
     if (controller.kind === "agent") {
       offStatus = controller.onStatus((status) => setExited(status.lifecycle === "exited" || status.lifecycle === "failed" || status.inputState === "unavailable"));
-      for (const identifier of [{ final: "c" }, { prefix: ">", final: "c" }, { final: "n" }, { prefix: "?", final: "n" }, { final: "t" }]) {
+      // Device attributes, status reports, window reports and mode requests (DECRQM, DECRQSS).
+      for (const identifier of [{ final: "c" }, { prefix: ">", final: "c" }, { final: "n" }, { prefix: "?", final: "n" }, { final: "t" },
+        { intermediates: "$", final: "p" }, { prefix: "?", intermediates: "$", final: "p" }]) {
         terminal.parser.registerCsiHandler(identifier, () => true);
       }
-      // Colour queries too (Codex asks for the foreground and background): answering them here sent a second reply.
-      for (const ident of [10, 11, 12]) terminal.parser.registerOscHandler(ident, (data) => data.split(";").includes("?"));
+      terminal.parser.registerDcsHandler({ intermediates: "$", final: "q" }, () => true);
+      // Colour queries too: the palette (OpenCode asks for all 256 colours), foreground, background and cursor. A reply
+      // from here reached the CLI after it had stopped waiting, and OpenCode typed it into its input as a draft.
+      for (const ident of [4, 10, 11, 12]) terminal.parser.registerOscHandler(ident, (data) => data.split(";").includes("?"));
       // The headless terminal answers an agent's protocol queries; this surface only forwards user input.
     }
     const detach = controller.attach((snapshot) => {

@@ -80,6 +80,9 @@ const PASTE_CHUNK_PAUSE_MS = 4;
 const PASTE_SETTLE_MS = 150;
 const COMMAND_SETTLE_MS = 150;
 const MODE_CYCLE_ATTEMPTS = 5;
+/** How long a menu step has to show on screen. */
+const MENU_STEP_MS = 2000;
+const INTERRUPT_REPEAT_MS = 100;
 /** A CLI draws a question at once; still working this long after reporting one, something else answered it. */
 const QUESTION_DRAWN_MS = 1000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -313,7 +316,16 @@ export class AgentSessionManager {
     s.interrupted = true;
     s.unconfirmedEnter = false;
     s.reported = undefined;
-    if (s.status.lifecycle === "alive") s.process.write(s.provider.interrupt);
+    if (s.status.lifecycle === "alive") this.pressInterrupt(s, s.provider.interruptPresses ?? 1);
+  }
+  /** Written together, two presses read as one key (Esc Esc as Alt+Esc): each further one goes after a pause. */
+  private pressInterrupt(s: Session, presses: number): void {
+    s.process.write(s.provider.interrupt);
+    if (presses <= 1) return;
+    setTimeout(() => void this.flush(s).then(() => {
+      this.detect(s);
+      if (!s.sending && s.status.lifecycle === "alive" && s.status.activity === "working") this.pressInterrupt(s, presses - 1);
+    }, () => undefined), INTERRUPT_REPEAT_MS);
   }
   /** Ends the CLI and everything it started; resolves once they are gone. */
   terminate(id: string, owner?: WebContents, graceMs?: number): Promise<void> {
@@ -356,7 +368,8 @@ export class AgentSessionManager {
    * session started in, never to a mode the adapter calls unsafe (such as skipping permissions) by accident.
    */
   private async switchMode(s: Session, plan: boolean): Promise<void> {
-    const strategy = plan ? s.provider.enterPlan : s.provider.leavePlan;
+    const leave = s.provider.leavePlan;
+    const strategy = plan ? s.provider.enterPlan : typeof leave === "function" ? leave(s.homeMode) : leave;
     const mode = () => s.provider.mode!(this.observe(s));
     const unsafe = (value: string) => s.provider.isUnsafeMode?.(value) ?? false;
     const arrived = () => {
@@ -381,6 +394,19 @@ export class AgentSessionManager {
       let ok = await this.waitFor(s, arrived, 10_000);
       if (!ok) { await this.settle(s, 300); ok = await this.waitFor(s, arrived, 4000); }
       if (!ok) throw new Error(failed);
+    } else if ("menu" in strategy) {
+      // Each step is checked before the next: typed into the editor instead of the menu, its keys would be a prompt.
+      for (const step of strategy.menu) {
+        s.process.write(step.keys);
+        if (!step.shows) continue;
+        await this.settle(s, COMMAND_SETTLE_MS);
+        if (!await this.waitFor(s, () => step.shows!(this.observe(s)), MENU_STEP_MS)) {
+          if (s.status.lifecycle === "alive") s.process.write(strategy.close);
+          throw new Error(failed);
+        }
+      }
+      // A notice can stand in for the footer for a few seconds after the switch.
+      if (!await this.waitFor(s, arrived, 10_000)) throw new Error(failed);
     } else {
       for (let attempt = 0; attempt < MODE_CYCLE_ATTEMPTS && !arrived(); attempt++) {
         const before = footer(this.observe(s));

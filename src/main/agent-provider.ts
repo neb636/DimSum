@@ -22,9 +22,14 @@ export interface AgentSubmission {
 
 /**
  * How a CLI changes mode. `command`: type it, let the slash picker settle, press Enter. `cycle`: press the key and
- * look at the footer after each press, a few times at most.
+ * look at the footer after each press, a few times at most. `menu`: press each step's keys in turn; a step with `shows`
+ * goes on only once the screen shows it, and `close` backs out of the menu when it doesn't.
  */
-export type ModeSwitch = { command: string } | { cycle: string };
+export type ModeSwitch = { command: string } | { cycle: string } | { menu: MenuStep[]; close: string };
+export interface MenuStep {
+  keys: string;
+  shows?: (screen: ScreenObservation) => boolean;
+}
 
 /** How to ask a CLI which models it offers, without starting a conversation. */
 export interface AgentModelListing {
@@ -129,10 +134,16 @@ export interface AgentProviderAdapter {
   /** The mode the footer shows: "plan" or the CLI's own name for another mode ("default" when it shows none). */
   mode?: (screen: ScreenObservation) => string;
   enterPlan?: ModeSwitch;
-  leavePlan?: ModeSwitch;
+  /** Given the mode the session started in, when it was one other than Plan. */
+  leavePlan?: ModeSwitch | ((home: string | undefined) => ModeSwitch);
   /** Recognizes the typed mode command in the editor before Enter selects it. */
   commandTyped?: (screen: ScreenObservation, command: string) => boolean;
   /** Modes that leaving Plan must never land in by accident (such as skipping permission prompts). */
   isUnsafeMode?: (mode: string) => boolean;
   interrupt: string;
+  /**
+   * How many presses of `interrupt` stop a running turn (OpenCode asks for Esc twice). Each further press goes
+   * separately, and only while the screen still shows the turn running.
+   */
+  interruptPresses?: number;
 }
