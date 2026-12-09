@@ -88,7 +88,7 @@ try {
   await shoot("03-settings-codex-off", "light");
 
   // Built-in AI refuses Codex even when asked for it by id: a diff never goes to a harness that is turned off.
-  const refused = await page.evaluate((folder) => window.workbench.sourceControl.generateCommitMessage(folder, "codex.cli", false).then(() => "sent", (error) => String(error)), root);
+  const refused = await page.evaluate((folder) => globalThis.workbench.sourceControl.generateCommitMessage(folder, "codex.cli", false).then(() => "sent", (error) => String(error)), root);
   assert.match(refused, /turned off/);
 
   // The Default CLI no longer offers Codex.
