@@ -55,7 +55,7 @@ export function SessionLauncher({ workspace, state, providers, discovered, selec
       {agents.map((p, index) => {
         const provider = services.sessions.get(p.id);
         return <Radio key={p.id} value={p.id} isDisabled={!p.available || busy} className="harness-option" style={{ "--harness-stagger": index } as CSSProperties}>
-          <HarnessArt mark={provider?.icon} size={40} />
+          <HarnessArt mark={provider?.icon} size={34} />
           <span className="harness-name">{p.label}</span>
         </Radio>;
       })}

@@ -32,7 +32,7 @@ export function AiProvidersSettings() {
         const session = services.sessions.get(harness.id);
         const enabled = !disabled.includes(harness.id);
         return <li key={harness.id} className="provider-row" data-enabled={enabled || undefined} style={{ "--provider-stagger": index } as CSSProperties}>
-          <HarnessArt mark={session?.icon} size={30} className="is-large" />
+          <HarnessArt mark={session?.icon} size={26} className="is-large" />
           <div className="provider-copy">
             <span className="provider-name">{harness.label}</span>
             <span className="provider-help">{harness.available ? `${session?.description ? `${session.description}. ` : ""}${enabled ? "Offered when you start a session." : "Turned off: not offered for new sessions."}` : harness.reason ?? "Its CLI was not found on this computer."}</span>

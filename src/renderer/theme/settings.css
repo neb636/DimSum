@@ -310,7 +310,7 @@
   .settings-overlay, .settings-overlay *, .settings-nav-pill.is-animated { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
 }
 
-/* AI providers: a row per harness, its mark on a glow beside its name, status and switch. */
+/* AI providers: a row per harness, its mark on an outlined tile beside its name, status and switch. */
 .provider-settings { padding: 2px 2px 0; }
 .provider-list { display: grid; margin: 0; padding: 0; overflow: hidden; border-radius: var(--wb-radius-xl); background: var(--wb-bg-raised); box-shadow: 0 0 0 1px var(--wb-border), var(--wb-shadow-card); list-style: none; }
 .provider-row {
