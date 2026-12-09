@@ -73,6 +73,24 @@ try {
   await send();
   await status("Working");
   await page.waitForFunction(() => window.document.querySelector('textarea[aria-label="Prompt"]')?.value === "");
+  // OpenCode asks for Esc a second time before it stops a turn.
+  await page.getByRole("button", { name: "Interrupt", exact: true }).click();
+  await status("Ready");
+  // Plan is OpenCode's plan agent, chosen through its command menu; Code returns to the agent the session started in.
+  const mode = async (name) => {
+    await page.locator(".mode-select button").click();
+    await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+  };
+  await mode("Plan");
+  await prompt().fill("Plan fixture");
+  await page.getByRole("button", { name: "Send for planning", exact: true }).click();
+  await status("Working");
+  await page.getByRole("button", { name: "Interrupt", exact: true }).click();
+  await status("Ready");
+  await mode("Code");
+  await prompt().fill("Code fixture");
+  await send();
+  await status("Working");
   await page.getByRole("button", { name: "Interrupt", exact: true }).click();
   await status("Ready");
   // A draft typed in the terminal owns the editor.
@@ -84,13 +102,15 @@ try {
   await status("Needs input");
   await prompt().fill("Draft while permission is open");
   assert.deepEqual((await entries()).filter((entry) => entry.type === "prompt").map((entry) => entry.prompt),
-    ["Reply with OK.\nUse no tools.", "Permission fixture"]);
+    ["Reply with OK.\nUse no tools.", "Plan fixture", "Code fixture", "Permission fixture"]);
+  assert.deepEqual((await entries()).filter((entry) => entry.type === "prompt").map((entry) => entry.agent), ["build", "plan", "build", "build"]);
+  assert.equal((await entries()).filter((entry) => entry.type === "late-reply").length, 0);
   const [firstLaunch] = await entries();
   assert.equal(firstLaunch.cwd, repo);
   assert.equal(firstLaunch.args[0], "mini");
   assert.match(firstLaunch.args[1], /^--session=ses_[a-f0-9]{32}$/);
   assert.deepEqual(firstLaunch.args.slice(2), ["--model=qa/qa-model#max"]);
-  assert.equal((await entries()).filter((entry) => entry.type === "interrupt").length, 1);
+  assert.equal((await entries()).filter((entry) => entry.type === "interrupt").length, 3);
 
   // A restored view resumes the same OpenCode session, which keeps the model it was started with.
   await app.close();

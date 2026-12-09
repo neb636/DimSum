@@ -31,7 +31,10 @@ Use the ids in [instruction conditions](/configure/config-files#conditions) and 
 - Runs `opencode mini`, OpenCode's minimal interactive interface, because it is the one that takes a model when it starts.
 - The model list is read from OpenCode's background service (`opencode api GET /api/model`), which sends nothing to a model. The effort picker offers the model's variants, and both are passed as `--model=provider/model#variant`.
 - Each new conversation gets its own OpenCode session id (`--session=ses_…`), so DimSum resumes exactly that conversation.
-- **Plan** and other agents are switched with OpenCode's own controls. The note that tells the agent it is in DimSum is not passed to OpenCode.
+- **Plan** uses OpenCode's Plan agent. The minimal interface has no key for switching agents, so DimSum picks it in the command menu (<kbd>Ctrl</kbd><kbd>P</kbd> › Switch agent › plan) and checks each step on screen. **Code** switches back to the agent the session started with.
+- **Interrupt** presses <kbd>Esc</kbd> twice, because OpenCode's first press only asks "Press esc again to interrupt".
+- Worktree names and the conversations a reopened worktree brings back come from OpenCode's session list (`opencode api GET /api/session`), which sends nothing to a model. A worktree where an OpenCode session ran is never removed as unused.
+- The note that tells the agent it is in DimSum is not passed to OpenCode: its instructions come from configuration its shared background service reads, not from the launch.
 
 ## Signing in
 
