@@ -47,6 +47,18 @@ function letterKind(code: string): SourceControlChange["kind"] {
   }
 }
 
+/** Whether each folder of `relative` under `root` that exists is a real folder, not a symbolic link or a file. */
+async function realFoldersUpTo(root: string, relative: string): Promise<boolean> {
+  let folder = root;
+  for (const part of relative === "." ? [] : relative.split("/")) {
+    folder = path.join(folder, part);
+    const entry = await lstat(folder).catch(() => undefined);
+    if (!entry) return true;
+    if (!entry.isDirectory()) return false;
+  }
+  return true;
+}
+
 /** Caps each file's section of a unified diff, then the whole. Lines inside a section always start with a diff marker. */
 export function capDiff(diff: string, fileChars: number, totalChars: number): { diff: string; truncated: boolean } {
   let truncated = false;
@@ -415,6 +427,9 @@ export class GitSourceControlProvider implements SourceControlProvider {
         const file = files[next++];
         const source = path.join(top, file);
         if (!(await lstat(source).catch(() => undefined))?.isFile()) continue;
+        // The worktree's branch may track a symbolic link where the main checkout has a folder; following it would
+        // put the file outside the worktree.
+        if (!(await realFoldersUpTo(target, path.dirname(file)))) continue;
         const destination = path.join(target, file);
         await mkdir(path.dirname(destination), { recursive: true });
         await copyFile(source, destination, fsConstants.COPYFILE_EXCL).catch((error: NodeJS.ErrnoException) => {
