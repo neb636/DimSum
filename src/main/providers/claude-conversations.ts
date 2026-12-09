@@ -7,6 +7,8 @@ import { claudeConfigDir } from "./claude-config";
 const NEWEST_FILES = 6;
 // Transcripts grow large; a title is never worth reading more than this.
 const FILE_LIMIT = 32 * 1024 * 1024;
+// Transcripts read at once: a folder with hundreds must not hold them all in memory together.
+const READ_BATCH = 4;
 
 const cache = new Map<string, { key: string; title?: string }>();
 
@@ -53,14 +55,16 @@ async function transcripts(folder: string, limit = Infinity) {
     const info = await stat(file).catch(() => undefined);
     return info?.isFile() ? { file, id: name.slice(0, -".jsonl".length), at: info.mtimeMs, size: info.size } : undefined;
   }))).filter((item) => item !== undefined).sort((a, b) => b.at - a.at).slice(0, limit);
-  return Promise.all(files.map(async ({ file, id, at, size }) => {
+  const found: { id: string; at: number; title?: string }[] = [];
+  for (let start = 0; start < files.length; start += READ_BATCH) found.push(...await Promise.all(files.slice(start, start + READ_BATCH).map(async ({ file, id, at, size }) => {
     const key = `${at}:${size}`;
     const cached = cache.get(file);
     if (cached?.key === key) return { id, at, title: cached.title };
     const title = size > FILE_LIMIT ? undefined : titleIn(await readFile(file, "utf8").catch(() => ""));
     cache.set(file, { key, title });
     return { id, at, title };
-  }));
+  })));
+  return found;
 }
 
 /** Titles of Claude Code conversations run in `folder`, newest first. Reads only Claude's own files. */
