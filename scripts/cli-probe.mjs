@@ -26,8 +26,8 @@ const { Terminal } = require("@xterm/headless");
 const args = process.argv.slice(2);
 const cli = args[0];
 const option = (name, fallback) => { const i = args.indexOf(`--${name}`); return i > 0 ? args[i + 1] : fallback; };
-if (!["codex", "claude"].includes(cli)) {
-  console.error("Usage: node scripts/cli-probe.mjs <codex|claude> [--cwd dir] [--steps \"...\"] [--out file] [--cols 120] [--rows 40] [--model id] [--effort level]");
+if (!["codex", "claude", "opencode"].includes(cli)) {
+  console.error("Usage: node scripts/cli-probe.mjs <codex|claude|opencode> [--cwd dir] [--steps \"...\"] [--out file] [--cols 120] [--rows 40] [--model id] [--effort level]");
   process.exit(1);
 }
 const cwd = path.resolve(option("cwd", process.cwd()).replace(/^~/, process.env.HOME ?? "~"));
@@ -37,15 +37,16 @@ const out = option("out");
 const model = option("model"), effort = option("effort");
 // The same launch arguments the adapters build (args and modelArgs).
 const modelArgs = !model ? [] : cli === "claude" ? ["--model", model, ...(effort ? ["--effort", effort] : [])]
+  : cli === "opencode" ? [`--model=${model}${effort ? `#${effort}` : ""}`]
   : ["--model", model, ...(effort ? ["-c", `model_reasoning_effort="${effort}"`] : [])];
-const launchArgs = cli === "codex" ? ["--no-alt-screen", ...modelArgs] : modelArgs;
+const launchArgs = cli === "codex" ? ["--no-alt-screen", ...modelArgs] : cli === "opencode" ? ["mini", ...modelArgs] : modelArgs;
 const executable = execFileSync("/bin/sh", ["-lc", `command -v ${cli}`], { encoding: "utf8" }).trim();
 const version = execFileSync(executable, ["--version"], { encoding: "utf8" }).trim();
 const keys = { enter: "\r", esc: "\x1b", "shift-tab": "\x1b[Z", tab: "\t", "ctrl-c": "\x03", backspace: "\x7f" };
 
 const terminal = new Terminal({ cols, rows, scrollback: 2000, allowProposedApi: true });
 // A probe run from inside an agent session must not inherit that session's markers.
-const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CLAUDECODE|CLAUDE_CODE_|CODEX_)/.test(key)));
+const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CLAUDECODE|CLAUDE_CODE_|CODEX_|OPENCODE_)/.test(key)));
 const child = pty.spawn(executable, launchArgs, { name: "xterm-256color", cwd, cols, rows, env: { ...env, TERM: "xterm-256color", COLORTERM: "truecolor" } });
 const started = Date.now();
 const chunks = [];

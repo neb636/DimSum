@@ -6,6 +6,8 @@ A harness is the program an agent session runs. DimSum runs each one as its real
 | --- | --- | --- |
 | Claude Code | `claude.cli` | `claude` |
 | Codex | `codex.cli` | `codex` |
+| GitHub Copilot CLI | `copilot.cli` | `copilot` |
+| OpenCode | `opencode.cli` | `opencode` |
 | Local terminal | `terminal.local` | Your shell (`$SHELL`) |
 
 Use the ids in [instruction conditions](/configure/config-files#conditions) and in extensions, for example to show an option only for Claude Code.
@@ -23,6 +25,13 @@ Use the ids in [instruction conditions](/configure/config-files#conditions) and 
 - Runs `codex` interactively.
 - **Plan** mode uses Codex's own `/plan`.
 - The note that tells the agent it is in DimSum is passed as `-c developer_instructions=…` for that session only. If your `config.toml` sets `developer_instructions`, DimSum's note takes its place in sessions DimSum starts.
+
+## OpenCode
+
+- Runs `opencode mini`, OpenCode's minimal interactive interface, because it is the one that takes a model when it starts.
+- The model list is read from OpenCode's background service (`opencode api GET /api/model`), which sends nothing to a model. The effort picker offers the model's variants, and both are passed as `--model=provider/model#variant`.
+- Each new conversation gets its own OpenCode session id (`--session=ses_…`), so DimSum resumes exactly that conversation.
+- **Plan** and other agents are switched with OpenCode's own controls. The note that tells the agent it is in DimSum is not passed to OpenCode.
 
 ## Signing in
 

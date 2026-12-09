@@ -5,7 +5,7 @@ import type { FileViewState } from "../../shared/models";
 import { isFilesWorkspace } from "../../shared/files-workspace";
 import { AgentView } from "../features/agent/AgentView";
 import { AgentViewIcon } from "../features/agent/AgentViewIcon";
-import { ClaudeCodeMark, CodexMark, CopilotMark } from "../features/agent/harness-marks";
+import { ClaudeCodeMark, CodexMark, CopilotMark, OpenCodeMark } from "../features/agent/harness-marks";
 import { cliAgentProvider } from "../features/agent/cli-agent-provider";
 import { closeAgentRuntime } from "../core/agent-runtimes";
 import { closeTerminalRuntime } from "../core/terminal-runtimes";
@@ -107,6 +107,7 @@ const workbench = defineExtension({
     services.sessions.register(cliAgentProvider("claude.cli", "Claude Code", "Anthropic", ClaudeCodeMark));
     services.sessions.register(cliAgentProvider("codex.cli", "Codex", "OpenAI", CodexMark));
     services.sessions.register(cliAgentProvider("copilot.cli", "GitHub Copilot CLI", "GitHub", CopilotMark));
+    services.sessions.register(cliAgentProvider("opencode.cli", "OpenCode", "Open source", OpenCodeMark));
     services.sessions.register(localTerminalProvider);
 
     ctx.panels.register({ id: "files", label: "Files", icon: FilesIcon, order: 20, component: FilesPanel });

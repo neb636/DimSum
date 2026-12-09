@@ -1,6 +1,6 @@
 # Agent sessions
 
-An agent session runs a coding agent's own CLI in a terminal, with DimSum's composer underneath it. DimSum supports Claude Code, Codex, and GitHub Copilot CLI.
+An agent session runs a coding agent's own CLI in a terminal, with DimSum's composer underneath it. DimSum supports Claude Code, Codex, GitHub Copilot CLI, and OpenCode.
 
 ## The launcher
 
@@ -11,6 +11,12 @@ A new agent session view opens on the launcher. Choose the **coding harness** (i
 Install [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli) and select it in the launcher. If DimSum can't find it, set `WORKBENCH_COPILOT_PATH` to the executable's absolute path before starting DimSum. The integration was verified with Copilot CLI 1.0.114.
 
 Sign in and answer folder-trust or permission questions in Copilot's terminal. Choose a Copilot model, or **Auto**, in the composer's model picker, and an effort in its effort picker. Copilot doesn't report which effort levels each model supports, so DimSum offers the same levels for every model; Copilot uses the model's default effort when it doesn't support the one you chose. **Auto** has no effort picker. Use Copilot's native controls for Plan mode. DimSum's composer waits for Copilot to finish its current turn. To queue a prompt during a turn, use Copilot's terminal. Choose **Resume previous…** to select a saved session in Copilot's picker.
+
+## OpenCode
+
+Install [OpenCode](https://opencode.ai) and select it in the launcher. If DimSum can't find it, set `WORKBENCH_OPENCODE_PATH` to the executable's absolute path before starting DimSum. The integration was verified with OpenCode 2.5.0.
+
+DimSum runs OpenCode's minimal interface (`opencode mini`), the one that accepts a model and an effort when it starts. The model picker lists the chat models your OpenCode providers offer, read from OpenCode's background service, plus **OpenCode default**, which uses the model OpenCode's own configuration chooses. The effort picker offers the chosen model's own variants (for example `low`, `high` or `max`). A model without variants, and **OpenCode default**, has no effort picker. Answer permission questions and sign in to providers in OpenCode's terminal. Use OpenCode's own controls (<kbd>Ctrl</kbd><kbd>P</kbd>) to switch agents such as Plan. DimSum's composer waits for OpenCode to finish its current turn. To queue a prompt during a turn, use OpenCode's terminal. The minimal interface has no session picker, so **Resume previous…** continues the most recent OpenCode session in that folder.
 
 The **Default CLI** setting for built-in AI actions and the plan usage display support Claude Code and Codex.
 

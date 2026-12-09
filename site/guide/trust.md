@@ -12,6 +12,8 @@ Claude Code and Codex each ask whether to trust a folder the first time they sta
 
 GitHub Copilot CLI manages folder trust and tool permissions in its own terminal. Answer Copilot's prompts there, including any requests for access to attached files.
 
+OpenCode also asks for tool permissions in its own terminal. Answer them there.
+
 Otherwise trust in DimSum doesn't change what the agent CLIs may do. Their approval prompts for commands and edits still decide what the agent can run.
 
 ## Resetting trust
