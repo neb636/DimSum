@@ -85,7 +85,7 @@ A choice is `{ "id", "label", "text", "description"? }`. Its `text` is what it a
 | --- | --- |
 | `{ "kind": "isOn", "option": "<id>" }` | That toggle is on. |
 | `{ "kind": "isChoice", "option": "<id>", "choice": "<choice id>" }` | That option has that choice selected. |
-| `{ "kind": "harness", "harness": "claude.cli" }` | The session runs that harness (`claude.cli` or `codex.cli`). |
+| `{ "kind": "harness", "harness": "claude.cli" }` | The session runs that harness (`claude.cli`, `codex.cli`, `copilot.cli` or `opencode.cli`). |
 | `{ "kind": "all", "conditions": [ ... ] }` | Every condition holds. |
 | `{ "kind": "any", "conditions": [ ... ] }` | At least one holds. |
 | `{ "kind": "not", "condition": { ... } }` | The condition doesn't hold. |

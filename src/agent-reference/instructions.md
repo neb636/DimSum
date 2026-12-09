@@ -58,5 +58,5 @@ A choice is `{ "id", "label", "text", "description"? }`; `text` is what it adds,
 
 - `{ "kind": "isOn", "option": "<toggle id>" }`
 - `{ "kind": "isChoice", "option": "<option id>", "choice": "<choice id>" }`
-- `{ "kind": "harness", "harness": "claude.cli" }` (or `codex.cli`)
+- `{ "kind": "harness", "harness": "claude.cli" }` (or `codex.cli`, `copilot.cli`, `opencode.cli`)
 - `{ "kind": "all", "conditions": [ … ] }`, `{ "kind": "any", "conditions": [ … ] }`, `{ "kind": "not", "condition": { … } }`

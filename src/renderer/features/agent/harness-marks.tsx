@@ -38,3 +38,13 @@ export function CopilotMark({ size = 16 }: MarkProps) {
     </svg>
   );
 }
+
+/** OpenCode's mark: a block letter O whose lower half is filled. One color, so it follows the surrounding text. */
+export function OpenCodeMark({ size = 16 }: MarkProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" data-harness-mark="opencode">
+      <path fill="currentColor" fillRule="evenodd" d="M4 2h16v20H4V2Zm4 4v12h8V6H8Z" />
+      <path fill="currentColor" fillOpacity=".45" d="M8 11h8v7H8z" />
+    </svg>
+  );
+}

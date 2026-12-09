@@ -1,15 +1,18 @@
 import { killBackgroundProcess } from "./processes";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { AgentModelChoice } from "../shared/models";
 import type { AgentModelListing, AgentProviderAdapter } from "./agent-provider";
 import { executablePath } from "./executables";
 
 const REFRESH_EVERY_MS = 30 * 60_000;
 const READ_TIMEOUT_MS = 20_000;
+const EMPTY_RETRY_MS = 5_000;
 const MAX_OUTPUT_CHARS = 8 * 1024 * 1024;
 // What a CLI lists becomes its launch arguments, so nothing that could read as a flag or break out of a quoted value.
-const MODEL_ID = /^[A-Za-z0-9][\w.:[\]-]{0,99}$/;
+// A slash separates a provider from its model (OpenCode's `provider/model`).
+const MODEL_ID = /^[A-Za-z0-9][\w.:[\]/-]{0,99}$/;
 const EFFORT = /^[a-z]{1,20}$/;
 
 /** Runs the listing in a neutral folder, so no project's configuration is involved. Output is kept until the CLI has answered. */
@@ -71,10 +74,14 @@ export class AgentModelCatalogue {
   private async read(provider: AgentProviderAdapter): Promise<boolean> {
     const executable = executablePath(provider.executable);
     if (!provider.listModels || !executable) return false;
+    const listing = provider.listModels;
+    const list = async () => listing.parse(await readListing(executable, listing))
+      .filter((model) => MODEL_ID.test(model.id))
+      .map((model) => ({ ...model, efforts: model.efforts.filter((effort) => EFFORT.test(effort)) }));
     try {
-      const models = provider.listModels.parse(await readListing(executable, provider.listModels))
-        .filter((model) => MODEL_ID.test(model.id))
-        .map((model) => ({ ...model, efforts: model.efforts.filter((effort) => EFFORT.test(effort)) }));
+      let models = await list();
+      // A CLI that loads its list in the background (OpenCode's service) can answer an empty one the first time.
+      if (!models.length) { await sleep(EMPTY_RETRY_MS); models = await list(); }
       if (!models.length) return false;
       const changed = JSON.stringify(models) !== JSON.stringify(this.modelsFor(provider));
       this.fetched.set(provider.id, models);
