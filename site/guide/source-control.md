@@ -27,6 +27,17 @@ DimSum never force-pushes.
 
 From the branch picker you can switch branches, create, delete, merge or rebase a branch, and create a worktree with **New worktree…**. A worktree gets its own branch in a folder in `~/dimsum/worktrees/<repository>-<id>/` and is listed under the workspace in the sidebar with its own tabs, so several agents can work at once without getting in each other's way. Source control always shows the checkout you are looking at. See [Local and worktrees](/guide/workbench#local-and-worktrees).
 
+A new worktree only has the files git tracks. To bring over ignored files it needs, such as `.env` or `config/*.local.json`, list them in a `.worktreeinclude` file at the root of the repository, using the same syntax as `.gitignore`:
+
+```
+.env
+.env.*
+!.env.example
+config/*.local.json
+```
+
+When DimSum creates a worktree in a [trusted](/guide/trust) workspace, it copies each file that is both ignored by git and matched by `.worktreeinclude` from the main checkout. It skips symbolic links and never replaces a file the worktree already has. Other tools that make worktrees, such as Claude Code, read the same file.
+
 ## Pull requests
 
 When a checkout's branch has a pull request on GitHub, the panel shows it under the branch, with its number and whether it is open, a draft, merged or closed. Select it to open the pull request in your browser. In the sidebar, a worktree with a pull request is named after the pull request's title and shows its icon, GitHub's own for an open, draft, merged or closed pull request, in GitHub's colours; Local shows the pull request's number and title beside its branch. Hover a worktree to see its branch and folder.
