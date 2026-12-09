@@ -37,9 +37,10 @@ function page(executable: string, cursor?: string): Promise<{ data?: OpenCodeSes
  * Every top-level session OpenCode's background service knows, in every folder: `opencode api GET /api/session` reads
  * its session list. It starts no session and sends nothing to a model.
  */
-async function readSessions(executable: string): Promise<Session[]> {
+async function readSessions(executable: string): Promise<{ sessions: Session[]; complete: boolean }> {
   const sessions: Session[] = [];
   let cursor: string | undefined;
+  let complete = false;
   for (let count = 0; count < MAX_PAGES; count++) {
     const result = await page(executable, cursor);
     const data = Array.isArray(result.data) ? result.data : [];
@@ -52,13 +53,13 @@ async function readSessions(executable: string): Promise<Session[]> {
       sessions.push({ id: conversationId(item.id), at, directory, used: Boolean(title || item.time?.busy), ...(title ? { title } : {}) });
     }
     cursor = typeof result.cursor?.next === "string" ? result.cursor.next : undefined;
-    if (data.length < PAGE || !cursor) break;
+    if (data.length < PAGE || !cursor) { complete = true; break; }
   }
-  return sessions.sort((a, b) => b.at - a.at);
+  return { sessions: sessions.sort((a, b) => b.at - a.at), complete };
 }
 
-let read: { at: number; sessions: Promise<Session[]> } | undefined;
-function sessions(executable: string): Promise<Session[]> {
+let read: { at: number; sessions: ReturnType<typeof readSessions> } | undefined;
+function sessions(executable: string): ReturnType<typeof readSessions> {
   if (!read || Date.now() - read.at > FRESH_MS) read = { at: Date.now(), sessions: readSessions(executable) };
   return read.sessions;
 }
@@ -70,16 +71,22 @@ function sessions(executable: string): Promise<Session[]> {
 export function openCodeConversations(executable: () => string) {
   const used = async (folder: string, inside = false) => {
     const found = executablePath(executable());
-    if (!found) return [];
+    if (!found) return { found: [], complete: true };
     const within = folder.endsWith(path.sep) ? folder : folder + path.sep;
-    return (await sessions(found)).filter((item) => item.used && (item.directory === folder || (inside && item.directory.startsWith(within))));
+    const listed = await sessions(found);
+    return { complete: listed.complete,
+      found: listed.sessions.filter((item) => item.used && (item.directory === folder || (inside && item.directory.startsWith(within)))) };
   };
   return {
     conversationTitles: async (folder: string): Promise<ConversationTitle[]> =>
-      (await used(folder)).flatMap(({ title, at }) => title ? [{ title, at }] : []),
+      (await used(folder)).found.flatMap(({ title, at }) => title ? [{ title, at }] : []),
     conversations: async (folder: string): Promise<FolderConversation[]> =>
-      (await used(folder)).map(({ id, title, at }) => ({ id, at, ...(title ? { title } : {}) })),
-    // A session in a folder inside it keeps the checkout too.
-    hasConversations: async (folder: string): Promise<boolean> => (await used(folder, true)).length > 0,
+      (await used(folder)).found.map(({ id, title, at }) => ({ id, at, ...(title ? { title } : {}) })),
+    // A session in a folder inside it keeps the checkout too, and so does one that may be among those past the last
+    // page read: only a complete list can tell there is none.
+    hasConversations: async (folder: string): Promise<boolean> => {
+      const { found, complete } = await used(folder, true);
+      return found.length > 0 || !complete;
+    },
   };
 }
