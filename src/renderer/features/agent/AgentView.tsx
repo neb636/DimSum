@@ -6,11 +6,12 @@ import { services } from "../../core/services";
 import { acknowledgeAgentCompletion, startAgentRuntime, useAgentRuntimes } from "../../core/agent-runtimes";
 import { errorMessage } from "../../core/errors";
 import type { ViewComponentProps } from "../../core/view-registry";
+import { usePreferences } from "../../state/preferences";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { Button } from "../../ui/controls";
 import { ChevronUpIcon } from "../../ui/icons";
 import { AgentComposer, type ComposerSession } from "./AgentComposer";
-import { defaultHarness, modelSettings, needsModelChoice, rememberAgentModels, rememberDefaultHarness, rememberedHarness, useAgentModels } from "./agent-models";
+import { defaultHarness, enabledHarnesses, modelSettings, needsModelChoice, rememberAgentModels, rememberDefaultHarness, rememberedHarness, useAgentModels } from "./agent-models";
 import { prepareSessionFolder } from "./composer-state";
 import { SessionLauncher } from "./SessionLauncher";
 import { SessionResume } from "./SessionResume";
@@ -41,12 +42,19 @@ export function AgentView({ view, workspace }: ViewComponentProps) {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     let active = true;
-    void window.workbench.agent.providers().then((items) => { rememberAgentModels(items); rememberDefaultHarness(items); if (active) setProviders(items); }).catch((e: unknown) => { if (active) setError(String(e)); });
+    void window.workbench.agent.providers().then((items) => { rememberAgentModels(items); if (active) setProviders(items); }).catch((e: unknown) => { if (active) setError(String(e)); });
     return () => { active = false; };
   }, []);
+  // Harnesses turned off in Settings › AI providers are left out of the launcher; a saved conversation still resumes in its own.
+  const { disabledAgentProviders: disabled } = usePreferences();
+  const enabled = enabledHarnesses(providers, disabled);
+  useEffect(() => { if (providers.length) rememberDefaultHarness(providers); }, [providers, disabled]);
   const remembered = useWorkbenchStore((s) => rememberedHarness(s.workspaces, workspace.id));
   const rememberHarness = useWorkbenchStore((s) => s.rememberAgentProvider);
-  const selected = state.providerId ?? defaultHarness(providers, remembered);
+  const conversation = savedConversation(state);
+  // A running or saved conversation keeps its own harness; only a new session's choice skips the ones turned off.
+  const fixed = runtime?.providerId ?? conversation?.providerId;
+  const selected = fixed ?? (state.providerId && !disabled.includes(state.providerId) ? state.providerId : undefined) ?? defaultHarness(enabled, remembered);
   const needsModel = useAgentModels(() => needsModelChoice(selected ?? "", state.modelSettings?.[selected ?? ""]));
   const patch = (value: Partial<AgentViewState>) => update(workspace.id, view.id, value);
   const start = async (resume = false) => {
@@ -65,13 +73,12 @@ export function AgentView({ view, workspace }: ViewComponentProps) {
     display: agentRuntimeStatus(runtime),
     interrupt: () => runtime.controller.interrupt(),
   };
-  const conversation = savedConversation(state);
   const top = runtime
     ? <div className="terminal-card"><TerminalSurface controller={runtime.controller} workspaceId={workspace.id}
       root={state.cwd ?? workspace.path} onOpenPath={(path, line) => void services.commands.execute("file.open", { workspaceId: workspace.id, root: state.cwd ?? workspace.path, path, line, preview: true })} /></div>
     : conversation ? <SessionResume workspaceId={workspace.id} viewId={view.id} location={state.cwd ?? workspace.path}
         provider={providers.find((p) => p.id === conversation.providerId)} />
-    : <SessionLauncher workspace={workspace} state={state} providers={providers} selected={selected} busy={busy} needsModel={needsModel} error={error}
+    : <SessionLauncher workspace={workspace} state={state} providers={enabled} discovered={providers.length > 0} selected={selected} busy={busy} needsModel={needsModel} error={error}
         onChange={patch} onStart={(resume) => void start(resume)} />;
   const composer = <AgentComposer key={runtime?.controller.id ?? "setup"} workspaceId={workspace.id} viewId={view.id} agentLabel={services.sessions.get(runtime?.providerId ?? selected ?? "")?.label ?? "the agent"}
     state={{ ...state, providerId: selected }} session={session} canLaunch={Boolean(providers.find((p) => p.id === selected)?.available)}

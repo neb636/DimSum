@@ -83,6 +83,8 @@
   --wb-strong-end: #111113;
   --wb-strong-ring: #111113;
   --wb-focus-ring: #00000029;
+  /* The ring round a chosen picture tile, after the system's selection blue */
+  --wb-selection-ring: #007aff;
 
   /* Status */
   --wb-status-ready: #28a745;
@@ -215,6 +217,7 @@
     --wb-strong-end: #f5f5f7;
     --wb-strong-ring: #f5f5f7;
     --wb-focus-ring: #ffffff40;
+    --wb-selection-ring: #0a84ff;
 
     --wb-status-ready: #32d74b;
     --wb-status-working: #d1d1d6;

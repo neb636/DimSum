@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { AgentModelChoice, AgentModelSettings, AgentProviderInfo, Workspace } from "../../../shared/models";
 import { repositoryOf } from "../../../shared/workspace-tree";
+import { getPreferences } from "../../state/preferences";
 import { useWorkbenchStore } from "../../state/workbench-store";
 
 /** Models each provider's CLI currently offers, from discovery and its background refreshes. Not persisted. */
@@ -15,11 +16,17 @@ export function defaultHarness(providers: AgentProviderInfo[], preferred?: strin
   return (providers.find((provider) => provider.id === preferred && provider.available) ?? providers.find((provider) => provider.available) ?? providers[0])?.id;
 }
 
-/** The first installed harness, and every installed one, from the last discovery. */
+/** Harnesses not turned off in Settings › AI providers, in discovery order. */
+export function enabledHarnesses(providers: AgentProviderInfo[], disabled = getPreferences().disabledAgentProviders): AgentProviderInfo[] {
+  return providers.filter((provider) => !disabled.includes(provider.id));
+}
+
+/** The first installed harness that is turned on, and every such one, from the last discovery. */
 export const useDefaultHarness = create<{ id?: string; available: string[] }>(() => ({ available: [] }));
 
 export function rememberDefaultHarness(providers: AgentProviderInfo[]): void {
-  useDefaultHarness.setState({ id: defaultHarness(providers), available: providers.filter((provider) => provider.available).map((provider) => provider.id) });
+  const enabled = enabledHarnesses(providers);
+  useDefaultHarness.setState({ id: defaultHarness(enabled), available: enabled.filter((provider) => provider.available).map((provider) => provider.id) });
 }
 
 /** The harness last chosen in a workspace (kept on its repository), whether or not it is still installed. */

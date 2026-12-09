@@ -24,6 +24,7 @@
     "qa:settings": "npm run build && node scripts/qa-settings.mjs",
     "qa:resources": "npm run build && node scripts/qa-resources.mjs",
     "qa:ai-usage": "npm run build && node scripts/qa-ai-usage.mjs",
+    "qa:ai-providers": "npm run build && node scripts/qa-ai-providers.mjs",
     "qa:source-control": "npm run build && node scripts/qa-source-control.mjs",
     "qa:pull-requests": "npm run build && node scripts/qa-pull-requests.mjs",
     "qa:quick-commands": "npm run build && node scripts/qa-quick-commands.mjs",

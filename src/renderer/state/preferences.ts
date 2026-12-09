@@ -8,6 +8,7 @@ export const defaultPreferences: Preferences = {
   composer: { hiddenMenus: [] },
   automaticallyNameSessions: true,
   showPullRequests: true,
+  disabledAgentProviders: [],
 };
 
 export const FONT_SIZE_RANGE = { min: 9, max: 24 } as const;
@@ -78,6 +79,7 @@ function merged(stored: Preferences | undefined): Preferences {
     composer: { ...defaultPreferences.composer, ...stored?.composer },
     automaticallyNameSessions: stored?.automaticallyNameSessions ?? defaultPreferences.automaticallyNameSessions,
     showPullRequests: stored?.showPullRequests ?? defaultPreferences.showPullRequests,
+    disabledAgentProviders: stored?.disabledAgentProviders ?? defaultPreferences.disabledAgentProviders,
   };
 }
 

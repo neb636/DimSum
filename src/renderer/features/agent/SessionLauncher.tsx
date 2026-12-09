@@ -1,19 +1,24 @@
-import { useEffect, useState } from "react";
-import { Input, Label, Radio, RadioGroup, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { useEffect, useState, type CSSProperties } from "react";
+import { Button as AriaButton, Input, Label, Radio, RadioGroup, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import type { AgentProviderInfo, AgentViewState, Workspace } from "../../../shared/models";
 import { services } from "../../core/services";
-import { AgentIcon, BranchIcon, FolderIcon } from "../../ui/icons";
+import { BranchIcon, FolderIcon } from "../../ui/icons";
 import { Button } from "../../ui/controls";
 import { CreateFromPicker } from "./CreateFromPicker";
 import { useBaseBranches } from "./use-base-branches";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { repositoryOf, suggestedBranch, worktreeFolderName, worktreeFolderPreview } from "../../../shared/workspace-tree";
 import { useWorktreeContainer } from "../worktrees/worktrees";
+import { openSettings } from "../settings/settings-dialog";
+import { HarnessArt } from "./HarnessArt";
 
-export function SessionLauncher({ workspace, state, providers, selected, busy, needsModel, error, onChange, onStart }: {
+export function SessionLauncher({ workspace, state, providers, discovered, selected, busy, needsModel, error, onChange, onStart }: {
   workspace: Workspace;
   state: AgentViewState;
+  /** The harnesses turned on in Settings › AI providers, installed or not. */
   providers: AgentProviderInfo[];
+  /** Discovery has answered, so an empty `providers` means every harness is turned off. */
+  discovered: boolean;
   selected?: string;
   busy: boolean;
   /** No model is chosen yet, so a new conversation can't start. Resuming keeps the conversation's own model. */
@@ -47,19 +52,16 @@ export function SessionLauncher({ workspace, state, providers, selected, busy, n
       <p>Choose a harness, then start the session or send your first prompt.</p>
     </div>
     <RadioGroup aria-label="Coding harness" value={selected ?? ""} onChange={(providerId) => { onChange({ providerId }); rememberHarness(workspace.id, providerId); }} className="harness-options" orientation="horizontal">
-      {agents.map((p) => {
+      {agents.map((p, index) => {
         const provider = services.sessions.get(p.id);
-        const Mark = provider?.icon ?? AgentIcon;
-        return <Radio key={p.id} value={p.id} isDisabled={!p.available || busy} className="harness-option">
-          <span className="harness-icon"><Mark size={22} /></span>
-          <span className="harness-copy">
-            <strong>{p.label}</strong>
-            <small>{provider?.description && `${provider.description} · `}<span className={p.available ? "is-ready" : "is-missing"}>{p.available ? "Ready" : "Not installed"}</span></small>
-          </span>
+        return <Radio key={p.id} value={p.id} isDisabled={!p.available || busy} className="harness-option" style={{ "--harness-stagger": index } as CSSProperties}>
+          <HarnessArt mark={provider?.icon} size={40} />
+          <span className="harness-name">{p.label}</span>
         </Radio>;
       })}
     </RadioGroup>
-    {providers.length === 0 && !error && <p className="launcher-note">Checking installed harnesses…</p>}
+    {!discovered && !error && <p className="launcher-note">Checking installed harnesses…</p>}
+    {discovered && agents.length === 0 && <p className="launcher-note">Every harness is turned off. <AriaButton className="launcher-link" onPress={() => openSettings("ai-providers")}>Turn one on in AI providers</AriaButton></p>}
     {agents.some((p) => !p.available) && <p className="launcher-note">{agents.find((p) => !p.available)?.reason}</p>}
     <dl className="launcher-fields">
       <dt>Run in</dt>

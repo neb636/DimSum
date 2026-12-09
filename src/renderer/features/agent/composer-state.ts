@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { getPreferences } from "../../state/preferences";
+import { chosenDefaultCli } from "../settings/default-cli";
 import type { AgentDeliveryResult, AgentModelSettings, AgentPromptRequest, AgentViewState, PromptAttachment } from "../../../shared/models";
 import { resumeRequest, savedConversation } from "../../../shared/agent-conversations";
 import { attachmentsPrompt, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from "../../../shared/prompt-attachments";
@@ -210,7 +211,7 @@ function nameSession(target: ComposerTarget, controller: AgentRuntime["controlle
   store.renameView(current(target).workspaceId, target.viewId, fallback);
   patchView(target, { autoTitle: false });
   if (!draft || runtime.settings === undefined || !getPreferences().automaticallyNameSessions) return;
-  void window.workbench.agent.generateTitle(draft, store.defaultAgentProviderId).then((title) => {
+  void window.workbench.agent.generateTitle(draft, chosenDefaultCli(store.defaultAgentProviderId, getPreferences().disabledAgentProviders)).then((title) => {
     if (!title || !getPreferences().automaticallyNameSessions || useAgentRuntimes.getState().sessions[target.viewId]?.controller !== controller) return;
     const { workspaceId, viewId } = current(target);
     const latest = useWorkbenchStore.getState();

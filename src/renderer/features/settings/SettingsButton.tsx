@@ -2,9 +2,10 @@ import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperti
 import { Button as AriaButton, Dialog, DialogTrigger, Modal, ModalOverlay, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { Button } from "../../ui/controls";
-import { ComposerIcon, ListChecksIcon, PaletteIcon, SettingsIcon, SlidersIcon, UserIcon } from "../../ui/icons";
+import { AgentIcon, ComposerIcon, ListChecksIcon, PaletteIcon, SettingsIcon, SlidersIcon, UserIcon } from "../../ui/icons";
 import { InstructionsManager } from "../instructions/InstructionsManager";
 import { PersonaManager } from "../personas/PersonaManager";
+import { AiProvidersSettings } from "./AiProvidersSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { ComposerSettings } from "./ComposerSettings";
 import { GeneralSettings } from "./GeneralSettings";
@@ -24,6 +25,7 @@ interface Section {
 /** The app's own sections; extensions add theirs with `ctx.settings.register`, placed by `order`. */
 const builtinSections: Section[] = [
   { id: "general", order: 10, label: "General", description: "Built-in AI, storage and workspace trust.", icon: SlidersIcon, content: () => <GeneralSettings /> },
+  { id: "ai-providers", order: 15, label: "AI providers", description: "The agent harnesses offered when you start a session.", icon: AgentIcon, content: () => <AiProvidersSettings /> },
   { id: "appearance", order: 20, label: "Appearance", description: "Theme, and the fonts of terminals and the file editor.", icon: PaletteIcon, content: () => <AppearanceSettings /> },
   { id: "composer", order: 40, label: "Prompt composer", description: "Which menus the prompt composer shows.", icon: ComposerIcon, content: (workspaceId) => <ComposerSettings workspaceId={workspaceId} /> },
   { id: "personas", order: 50, label: "Personas", description: "Ways of working an agent can take on for a prompt.", icon: UserIcon, content: (workspaceId) => <PersonaManager workspaceId={workspaceId} /> },

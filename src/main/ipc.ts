@@ -218,6 +218,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   const allowedRoot = async (root: string) => { await workspace.roots.resolve(root); return root; };
   handle(IPC.persistenceLoad, async () => {
     const state = await loadState();
+    internalAi.setDisabledProviders(state.preferences?.disabledAgentProviders ?? []);
     workspace.roots.replace(folderPaths(state));
     workspace.roots.grantFiles(grantedFiles(state));
     // Nothing listed can also mean the state file couldn't be read: only tidy up against a real list of views.
@@ -231,6 +232,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     const state = persistedStateSchema.parse(input);
     assertKnownLocations(workspace.roots, state);
     await saveState(state);
+    internalAi.setDisabledProviders(state.preferences?.disabledAgentProviders ?? []);
     workspace.roots.replace(folderPaths(state));
   });
   // Synchronous on purpose: the closing window waits here, so the write finishes before the app can exit.
