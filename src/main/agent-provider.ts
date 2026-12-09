@@ -42,6 +42,13 @@ export interface ConversationTitle {
   at: number;
 }
 
+/** One of a CLI's saved conversations: the id its resume takes, what it was called, and when it last changed (Unix ms). */
+export interface FolderConversation {
+  id: string;
+  title?: string;
+  at: number;
+}
+
 /**
  * What a CLI reported about itself through a structured channel (such as Claude Code's hooks). `activity` is absent
  * for a message that says nothing about it; `submitted` means the CLI took a prompt.
@@ -98,6 +105,8 @@ export interface AgentProviderAdapter {
    * nothing; best effort, so an empty list when it can't tell.
    */
   conversationTitles?: (folder: string) => Promise<ConversationTitle[]>;
+  /** Every conversation the CLI saved that ran in `folder`, read from its own files. Sends nothing; best effort. */
+  conversations?: (folder: string) => Promise<FolderConversation[]>;
   /** Whether the CLI has any conversation in `folder`, titled or not, read from its own files. Sends nothing. */
   hasConversations?: (folder: string) => Promise<boolean>;
   /** Run once without a terminal: prompt on stdin, answer as plain text on stdout. Used only by InternalAiService. */
