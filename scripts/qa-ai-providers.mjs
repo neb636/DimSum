@@ -55,20 +55,20 @@ try {
     }
   };
 
-  // The launcher: a picture tile per harness with its name beneath, no provider or Ready line, no check badge.
+  // The launcher: an outlined tile per harness with its name beneath, no provider or Ready line, no check badge.
   const harnesses = page.getByRole("radiogroup", { name: "Coding harness" });
   await harnesses.getByRole("radio").first().waitFor();
   await until(async () => (await harnesses.getByRole("radio").count()) === 4, "four harness tiles");
   const art = await page.locator(".harness-option .harness-art").first().boundingBox();
-  assert.ok(art.width > 100 && art.height > 80, `tile art: ${JSON.stringify(art)}`);
+  assert.ok(art.width > 90 && art.height > 65, `tile art: ${JSON.stringify(art)}`);
   assert.equal(await page.locator(".harness-check").count(), 0);
   assert.equal(await harnesses.getByText("Ready").count(), 0);
   assert.equal(await harnesses.getByText("Anthropic").count(), 0);
   assert.equal(await harnesses.getByRole("radio", { name: "OpenCode" }).isDisabled(), true);
   await page.locator(".harness-option", { hasText: "Codex" }).click();
   await until(async () => harnesses.getByRole("radio", { name: "Codex" }).isChecked(), "Codex chosen");
-  const ring = () => page.locator(".harness-option[data-selected] .harness-art").evaluate((element) => element.ownerDocument.defaultView.getComputedStyle(element).outlineColor);
-  await until(async () => (await ring()) === "rgb(0, 122, 255)", "the chosen tile is ringed in blue");
+  const ring = () => page.locator(".harness-option[data-selected] .harness-art").evaluate((element) => element.ownerDocument.defaultView.getComputedStyle(element).borderTopColor);
+  await until(async () => (await ring()) === "rgb(0, 122, 255)", "the chosen tile is outlined in blue");
   await page.mouse.move(0, 0);
   await shoot("01-launcher");
 
