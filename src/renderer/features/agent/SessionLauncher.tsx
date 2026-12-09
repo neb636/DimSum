@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Button as AriaButton, Input, Label, Radio, RadioGroup, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import type { AgentProviderInfo, AgentViewState, Workspace } from "../../../shared/models";
 import { services } from "../../core/services";
-import { BranchIcon, CheckIcon, FolderIcon } from "../../ui/icons";
+import { BranchIcon, FolderIcon } from "../../ui/icons";
 import { Button } from "../../ui/controls";
 import { CreateFromPicker } from "./CreateFromPicker";
 import { useBaseBranches } from "./use-base-branches";
@@ -55,8 +55,7 @@ export function SessionLauncher({ workspace, state, providers, discovered, selec
       {agents.map((p, index) => {
         const provider = services.sessions.get(p.id);
         return <Radio key={p.id} value={p.id} isDisabled={!p.available || busy} className="harness-option" style={{ "--harness-stagger": index } as CSSProperties}>
-          <span className="harness-check" aria-hidden="true"><CheckIcon size={11} /></span>
-          <HarnessArt mark={provider?.icon} size={30} />
+          <HarnessArt mark={provider?.icon} size={40} />
           <span className="harness-name">{p.label}</span>
         </Radio>;
       })}
