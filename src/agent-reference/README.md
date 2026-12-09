@@ -9,6 +9,7 @@ You are running in a session that DimSum started. DimSum is a local agent workbe
 | Turn automatic session titles off or on | `settings.md` |
 | Add, change or remove a quick command (a shell command or folder clean-up in DimSum's menu bar item) | `quick-commands.md` |
 | Build or change a view, panel, menu, command or send check inside DimSum | `extensions.md` |
+| Have new worktrees get ignored files such as `.env` | Below |
 
 ## Where DimSum's files live
 
@@ -24,6 +25,10 @@ Configuration is plain JSON in three layers. Later layers win for options with t
 - The files must be ordinary files: DimSum ignores a `.dimsum` that is, or contains, a symbolic link.
 - DimSum watches the files and picks up a save at once. An invalid file is flagged in the app and ignored until fixed, so always leave valid JSON behind. Each file must stay under 2 MB.
 - Write `.dimsum/.gitignore` only to add rules; DimSum keeps `*.local.*`, `.status.json`, `.sdk/` and `node_modules/` in it.
+
+## Files new worktrees get
+
+A new worktree has only the files git tracks. To have DimSum copy ignored files into each worktree it creates, list them in `.worktreeinclude` at the repository's root, in `.gitignore` syntax (for example `.env`, `config/*.local.json`). A file is copied only when git ignores it and `.worktreeinclude` matches it, and only in a trusted workspace. Symbolic links and files already there are skipped. Commit the file so it applies to everyone.
 
 ## What files can't change
 

@@ -1,5 +1,6 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { access, cp, mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { access, copyFile, cp, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type {
@@ -33,6 +34,9 @@ const SECRET_PATHSPECS = ["**/.env*", "**/*.pem", "**/*.key", "**/*.p12", "**/*.
 const GIT_ENV = { GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" };
 // Mirrors git-check-ref-format rules closely enough to reject anything git would; git re-checks below.
 const BRANCH_PATTERN = /^(?!-)(?!.*(?:\.\.|\/\/|@\{|\\|\.lock(?:\/|$)|\/\.|\/$|\.$))[A-Za-z0-9._\-/]+$/;
+// Files a new worktree needs that git doesn't carry, such as `.env`; read from the repository's top folder.
+const WORKTREE_INCLUDE = ".worktreeinclude";
+const COPY_CONCURRENCY = 16;
 
 function letterKind(code: string): SourceControlChange["kind"] {
   switch (code) {
@@ -41,6 +45,18 @@ function letterKind(code: string): SourceControlChange["kind"] {
     case "R": return "renamed";
     default: return "modified";
   }
+}
+
+/** Whether each folder of `relative` under `root` that exists is a real folder, not a symbolic link or a file. */
+async function realFoldersUpTo(root: string, relative: string): Promise<boolean> {
+  let folder = root;
+  for (const part of relative === "." ? [] : relative.split("/")) {
+    folder = path.join(folder, part);
+    const entry = await lstat(folder).catch(() => undefined);
+    if (!entry) return true;
+    if (!entry.isDirectory()) return false;
+  }
+  return true;
 }
 
 /** Caps each file's section of a unified diff, then the whole. Lines inside a section always start with a diff marker. */
@@ -383,7 +399,45 @@ export class GitSourceControlProvider implements SourceControlProvider {
     await mkdir(path.dirname(target), { recursive: true });
     // --no-track: the session's branch is its own work, not a local copy of the branch it started from.
     await this.git(root, ["worktree", "add", "--no-track", "-b", branch, "--", target, ...(base ? [base] : [])]);
+    // The worktree is made either way; a file that didn't come over shouldn't undo it.
+    if (this.trusted(root)) await this.copyWorktreeIncludes(root, target).catch((error) => console.warn("Could not copy the files .worktreeinclude names into the new worktree.", String(error)));
     return { path: target, branch };
+  }
+
+  /**
+   * Copies the files the repository's `.worktreeinclude` names (gitignore syntax, the convention other worktree tools
+   * share) into a new worktree: only ones git ignores, so a tracked or merely untracked file never comes over. Symbolic
+   * links and files the worktree already has are left alone.
+   */
+  private async copyWorktreeIncludes(root: string, target: string): Promise<void> {
+    const top = (await this.git(root, ["rev-parse", "--show-toplevel"])).trim();
+    const includeFile = path.join(top, WORKTREE_INCLUDE);
+    const include = await lstat(includeFile).catch(() => undefined);
+    if (!include?.isFile()) return;
+    const list = async (args: string[]) => (await this.git(top, ["ls-files", "-z", "--others", ...args])).split("\0").filter(Boolean);
+    const [matched, notIgnored] = await Promise.all([
+      list(["--ignored", `--exclude-from=${includeFile}`]),
+      list(["--exclude-standard"]),
+    ]);
+    const visible = new Set(notIgnored);
+    const files = matched.filter((file) => !visible.has(file) && !path.isAbsolute(file) && !file.split("/").includes(".."));
+    let next = 0;
+    const copyNext = async (): Promise<void> => {
+      while (next < files.length) {
+        const file = files[next++];
+        const source = path.join(top, file);
+        if (!(await lstat(source).catch(() => undefined))?.isFile()) continue;
+        // The worktree's branch may track a symbolic link where the main checkout has a folder; following it would
+        // put the file outside the worktree.
+        if (!(await realFoldersUpTo(target, path.dirname(file)))) continue;
+        const destination = path.join(target, file);
+        await mkdir(path.dirname(destination), { recursive: true });
+        await copyFile(source, destination, fsConstants.COPYFILE_EXCL).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "EEXIST") throw error;
+        });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(COPY_CONCURRENCY, files.length) }, copyNext));
   }
 
   /** `git worktree list`, without this checkout, bare entries, or ones whose folder is gone. */
