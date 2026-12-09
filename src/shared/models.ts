@@ -449,6 +449,15 @@ export interface ExistingWorktree {
   conversations?: string[];
 }
 
+/** An agent conversation saved in a folder, which a view can resume by `id`. */
+export interface SavedConversation {
+  providerId: string;
+  id: string;
+  title?: string;
+  /** Unix ms it last changed. */
+  at: number;
+}
+
 /** An existing worktree with what it takes to decide whether it can go. */
 export interface WorktreeDetails extends ExistingWorktree {
   /** Files with uncommitted changes, untracked ones included; lost if the worktree is removed. */
@@ -616,9 +625,10 @@ export interface WorkbenchApi {
     worktrees: (root: string) => Promise<ExistingWorktree[]>;
     /**
      * Lets one of `worktrees(root)` be opened as a worktree workspace of `root`, wherever it is on disk. `adopting`: it
-     * was open as a workspace of its own, so its personal files are added to the repository's.
+     * was open as a workspace of its own, so its personal files are added to the repository's. Resolves its path and
+     * every agent conversation saved there, newest first.
      */
-    openWorktree: (root: string, path: string, adopting?: boolean) => Promise<string>;
+    openWorktree: (root: string, path: string, adopting?: boolean) => Promise<{ path: string; conversations: SavedConversation[] }>;
     /** `worktrees(root)` with each one's uncommitted changes and latest activity. */
     worktreeDetails: (root: string) => Promise<WorktreeDetails[]>;
     /** Deletes one of `worktrees(root)` from disk; its branch is kept. `force`: even with uncommitted changes. */

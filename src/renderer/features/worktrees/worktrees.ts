@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import type { ExtensionContext } from "@dimsum/sdk";
-import type { ExistingWorktree, Workspace } from "../../../shared/models";
+import type { AgentViewState, ExistingWorktree, SavedConversation, Workspace } from "../../../shared/models";
 import { isFilesWorkspace } from "../../../shared/files-workspace";
 import { repositoryOf } from "../../../shared/workspace-tree";
 import { services } from "../../core/services";
@@ -108,21 +108,45 @@ const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, "") === b.replac
 
 /**
  * Lists one of the repository's existing checkouts (from `sourceControl.worktrees`) under it. One already open as a
- * workspace of its own becomes this worktree, keeping its tabs.
+ * workspace of its own becomes this worktree, keeping its tabs. Every agent conversation saved there opens as a tab
+ * of its own, ready to resume; the newest is shown, which resumes it.
  */
 export async function openWorktree(workspaceId: string, path: string, name?: string): Promise<string> {
   const repository = repositoryFor(workspaceId);
   const standalone = useWorkbenchStore.getState().workspaces.find((item) => !isFilesWorkspace(item) && !item.parentId && item.id !== repository.id && samePath(item.path, path));
-  const granted = await window.workbench.sourceControl.openWorktree(repository.path, path, Boolean(standalone));
+  const opened = await window.workbench.sourceControl.openWorktree(repository.path, path, Boolean(standalone));
   const store = useWorkbenchStore.getState();
   if (standalone) {
     store.adoptWorktree(standalone.id, repository.id);
     // Its personal layer is the repository's from now on; what was read before came from its own folder.
     reloadConfig(standalone.path);
   }
-  const id = standalone?.id ?? store.addWorkspace(granted, { parentId: repository.id, ...(name ? { name } : {}), initialView: null });
+  const id = standalone?.id ?? store.addWorkspace(opened.path, { parentId: repository.id, ...(name ? { name } : {}), initialView: null });
+  openConversations(id, opened.path, opened.conversations);
   show(id);
   return id;
+}
+
+/** A tab for each conversation (newest first) that no tab holds yet, oldest leftmost; a workspace without tabs shows the newest. */
+function openConversations(workspaceId: string, cwd: string, conversations: SavedConversation[]): void {
+  const store = useWorkbenchStore.getState();
+  const held = new Set(store.workspaces.flatMap((workspace) => workspace.views.flatMap((view) => {
+    const saved = view.type === "agent" ? (view.state as AgentViewState | undefined)?.conversation : undefined;
+    return saved?.id ? [`${saved.providerId}\n${saved.id}`] : [];
+  })));
+  const workspace = store.workspaces.find((item) => item.id === workspaceId);
+  const active = workspace?.activeViewId;
+  for (const conversation of [...conversations].reverse()) {
+    if (held.has(`${conversation.providerId}\n${conversation.id}`)) continue;
+    const state: AgentViewState = {
+      providerId: conversation.providerId,
+      cwd,
+      conversation: { providerId: conversation.providerId, id: conversation.id },
+      autoTitle: !conversation.title,
+    };
+    store.createView(workspaceId, "agent", conversation.title ?? "Untitled", state);
+  }
+  if (active) store.selectView(workspaceId, active);
 }
 
 /** What a worktree is called in lists and the sidebar: its latest agent conversation's title, else its branch. */

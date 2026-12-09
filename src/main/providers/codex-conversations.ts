@@ -1,7 +1,7 @@
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { ConversationTitle } from "../agent-provider";
+import type { ConversationTitle, FolderConversation } from "../agent-provider";
 
 // Codex starts each rollout with its session's metadata; it fits well within this.
 const FIRST_LINE_LIMIT = 64 * 1024;
@@ -93,5 +93,18 @@ export async function codexConversationTitles(folder: string): Promise<Conversat
   return here.flatMap((item) => {
     const title = names.get(item.id!);
     return title ? [{ title, at: item.at }] : [];
+  }).sort((a, b) => b.at - a.at);
+}
+
+/** Every Codex thread run in `folder`, newest first, by the id `codex resume` takes. */
+export async function codexConversations(folder: string): Promise<FolderConversation[]> {
+  await indexRollouts();
+  const wanted = path.resolve(folder);
+  const here = [...rollouts.values()].filter((item) => item.cwd && item.id && path.resolve(item.cwd) === wanted);
+  if (!here.length) return [];
+  const names = await threadNames();
+  return here.map((item) => {
+    const title = names.get(item.id!);
+    return { id: item.id!, at: item.at, ...(title ? { title } : {}) };
   }).sort((a, b) => b.at - a.at);
 }

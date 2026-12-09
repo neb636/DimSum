@@ -1,7 +1,7 @@
 import { imagePreview } from "./image-previews";
 import { windowBackground } from "./appearance";
 import { mergePersonalFiles } from "./worktree-adoption";
-import { hasConversations, withConversations } from "./worktree-conversations";
+import { conversationsIn, hasConversations, withConversations } from "./worktree-conversations";
 import { worktreeContainer } from "./worktree-location";
 import type { AgentProviderAdapter } from "./agent-provider";
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, Menu, type WebContents } from "electron";
@@ -423,7 +423,8 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     workspace.roots.add(match.path, root);
     // A workspace of its own becoming this worktree: its personal files join the repository's, which it reads from now.
     if (adopting) await mergePersonalFiles(match.path, root);
-    return match.path;
+    const folder = await fs.realpath(match.path).catch(() => match.path);
+    return { path: match.path, conversations: await conversationsIn(agentProviders, [...new Set([match.path, folder])]) };
   });
   handle(IPC.sourceControlWorktreeDetails, async (_event, input: unknown) =>
     withConversations(agentProviders, await workspace.sourceControl.worktreeDetails(await allowedRoot(workspaceRootSchema.parse(input).root))));

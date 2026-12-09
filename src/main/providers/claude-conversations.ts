@@ -1,12 +1,14 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import type { ConversationTitle } from "../agent-provider";
+import type { ConversationTitle, FolderConversation } from "../agent-provider";
 import { claudeConfigDir } from "./claude-config";
 
 // A folder with many conversations: its newest few say what it was for.
 const NEWEST_FILES = 6;
 // Transcripts grow large; a title is never worth reading more than this.
 const FILE_LIMIT = 32 * 1024 * 1024;
+// Transcripts read at once: a folder with hundreds must not hold them all in memory together.
+const READ_BATCH = 4;
 
 const cache = new Map<string, { key: string; title?: string }>();
 
@@ -44,22 +46,33 @@ export async function claudeHasConversations(folder: string): Promise<boolean> {
   return false;
 }
 
-/** Titles of Claude Code conversations run in `folder`, newest first. Reads only Claude's own files. */
-export async function claudeConversationTitles(folder: string): Promise<ConversationTitle[]> {
+/** Claude Code's transcripts of conversations run in `folder` (one per session id), newest first; at most `limit`. */
+async function transcripts(folder: string, limit = Infinity) {
   const directory = projectFolder(folder);
   const names = await readdir(directory).catch(() => [] as string[]);
   const files = (await Promise.all(names.filter((name) => name.endsWith(".jsonl")).map(async (name) => {
     const file = path.join(directory, name);
     const info = await stat(file).catch(() => undefined);
-    return info?.isFile() ? { file, at: info.mtimeMs, size: info.size } : undefined;
-  }))).filter((item) => item !== undefined).sort((a, b) => b.at - a.at).slice(0, NEWEST_FILES);
-  const titles = await Promise.all(files.map(async ({ file, at, size }) => {
+    return info?.isFile() ? { file, id: name.slice(0, -".jsonl".length), at: info.mtimeMs, size: info.size } : undefined;
+  }))).filter((item) => item !== undefined).sort((a, b) => b.at - a.at).slice(0, limit);
+  const found: { id: string; at: number; title?: string }[] = [];
+  for (let start = 0; start < files.length; start += READ_BATCH) found.push(...await Promise.all(files.slice(start, start + READ_BATCH).map(async ({ file, id, at, size }) => {
     const key = `${at}:${size}`;
     const cached = cache.get(file);
-    if (cached?.key === key) return cached.title ? { title: cached.title, at } : undefined;
+    if (cached?.key === key) return { id, at, title: cached.title };
     const title = size > FILE_LIMIT ? undefined : titleIn(await readFile(file, "utf8").catch(() => ""));
     cache.set(file, { key, title });
-    return title ? { title, at } : undefined;
-  }));
-  return titles.filter((item) => item !== undefined);
+    return { id, at, title };
+  })));
+  return found;
+}
+
+/** Titles of Claude Code conversations run in `folder`, newest first. Reads only Claude's own files. */
+export async function claudeConversationTitles(folder: string): Promise<ConversationTitle[]> {
+  return (await transcripts(folder, NEWEST_FILES)).flatMap(({ title, at }) => title ? [{ title, at }] : []);
+}
+
+/** Every Claude Code conversation run in `folder`, newest first, by the session id `--resume` takes. */
+export async function claudeConversations(folder: string): Promise<FolderConversation[]> {
+  return (await transcripts(folder)).map(({ id, at, title }) => ({ id, at, ...(title ? { title } : {}) }));
 }

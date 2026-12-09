@@ -1,5 +1,5 @@
 import type { AgentProviderAdapter } from "./agent-provider";
-import type { ExistingWorktree } from "../shared/models";
+import type { ExistingWorktree, SavedConversation } from "../shared/models";
 
 // Enough to recognize a worktree by; the rest are older detours.
 const TITLES = 3;
@@ -24,4 +24,20 @@ export async function withConversations<T extends ExistingWorktree>(providers: r
     const titles = [...new Set(found.sort((a, b) => b.at - a.at).map((item) => item.title))].slice(0, TITLES);
     return titles.length ? { ...worktree, conversations: titles } : worktree;
   }));
+}
+
+/**
+ * Every conversation any provider saved in one of `folders` (the same checkout by its listed and real path), newest
+ * first. Only reads the CLIs' own files; a provider that fails adds nothing.
+ */
+export async function conversationsIn(providers: readonly AgentProviderAdapter[], folders: string[]): Promise<SavedConversation[]> {
+  const found = (await Promise.all(providers.flatMap((provider) => folders.map(async (folder) =>
+    (await provider.conversations?.(folder).catch(() => []) ?? []).map((item) => ({ ...item, providerId: provider.id })))))).flat();
+  const seen = new Set<string>();
+  return found.sort((a, b) => b.at - a.at).filter((item) => {
+    const key = `${item.providerId}\n${item.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
