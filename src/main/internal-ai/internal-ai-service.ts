@@ -53,6 +53,13 @@ export class InternalAiService {
     private readonly findExecutable: (command: string) => string | undefined = executablePath,
   ) {}
 
+  /** Harnesses turned off in Settings › AI providers: never used for built-in AI, chosen or not. */
+  private disabled = new Set<string>();
+
+  setDisabledProviders(ids: readonly string[]): void {
+    this.disabled = new Set(ids);
+  }
+
   /** Everything up to registering the request is synchronous, so two calls in one tick can't both send. */
   async run(request: InternalAiRequest): Promise<string> {
     if (this.closed) throw new Error("The app is closing.");
@@ -89,7 +96,10 @@ export class InternalAiService {
 
   /** A chosen CLI is used or the request fails: a diff never goes to a vendor the user didn't pick. */
   private resolve(providerId: string | undefined) {
-    const candidates = this.providers.filter((provider) => provider.oneShot);
+    const capable = this.providers.filter((provider) => provider.oneShot);
+    const candidates = capable.filter((provider) => !this.disabled.has(provider.id));
+    if (providerId && this.disabled.has(providerId)) throw new Error("The Default CLI is turned off in AI providers. Choose another in Settings.");
+    if (!candidates.length) throw new Error("Every CLI that runs built-in AI actions is turned off. Turn one on in Settings › AI providers.");
     if (providerId) {
       const provider = candidates.find((item) => item.id === providerId);
       if (!provider?.oneShot) throw new Error("The Default CLI can't run built-in AI actions. Choose another in Settings.");

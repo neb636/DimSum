@@ -1,7 +1,7 @@
 import { useContextMenu } from "../../ui/ContextMenu";
 import { locationActions } from "../files/file-actions";
 import { useChoiceDialog } from "../../ui/ChoiceDialog";
-import { useDefaultCli } from "../settings/default-cli";
+import { chosenDefaultCli, useDefaultCli } from "../settings/default-cli";
 import { useEffect, useRef, useState, type Key, type ReactNode } from "react";
 import {
   Button as AriaButton,
@@ -88,7 +88,8 @@ type CommitMode = "commit" | "push" | "sync" | "amend";
 /** Keyed by folder: a draft or a generation in progress belongs to the folder it started in. */
 function CommitArea({ root, status }: { root: string; status: SourceControlStatus }) {
   const { current: cli } = useDefaultCli();
-  const chosenCli = useWorkbenchStore((state) => state.defaultAgentProviderId);
+  const { disabledAgentProviders } = usePreferences();
+  const chosenCli = chosenDefaultCli(useWorkbenchStore((state) => state.defaultAgentProviderId), disabledAgentProviders);
   const { choose, dialog } = useChoiceDialog();
   const menu = useContextMenu("Commit");
   const busy = useSourceControlActivity((state) => Boolean(state[root]?.running));

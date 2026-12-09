@@ -19,3 +19,8 @@ export function useDefaultCli(): { agents: AgentProviderInfo[]; current?: AgentP
   }, []);
   return { agents, current: agents.find((agent) => agent.id === chosen) ?? agents.find((agent) => agent.available) };
 }
+
+/** The Default CLI id to send with a built-in AI request: the person's choice unless it is turned off, when DimSum picks one that is on. */
+export function chosenDefaultCli(chosen: string | undefined, disabled: readonly string[]): string | undefined {
+  return chosen && !disabled.includes(chosen) ? chosen : undefined;
+}

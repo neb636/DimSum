@@ -128,7 +128,7 @@ try {
 
   await until(async () => (await saved()).preferences?.terminal?.fontSize === 15, "preferences saved");
   const preferences = (await saved()).preferences;
-  assert.deepEqual(preferences, { theme: "dark", terminal: { fontFamily: "menlo", fontSize: 15 }, editor: { fontFamily: "system", fontSize: 16, syntaxTheme: "tokyo-night" }, composer: { hiddenMenus: ["persona"] }, automaticallyNameSessions: true, showPullRequests: true });
+  assert.deepEqual(preferences, { theme: "dark", terminal: { fontFamily: "menlo", fontSize: 15 }, editor: { fontFamily: "system", fontSize: 16, syntaxTheme: "tokyo-night" }, composer: { hiddenMenus: ["persona"] }, automaticallyNameSessions: true, showPullRequests: true, disabledAgentProviders: [] });
   assert.deepEqual(errors, []);
   await app.close();
 

@@ -4,6 +4,7 @@ import { _electron as electron } from "playwright";
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { qaEnvironment, assertQaWindowVisibility } from "./qa-environment.mjs";
@@ -13,6 +14,8 @@ const shots = process.env.QA_SHOTS ?? join(directory, "shots");
 await mkdir(shots, { recursive: true });
 const root = join(directory, "acme-api");
 await mkdir(root);
+await writeFile(join(root, "index.ts"), "export const greeting = 'hello';\n");
+execFileSync("git", ["init", "-q"], { cwd: root });
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const fixture = async (name, script) => {
   const path = join(directory, name);
@@ -83,6 +86,10 @@ try {
   assert.equal(await dialog.getByRole("switch", { name: "Use Codex" }).isChecked(), false);
   await until(async () => (await saved()).preferences?.disabledAgentProviders?.includes("codex.cli"), "Codex off saved");
   await shoot("03-settings-codex-off", "light");
+
+  // Built-in AI refuses Codex even when asked for it by id: a diff never goes to a harness that is turned off.
+  const refused = await page.evaluate((folder) => window.workbench.sourceControl.generateCommitMessage(folder, "codex.cli", false).then(() => "sent", (error) => String(error)), root);
+  assert.match(refused, /turned off/);
 
   // The Default CLI no longer offers Codex.
   await dialog.getByRole("tab", { name: "General" }).click();

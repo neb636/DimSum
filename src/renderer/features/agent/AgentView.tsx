@@ -51,7 +51,10 @@ export function AgentView({ view, workspace }: ViewComponentProps) {
   useEffect(() => { if (providers.length) rememberDefaultHarness(providers); }, [providers, disabled]);
   const remembered = useWorkbenchStore((s) => rememberedHarness(s.workspaces, workspace.id));
   const rememberHarness = useWorkbenchStore((s) => s.rememberAgentProvider);
-  const selected = (state.providerId && !disabled.includes(state.providerId) ? state.providerId : undefined) ?? defaultHarness(enabled, remembered);
+  const conversation = savedConversation(state);
+  // A running or saved conversation keeps its own harness; only a new session's choice skips the ones turned off.
+  const fixed = runtime?.providerId ?? conversation?.providerId;
+  const selected = fixed ?? (state.providerId && !disabled.includes(state.providerId) ? state.providerId : undefined) ?? defaultHarness(enabled, remembered);
   const needsModel = useAgentModels(() => needsModelChoice(selected ?? "", state.modelSettings?.[selected ?? ""]));
   const patch = (value: Partial<AgentViewState>) => update(workspace.id, view.id, value);
   const start = async (resume = false) => {
@@ -70,7 +73,6 @@ export function AgentView({ view, workspace }: ViewComponentProps) {
     display: agentRuntimeStatus(runtime),
     interrupt: () => runtime.controller.interrupt(),
   };
-  const conversation = savedConversation(state);
   const top = runtime
     ? <div className="terminal-card"><TerminalSurface controller={runtime.controller} workspaceId={workspace.id}
       root={state.cwd ?? workspace.path} onOpenPath={(path, line) => void services.commands.execute("file.open", { workspaceId: workspace.id, root: state.cwd ?? workspace.path, path, line, preview: true })} /></div>
