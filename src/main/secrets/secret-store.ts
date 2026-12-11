@@ -119,8 +119,9 @@ export function parseDotenv(text: string): Map<string, string> {
       while (closing(body) < 0 && index + 1 < lines.length) body += `\n${lines[++index]}`;
       const end = closing(body);
       value = end < 0 ? body : body.slice(0, end);
-      const escapes: Record<string, string> = { n: "\n", r: "\r", t: "\t" };
-      if (quote === '"') value = value.replace(/\\([\s\S])/g, (_, next: string) => escapes[next] ?? next);
+      // Only these escapes mean something; any other backslash is part of the value.
+      const escapes: Record<string, string> = { n: "\n", r: "\r", t: "\t", '"': '"', "\\": "\\" };
+      if (quote === '"') value = value.replace(/\\([nrt"\\])/g, (_, next: string) => escapes[next]!);
     } else {
       value = value.replace(/\s+#.*$/, "").trim();
     }
