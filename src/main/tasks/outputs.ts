@@ -10,6 +10,11 @@ const CHANGED_LIMIT = 1_000;
 /** Never looked into, unless a pattern starts inside one. */
 const SKIPPED = new Set([".git", "node_modules"]);
 
+/** A path that isn't there, or isn't a folder: it holds no matches. */
+const absent = (error: unknown) => ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
+const unreadable = (relative: string, error: unknown) =>
+  new Error(`Couldn't read ${relative || "the workspace folder"}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+
 /** The folder a pattern can only match below: its leading segments without wildcards ("" for "*.mp3", which matches anywhere). */
 function base(pattern: string): string {
   const parts = pattern.replace(/^\.\//, "").split("/");
@@ -43,25 +48,30 @@ export async function walkMatching(root: string, patterns: string[], visit: (rel
     if (seen >= WALK_LIMIT) { if (strict) throw tooMany(); return; }
     let inside = ancestors;
     if (strict) {
-      const real = await fs.realpath(path.join(root, relative)).catch(() => undefined);
-      if (!real) return;
+      let real: string;
+      try { real = await fs.realpath(path.join(root, relative)); }
+      catch (error) { if (absent(error)) return; throw unreadable(relative, error); }
       if (ancestors.has(real)) return;
       inside = new Set(ancestors).add(real);
     }
     let entries: Dirent[];
     try { entries = await fs.readdir(path.join(root, relative), { withFileTypes: true }); }
     catch (error) {
-      // A folder a pattern names that isn't there holds no matches; one that can't be read might.
-      const code = (error as NodeJS.ErrnoException).code;
-      if (strict && code !== "ENOENT" && code !== "ENOTDIR") throw new Error(`Couldn't read ${relative || "the workspace folder"}: ${(error as Error).message}`, { cause: error });
+      if (strict && !absent(error)) throw unreadable(relative, error);
       return;
     }
     for (const entry of entries) {
       if (++seen > WALK_LIMIT) { if (strict) throw tooMany(); return; }
       const child = relative ? `${relative}/${entry.name}` : entry.name;
-      const target = strict && entry.isSymbolicLink() ? await fs.stat(path.join(root, child)).catch(() => undefined) : entry;
+      let target: Pick<Dirent, "isDirectory" | "isFile"> | undefined = entry;
+      if (strict && entry.isSymbolicLink()) {
+        // A link to nothing runs nothing; one whose target can't be looked at might.
+        try { target = await fs.stat(path.join(root, child)); }
+        catch (error) { if (!absent(error) && (error as NodeJS.ErrnoException).code !== "ELOOP") throw unreadable(child, error); target = undefined; }
+      }
       if (target?.isDirectory()) {
-        if (!SKIPPED.has(entry.name)) await walk(child, inside);
+        // Skipped unless a pattern starts in it, even one whose walk another pattern's covers.
+        if (!SKIPPED.has(entry.name) || bases.some((folder) => folder === child || folder.startsWith(`${child}/`))) await walk(child, inside);
       } else if (target?.isFile() && matches(child)) await visit(child);
     }
   };

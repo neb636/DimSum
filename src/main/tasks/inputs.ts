@@ -48,8 +48,14 @@ export async function taskFiles(root: string, task: Pick<TaskInfo, "command" | "
     const absolute = path.resolve(folder, token);
     // Named inside the workspace; its contents count wherever a link leads, since those are what run.
     if (!isInside(absolute, base)) continue;
-    const real = await fs.realpath(absolute).catch(() => undefined);
-    if (real && (await fs.stat(real).catch(() => undefined))?.isFile()) files.set(path.relative(base, absolute).split(path.sep).join("/"), real);
+    // Not there (or not a file): not a file the task runs. Anything else (no permission) fails rather than vouch for it.
+    let real: string;
+    try { real = await fs.realpath(absolute); }
+    catch (error) {
+      if (["ENOENT", "ENOTDIR", "ELOOP"].includes((error as NodeJS.ErrnoException).code ?? "")) continue;
+      throw new Error(`Couldn't read ${token}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+    if ((await fs.stat(real)).isFile()) files.set(path.relative(base, absolute).split(path.sep).join("/"), real);
   }
   // Strict: links count by what they lead to (a module linked in runs like any other), and a walk that couldn't see
   // everything fails the run rather than vouching for what it missed.

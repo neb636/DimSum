@@ -442,9 +442,10 @@ export class AgentCli {
         resolve(result);
       };
       const aborted = () => finish({ code: 130 });
+      // Set before anything can finish, since finishing clears it.
+      const asking = setTimeout(() => { if (!done) out.write(`Starting ${task.label} (the person may be asked to allow it in DimSum)...\n`); }, ASKING_NOTE_MS);
       out.signal.addEventListener("abort", aborted, { once: true });
       if (out.signal.aborted) { aborted(); return; }
-      const asking = setTimeout(() => { if (!done) out.write(`Starting ${task.label} (the person may be asked to allow it in DimSum)...\n`); }, ASKING_NOTE_MS);
       // A lease whose service is gone (its folder was removed) is forgotten, and the service asked for again.
       if (session.leases.has(key) && !this.running(root, task.id)) { session.leases.delete(key); leased = false; }
       // One lease per session and service: a start while another is taking it waits for that one. Once taken, the
