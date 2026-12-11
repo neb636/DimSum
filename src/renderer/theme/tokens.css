@@ -55,6 +55,9 @@
   --wb-bg-app: #eef0f3;
   --wb-bg-canvas: linear-gradient(135deg, #f4f5f7 0%, #e9eef3 50%, #f1f0f2 100%);
   --wb-bg-panel: #ffffff;
+  /* QR codes stay dark on light in both themes: many readers can't read them inverted. */
+  --wb-qr-dark: #000000;
+  --wb-qr-light: #ffffff;
   --wb-bg-raised: #ffffff;
   --wb-bg-field: #f5f6f8;
   --wb-bg-hover: #0000000a;

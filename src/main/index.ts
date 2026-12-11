@@ -37,6 +37,8 @@ import { registerSecrets } from "./secrets";
 import { SecretStore } from "./secrets/secret-store";
 import { registerTasks } from "./tasks";
 import type { TaskService } from "./tasks/task-service";
+import type { ServiceManager } from "./tasks/service-manager";
+import { forgetPreviews, registerPreviews, watchPreviewConsole } from "./previews";
 import { chooseUserData } from "./user-data";
 
 try { chooseUserData(); }
@@ -67,6 +69,7 @@ const secretStore = new SecretStore(() => path.join(app.getPath("userData"), "se
  */
 const repositoryOf = async (root: string): Promise<string> => (await sourceControl.repository(root)) ?? fs.realpath(roots.personalRoot(root));
 let taskService: TaskService | undefined;
+let serviceManager: ServiceManager | undefined;
 const workspaceServices = {
   roots,
   files,
@@ -188,10 +191,15 @@ function createWindow(): BrowserWindow {
   });
   // Sessions belong to the page that started them. A reload or a crashed renderer loses every view that showed them,
   // and the webContents outlives both, so they end then too: nothing could reach or close them afterwards. Task runs
-  // are the main process's own and carry on: the page finds them again with `tasks.list()`.
+  // are the main process's own and carry on: the page finds them again with `tasks.list()`. The page's service leases
+  // end, so a service stops after its grace period unless the page holds it again; its preview grants end too.
   const contents = window.webContents;
+  const contentsId = contents.id;
+  watchPreviewConsole(contents);
   const endSessions = () => {
     listeningForFiles.delete(contents);
+    serviceManager?.releaseOwner(contentsId);
+    forgetPreviews(contentsId);
     ptyManager.terminateForOwner(contents);
     agentSessionManager.terminateForOwner(contents);
   };
@@ -228,6 +236,8 @@ app.whenReady().then(async () => {
   if (process.env.WORKBENCH_QA_HIDDEN === "1") app.dock?.hide();
   const tasks = registerTasks({ roots, repository: repositoryOf, secrets: (repository, names) => secretStore.values(repository, names), showWindow });
   taskService = tasks.service;
+  serviceManager = tasks.services;
+  registerPreviews();
   registerSecrets(secretStore, {
     resolve: (root) => roots.resolve(root),
     repository: repositoryOf,
@@ -237,7 +247,7 @@ app.whenReady().then(async () => {
       return names;
     },
   });
-  registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders, internalAi, [tasks.service]);
+  registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders, internalAi, [tasks.service, tasks.services]);
   registerAiUsage(aiUsage);
   registerDimsum(roots);
   registerQuickCommands({ showWindow });

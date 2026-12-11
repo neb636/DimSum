@@ -1,7 +1,7 @@
 // Things that happened in the workbench. Events are notifications: a handler can react, but nothing it does can stop or
 // change what already happened. The few places that may refuse something are explicit (see `beforeSend`).
 import type { ViewStatus } from "./contributions";
-import type { TaskRun } from "../shared/task-types";
+import type { ServiceState, TaskRun } from "../shared/task-types";
 
 export interface WorkbenchEvents {
   "workspace.opened": { workspaceId: string; root: string };
@@ -22,6 +22,8 @@ export interface WorkbenchEvents {
   "task.output": { runId: string; root: string; sequence: number; data: string };
   /** A run ended: succeeded, failed or cancelled. `run.changedFiles` lists the outputs it changed. */
   "task.finished": { run: TaskRun };
+  /** A service started, became ready, failed or stopped, or its leases or network sharing changed. */
+  "service.state": { service: ServiceState };
   "extension.activated": { extensionId: string; workspaceId?: string };
   "extension.failed": { extensionId: string; workspaceId?: string; error: string };
 }

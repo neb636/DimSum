@@ -2,8 +2,8 @@ import { createElement, useCallback, type ComponentType } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type {
-  Disposable, ExtensionContext, ExtensionDefinition, ExtensionFiles, ExtensionInfo, ExtensionSecrets, ExtensionSourceControl, ExtensionTasks, FileChanges,
-  TaskRun, ViewComponentProps,
+  Disposable, ExtensionContext, ExtensionDefinition, ExtensionFiles, ExtensionInfo, ExtensionSecrets, ExtensionServices, ExtensionSourceControl, ExtensionTasks,
+  FileChanges, LocalPreviewProps, TaskRun, ViewComponentProps,
 } from "@dimsum/sdk";
 import { services } from "../core/services";
 import { errorMessage } from "../core/errors";
@@ -13,6 +13,9 @@ import { watchWorkspace } from "../core/workspace-watch";
 import { globMatcher } from "../../shared/glob";
 import { guarded, guardedIcon, guardedNode } from "./ExtensionBoundary";
 import { LocalPreview } from "../ui/LocalPreview";
+import type { PreviewScope } from "../ui/local-preview-bridge";
+import { QrCode } from "../ui/QrCode";
+import { serviceKey, updateService, useHeldService, useServices } from "../features/tasks/service-store";
 import { SECRET_NAME_PATTERN } from "../../shared/tasks";
 import { rememberTaskRun, useTaskRuns, waitForTaskRun } from "../features/tasks/task-store";
 import { openTaskRun } from "../features/tasks/task-views";
@@ -68,6 +71,7 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
   } : undefined;
   const tasks = root && info.workspaceId ? workspaceTasks(info.id, root, info.workspaceId) : undefined;
   const secrets = root ? workspaceSecrets(root) : undefined;
+  const services_ = root ? workspaceServices(info.id, root, track) : undefined;
   // Live statuses this extension's views published: they outlive the components, so they go with the view or the extension.
   const statuses = new Set<string>();
   if (!builtin) {
@@ -82,6 +86,22 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
     }, [publish, view.id]);
     return createElement(inner, { ...props, setStatus });
   };
+  const notifications: ExtensionContext["notifications"] = {
+    show: (options) => {
+      // Its buttons call into this extension, so it goes when the extension reloads or stops; once it closes by
+      // itself (its time ran out, the person dismissed it) there is nothing left to clean up.
+      const handle = showNotification(options, () => { const index = subscriptions.indexOf(tracking); if (index >= 0) subscriptions.splice(index, 1); });
+      const tracking = track(() => handle.close());
+      return { ...handle, close: () => tracking.dispose(), dispose: () => tracking.dispose() };
+    },
+  };
+  // What this extension's previews reach on its behalf (the page bridge): its folder, its file watch, its notifications.
+  const previewScope: PreviewScope = {
+    extensionId: info.id, root, workspaceId: info.workspaceId,
+    watch: files && ((patterns, listener) => files.watch(patterns, listener)),
+    notify: (options) => { notifications.show(options); },
+  };
+  const Preview = (props: LocalPreviewProps) => createElement(LocalPreview, { ...props, scope: previewScope });
   return {
     extension: info,
     subscriptions,
@@ -113,15 +133,7 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
       // The lookup uses the extension's own workspace whatever the arguments look like, so its commands are found.
       execute: (id, args) => services.commands.execute(id, scope && args === undefined ? { workspaceId: scope } : args, scope, builtin ? "app" : "extension"),
     },
-    notifications: {
-      show: (options) => {
-        // Its buttons call into this extension, so it goes when the extension reloads or stops; once it closes by
-        // itself (its time ran out, the person dismissed it) there is nothing left to clean up.
-        const handle = showNotification(options, () => { const index = subscriptions.indexOf(tracking); if (index >= 0) subscriptions.splice(index, 1); });
-        const tracking = track(() => handle.close());
-        return { ...handle, close: () => tracking.dispose(), dispose: () => tracking.dispose() };
-      },
-    },
+    notifications,
     promptMenus: { register: (menu) => {
       owned(menu.id);
       if (builtin) return track(services.promptMenus.register(menu, scope));
@@ -163,7 +175,8 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
     sourceControl,
     tasks,
     secrets,
-    ui: { LocalPreview, TaskOutput: ({ runId }) => createElement(TaskOutput, { runId, workspaceId: info.workspaceId }) },
+    services: services_,
+    ui: { LocalPreview: Preview, TaskOutput: ({ runId }) => createElement(TaskOutput, { runId, workspaceId: info.workspaceId }), QrCode },
   };
 }
 
@@ -192,6 +205,37 @@ function workspaceTasks(extensionId: string, root: string, workspaceId: string):
     open: (runId) => openTaskRun(workspaceId, own(runId)),
     useRun: (runId) => useTaskRuns((state) => runId ? mine(state.runs[runId]) : undefined),
     useRuns: (taskId) => useTaskRuns(useShallow((state) => runsOf(state.runs, taskId))),
+  };
+}
+
+/** A workspace extension's services: held in its own folder, in its name. */
+function workspaceServices(extensionId: string, root: string, track: (dispose: () => void) => Disposable): ExtensionServices {
+  const startedBy = { kind: "extension" as const, id: extensionId };
+  const get = (serviceId: string) => useServices.getState().services[serviceKey(root, serviceId)];
+  const remember = (service: Awaited<ReturnType<typeof window.workbench.services.restart>>) => { updateService(service); return service; };
+  return {
+    acquire: async (serviceId) => {
+      // Tracked before asking, so an extension that stops while the lease is on its way still lets it go.
+      let leaseId: string | undefined;
+      let released = false;
+      const release = (id: string) => { void window.workbench.services.release(id).catch(() => undefined); };
+      const lease = track(() => { released = true; if (leaseId) release(leaseId); });
+      try {
+        const acquired = await window.workbench.services.acquire(root, serviceId, startedBy);
+        leaseId = acquired.leaseId;
+        if (released) { release(acquired.leaseId); throw new Error(`${extensionId} stopped before ${serviceId} was held.`); }
+        updateService(acquired.service);
+        return { service: acquired.service, dispose: () => lease.dispose() };
+      } catch (error) {
+        lease.dispose();
+        throw error;
+      }
+    },
+    use: (serviceId) => useHeldService(root, serviceId, startedBy).service,
+    get,
+    list: () => Object.values(useServices.getState().services).filter((service) => service.root === root && service.leases > 0),
+    restart: async (serviceId) => remember(await window.workbench.services.restart(root, serviceId, startedBy)),
+    setLan: async (serviceId, on) => remember(await window.workbench.services.setLan(root, serviceId, on, startedBy)),
   };
 }
 

@@ -32,6 +32,13 @@ export default tseslint.config(
     },
   },
   {
+    // The page bridge's client is copied into other people's pages as one file: it imports nothing.
+    files: ["src/page-bridge/**/*.ts"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [{ group: ["*", "**/*"], message: "page-bridge.ts is copied into pages as one file: it can't import anything." }] }],
+    },
+  },
+  {
     files: ["src/main/**/*.ts", "src/preload/**/*.ts"],
     languageOptions: { globals: { __dirname: "readonly", process: "readonly" } },
   },

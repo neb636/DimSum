@@ -19,7 +19,8 @@ DimSum's own features use the same API, so an extension can do what the built-in
 - **Workspace files**: read and write text and binary files, change a file safely while an agent edits it too, and hear when files change.
 - **Source control**: the workspace's branch, its changed files and a file's last committed text.
 - **Tasks and secrets**: run the scripts the workspace declares in `tasks.json`, with live output, progress, cancel and the files they changed, and keep the API keys they need out of the extension's reach. See [Tasks and secrets](/guide/tasks).
-- **Local previews**: show a page from a development server on your machine (`127.0.0.1` or `localhost`) inside a view, and exchange messages with it. See [Showing a local page](/extend/sdk#showing-a-local-page).
+- **Services**: development servers the workspace declares in `tasks.json`, started for the view that shows them, one per worktree, and shared on your local network when you allow it. See [Services](/guide/tasks#services).
+- **Local previews**: show a page from a development server on your machine (`127.0.0.1` or `localhost`) inside a view. Through the page bridge the page can call what the extension allows (its own methods, running tasks, saving a file, a screenshot of itself) and hear about task runs and file changes. See [Showing a local page](/extend/sdk#showing-a-local-page).
 
 ## Where extensions live
 

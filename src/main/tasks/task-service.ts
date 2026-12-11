@@ -98,17 +98,22 @@ export class TaskService {
 
   constructor(private readonly host: TaskServiceHost) {}
 
-  /** Checks the request, then starts it in the background: approval, its `before` tasks, its turn, the process. */
-  async request(root: string, taskId: string, given: Record<string, unknown>, startedBy: TaskRequester): Promise<TaskRun> {
+  /**
+   * Checks the request, then starts it in the background: approval, its `before` tasks, its turn, the process.
+   * `service` is the port and address a service's run gets (only the service manager starts services).
+   */
+  async request(root: string, taskId: string, given: Record<string, unknown>, startedBy: TaskRequester, service?: { port: number; host: string }): Promise<TaskRun> {
     const { tasks } = await this.host.definitions(root);
     const byId = new Map(tasks.map((task) => [task.id, task]));
     const task = byId.get(taskId);
     if (!task) throw new Error(`There is no task ${taskId} in this workspace's tasks.json.`);
+    if (task.kind === "service" && !service) throw new Error(`${taskId} is a service: it starts when a preview or an extension uses it, not as a task.`);
     const args = checkTaskArgs(task, given);
     const steps = [...this.before(task, byId, []), task].map((step): TaskStep => {
       // A `before` task gets the arguments it declares, by name, from the asked-for task's.
       const stepArgs = step === task ? args : checkTaskArgs(step, Object.fromEntries(Object.entries(args).filter(([name]) => Object.hasOwn(step.args, name))));
-      return { task: step, args: stepArgs, command: resolveTaskCommand(step.command, stepArgs) };
+      const values = step === task && service ? { ...stepArgs, port: service.port, host: service.host } : stepArgs;
+      return { task: step, args: stepArgs, command: resolveTaskCommand(step.command, values) };
     });
     if (task.concurrency === "single") {
       const existing = this.going(root, task.id);
@@ -204,6 +209,7 @@ export class TaskService {
     for (const id of task.before) {
       const step = byId.get(id);
       if (!step) throw new Error(`${task.id} runs ${id} first, but there is no task ${id}.`);
+      if (step.kind === "service") throw new Error(`${task.id} runs ${id} first, but ${id} is a service, which doesn't end.`);
       for (const item of [...this.before(step, byId, [...path, task.id]), step]) if (!found.includes(item)) found.push(item);
     }
     return found;
@@ -215,6 +221,7 @@ export class TaskService {
     const run: TaskRun = {
       id: randomUUID(), taskId: step.task.id, label: step.task.label, root, args: step.args, command: step.command, secrets: step.task.secrets,
       state, startedBy, notify: step.task.notify, createdAt: Date.now(), ...(parentRunId ? { parentRunId } : {}),
+      ...(step.task.kind === "service" ? { service: true } : {}),
     };
     const entry: Entry = { run, task: step.task, listeners: [], sequence: 0, pending: "", cancelled: false, wake: new Set(), ended, end, logBytes: 0 };
     this.entries.set(run.id, entry);

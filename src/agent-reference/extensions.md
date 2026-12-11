@@ -10,5 +10,6 @@ Quick facts:
 - After saving, read `.dimsum/extensions/<name>/.status.json`: `status` is `running`, `failed` (with `error` and `stack`), `waiting-for-trust` or `disabled`. Don't write that file.
 - Workspace extensions run only after the person trusts the workspace in DimSum. If the status is `waiting-for-trust`, ask them to.
 - To turn an extension off without deleting it, see `settings.md`.
-- An extension runs programs only through tasks declared in `.dimsum/tasks.json` (`ctx.tasks`); see `tasks.md`.
+- An extension runs programs only through tasks declared in `.dimsum/tasks.json` (`ctx.tasks`), and development servers only as services declared there (`ctx.services`, or `<ctx.ui.LocalPreview service="dev">`); see `tasks.md`.
+- A page an extension shows talks to it through the page bridge: copy `page-bridge.ts` (in the folder of `$DIMSUM_GUIDE`) into the page's own source. The guide's "Showing a local page" describes it.
 - Use only the `ctx` an extension's `activate` receives. `window.workbench` throws inside extensions, and the app's internal commands are refused. The guide lists the public ones.

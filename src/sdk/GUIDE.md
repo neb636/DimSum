@@ -103,14 +103,16 @@ Rules:
 | `ctx.promptContributors.register(c)` | Adds text to every prompt (context, attachments). |
 | `ctx.contextMenus.register(c)` | Items for the menus of workspaces, views, files and selected text. A workspace menu opened from a repository's Local row has `local: true`: it is for that checkout, so leave out what acts on the whole workspace and its worktrees. |
 | `ctx.beforeSend(guards)` | Checks before a prompt is sent. Build one with `guard(id, detector, { onMatch: "block" \| "warn" })`. The detectors are `maxLength(n)`, `pattern(re, message)`, `secrets()` and `nativeCommand()`, or any `(input) => string \| undefined`. |
-| `ctx.events.on(name, fn)` | Notifications: `workspace.opened`, `workspace.closed`, `view.opened`, `view.closed`, `view.activated`, `view.status`, `prompt.sent`, `task.started`, `task.progress`, `task.output`, `task.finished`, `extension.activated` and `extension.failed`. A workspace extension hears only its own folder's `task.*` events. A handler can't stop what happened. Only guards can refuse a send. |
+| `ctx.events.on(name, fn)` | Notifications: `workspace.opened`, `workspace.closed`, `view.opened`, `view.closed`, `view.activated`, `view.status`, `prompt.sent`, `task.started`, `task.progress`, `task.output`, `task.finished`, `service.state`, `extension.activated` and `extension.failed`. A workspace extension hears only its own folder's `task.*` and `service.state` events. A handler can't stop what happened. Only guards can refuse a send. |
 | `ctx.files` | Files of this workspace (workspace extensions only). See [Files](#files). |
 | `ctx.tasks` | Run the tasks this workspace declares in `.dimsum/tasks.json`, follow their runs and cancel them (workspace extensions only). See [Tasks and secrets](#tasks-and-secrets). |
 | `ctx.secrets` | This repository's secrets, write-only: whether each is set, the app's own field to set one, delete (workspace extensions only). |
+| `ctx.services` | The development servers this workspace declares as services in `tasks.json`: hold one so it runs, restart it, share it on the local network (workspace extensions only). See [Services](#services). |
 | `ctx.sourceControl` | Read-only source control of this workspace (workspace extensions only): `status()` (branch and changed files) and `original(path, "head" \| "default")`, a file's text at the last commit or where the branch left the default branch. |
 | `ctx.extension` | Who you are: `id`, `name`, `layer` and, for a workspace extension, `workspaceId` and `root`. |
-| `ctx.ui.LocalPreview` | A component that shows a page served on this machine (a development server) inside your view. See below. |
+| `ctx.ui.LocalPreview` | A component that shows a page served on this machine (a development server, or a declared service) inside your view, and talks to it over the page bridge. See [Showing a local page](#showing-a-local-page). |
 | `ctx.ui.TaskOutput` | A component that shows a task run's output, read-only: `<ctx.ui.TaskOutput runId={run.id} />`. |
+| `ctx.ui.QrCode` | A QR code: `<ctx.ui.QrCode value={service.lanUrl} />`, so a phone or a tablet can open a shared service. |
 
 A view's component gets `view`, `workspace` and three ways to change the view itself:
 
@@ -193,6 +195,7 @@ others: `~/.dimsum/tasks.json` (the person's own, in every workspace), `.dimsum/
 | `notify` | `when-unseen` (the default: a notification when the run ends while the person isn't watching it), `always` or `never`. |
 | `label`, `description` | What the person sees. |
 | `agents` | Reserved for letting agents run the task; it does nothing yet. |
+| `kind` | `"task"` (the default) or `"service"`, a development server that keeps running; see [Services](#services). |
 
 A misspelled field makes the whole file invalid (it might have been `confirm`); `definitions()` reports why.
 
@@ -252,50 +255,167 @@ terminal, so colours work. They take no input. `DIMSUM_TASK_RUN` holds the run's
 Runs belong to the app, not the window: they keep going through a reload, and `list()` finds them again. Quitting the
 app stops them. Closing a run's tab doesn't.
 
+### Services
+
+A **service** is a task that doesn't end: a development server. Declare it with `"kind": "service"`. The app picks a
+free port and fills in `${port}`, and `${host}` is the address to listen on: `127.0.0.1`, or `0.0.0.0` while the person
+shares it on the local network. Each worktree (and the repository's own checkout) runs its own copy on its own port, so
+several can run at once.
+
+```json
+{
+  "version": 1,
+  "tasks": {
+    "dev": {
+      "kind": "service",
+      "label": "Game dev server",
+      "command": ["npm", "run", "dev", "--", "--port", "${port}", "--strictPort", "--host", "${host}"],
+      "ready": { "http": "/" },
+      "lan": true
+    }
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `command` | As for a task, and it must use `${port}`. Pass `${host}` too, so the server listens where the app looks. |
+| `ready` | When it is ready: `{ "http": "/path" }` (any HTTP answer there), or `{ "output": "<pattern>" }` (a line of its output matches). Without it: when the port takes connections. |
+| `url` | Where it is opened, with `${port}`: `http://127.0.0.1:${port}/` by default. It must be on `127.0.0.1` or `localhost`. |
+| `lan` | `true` lets the person share it on the local network, to try it on a phone or a tablet. |
+
+`label`, `description`, `cwd`, `secrets`, `confirm` and `before` work as for a task; `args`, `outputs`, `concurrency` and
+`notify` don't apply. Starting a service asks the person exactly as running a task does. A service can't be run as a
+task, and a task's `before` can't name one.
+
+**A service runs while something holds it**: a `LocalPreview` with `service`, `ctx.services.use(id)` in a mounted
+component, an `acquire()` lease, or its run's tab. About 30 seconds after the last lets go, it stops; a window reload holds
+it again well within that, so it keeps running. Quitting the app or removing the worktree stops it.
+
+| `ctx.services` | What it does |
+| --- | --- |
+| `use(id)` | A React hook: holds the service while the component is mounted and returns its state, drawn again when it changes. |
+| `acquire(id)` | Holds it until the returned lease is disposed (or the extension stops). `lease.service` is its state then. |
+| `get(id)`, `list()` | This folder's held services as last heard. |
+| `restart(id)` | Stops it and starts it again, on the same port when it is still free. |
+| `setLan(id, on)` | Shares it on the local network, or stops sharing it; it restarts either way. Sharing asks the person in the app's own dialog first and needs `"lan": true`. |
+
+A service's state is `{ serviceId, label, root, state, url?, lanUrl?, port?, lan, lanAllowed, runId?, error?, leases }`.
+`state` is `starting`, `ready`, `failed` (with `error`) or `stopped`. `runId` is the run of its command, for its output
+(`ctx.tasks.open(runId)` or `<ctx.ui.TaskOutput>`). The `service.state` event says when it changes.
+
+```tsx
+function Phone() {
+  const dev = ctx.services!.use("dev");
+  if (!dev?.lanAllowed) return null;
+  return dev.lanUrl
+    ? <div><ctx.ui.QrCode value={dev.lanUrl} /><button onClick={() => ctx.services!.setLan("dev", false)}>Stop sharing</button></div>
+    : <button onClick={() => ctx.services!.setLan("dev", true)}>Open on a phone…</button>;
+}
+```
+
 ## Showing a local page
 
 `ctx.ui.LocalPreview` shows a page from a server on this machine, such as a game's or a site's development server,
 inside one of your views or panels. Use it when the thing you are building a tool for is itself a web page.
 
 ```tsx
-function Game({ workspace }: ViewComponentProps) {
-  const [snapshot, setSnapshot] = useState<unknown>();
-  const connection = useRef<LocalPreviewConnection>();
-  return <ctx.ui.LocalPreview
-    url="http://127.0.0.1:5174/#/lab?feel=1"
-    title="Game"
-    onConnect={(next) => { connection.current = next; next.post({ type: "snapshot" }); }}
-    onMessage={(data) => setSnapshot(data)} />;
+function Lab({ view, setState }: ViewComponentProps) {
+  return <ctx.ui.LocalPreview service="dev" path="/#/world/feel" title="Lab"
+    allow={["autoplay", "fullscreen"]}
+    bridge={{
+      methods: { "lab.saveKnobs": bridgeMethod(KnobEdits, (edits) => saveKnobs(edits)) },
+      host: ["tasks.run:voice.*", "tasks.get", "notify", "clipboard.writeText", "files.saveAs", "preview.capture"],
+      events: ["task.*", "service.state", "files.changed:public/models/**"],
+      context: () => ({ tab: view.state?.tab }),
+    }} />;
 }
 ```
 
 `ctx` is the one `activate` received, so declare such components inside `activate` (or pass `ctx.ui.LocalPreview` to
 them).
 
-- **Only this machine.** The URL must be `http` or `https` on `127.0.0.1` or `localhost`. Anything else shows an
-  error instead of a frame. The page, and any frame it opens, can't navigate anywhere else.
-- **No access to the app.** The page runs in a sandboxed frame with its own origin. It can't reach the app, open
-  popups, download, or use the clipboard, camera or other permissions. The app doesn't start the server; the person
-  (or a terminal view) does.
-- **Talking to the page.** The page posts `{ dimsum: "local-preview.hello" }` to its parent when it is ready to talk.
-  The app answers with `{ dimsum: "local-preview.connect" }` and a `MessagePort` in `event.ports[0]`, and calls your
-  `onConnect` with a connection whose `post(data)` sends to that port. Whatever the page sends on the port reaches
-  `onMessage`. After a reload or a navigation the page says hello again and you get a new connection; the old one
-  does nothing. What the page sends is its own data: check it before acting on it.
+| Prop | Meaning |
+| --- | --- |
+| `url` | A page on `http(s)://127.0.0.1` or `localhost`. Anything else shows an error instead of a frame. |
+| `service`, `path` | Instead of `url`: a [service](#services) of this workspace (workspace extensions only). The preview holds it while it is shown, says when it is starting, waiting for the person's approval or failed (with its output and Start again), and opens `path` on it once it is ready. |
+| `title` | The frame's accessible name. |
+| `allow` | What the page may use besides scripts and its own storage: `autoplay` (sound without a click first), `fullscreen` and `clipboard-write`. Each is granted to the page's own origin only. |
+| `bridge` | What the page may call and hear, below. |
+| `onConnect`, `onMessage` | The page said hello: its connection. `onMessage` gets the messages of a page that doesn't use the bridge. |
+| `onFrame` | The frame, once shown: `capture()` (a PNG of it as drawn, as a `Uint8Array`), `consoleErrors()` (its recent console errors and uncaught exceptions, `{ message, source?, line?, at }`) and `reload()`. Called with `undefined` when it goes. |
 
-The page's side:
+- **Only this machine.** The page, and any frame it opens, can't navigate anywhere else.
+- **No access to the app.** The page runs in a sandboxed frame with its own origin. It can't reach the app, open
+  popups, download, or use the camera or other permissions beyond `allow`. It reaches the app only through what your
+  `bridge` lists, and every call still passes the app's own checks: a task the person must confirm still asks them.
+
+### The page bridge
+
+A page that wants to talk to the app uses the page bridge: JSON-RPC 2.0 over a `MessagePort`. Copy the client,
+`page-bridge.ts` (no dependencies), into the page's own source and check it in. It is beside this guide (in the folder
+of `$DIMSUM_GUIDE`) and in `.dimsum/.sdk/` once an extension has been created. The page's build then works the same
+deployed, on a phone and inside the app:
 
 ```ts
-addEventListener("message", (event) => {
-  if (event.source !== parent || event.data?.dimsum !== "local-preview.connect") return;
-  const port = event.ports[0];
-  port.onmessage = ({ data }) => { if (data.type === "snapshot") port.postMessage(readSnapshot()); };
-});
-if (parent !== window) parent.postMessage({ dimsum: "local-preview.hello" }, "*");
+import { connect } from "./page-bridge";
+
+const bridge = await connect(); // undefined after 300 ms when the page isn't shown by DimSum
+if (bridge) {
+  showAppControls(bridge.context.workspace.name);  // "Ask the agent", "Record" ... only inside the app
+  await bridge.call("lab.saveKnobs", { jump: 1.2 });
+  bridge.on("files.changed", ({ changed }) => reloadModels(changed));
+  bridge.on("task.finished", (run) => showResult(run));
+  bridge.handle("lab.snapshot", () => readSnapshot());   // the extension's connection.call("lab.snapshot")
+}
 ```
 
-The hello carries nothing, so posting it to `"*"` gives nothing away. The page doesn't need to know the app's origin,
-but it can check `event.origin` on the connect message (`workbench://app` in the installed app).
+The extension sets the policy with `bridge`:
+
+- **`methods`**: your own methods, by name. Build each with `bridgeMethod(schema, handler)` (from `@dimsum/sdk`), whose
+  schema is any Standard Schema (zod, valibot, ...): params that fail it are refused with `-32602` before the handler
+  runs, and the handler gets the parsed value. A plain `{ handler }` without `params` gets the page's data unchecked.
+- **`host`**: the app's methods the page may call. Nothing is offered unless listed.
+
+  | Method | Params → result |
+  | --- | --- |
+  | `tasks.run` | `{ taskId, args? }` → the run. `tasks.run:voice.*` allows only matching task ids. The person's approval question names the page. |
+  | `tasks.get` | `{ runId }` → the run, or `null` when it isn't this workspace's. |
+  | `tasks.cancel` | `{ runId }`. `tasks.cancel:<glob>` limits it like `tasks.run`. |
+  | `clipboard.writeText` | `{ text }` (up to 1 MB). |
+  | `files.saveAs` | `{ name, data }` (text or a `Uint8Array`, up to 25 MB) → `{ saved }`. The person picks where, in the system's save dialog. Use it instead of a download, which the frame can't do. |
+  | `notify` | `{ title, body?, tone? }`: a notification in your extension's name. |
+  | `preview.capture` | → `{ png }`: a picture of the frame. |
+
+- **`events`**: what the page may subscribe to with `bridge.on(name)`: `task.started`, `task.progress`, `task.output`,
+  `task.finished` (`task.*` for all), `service.state` and `files.changed:<glob>`. Only this workspace's are sent. A state
+  (`service.state`, and `task.progress` for the runs going) arrives at once when subscribed, so a reloaded page never
+  misses where things are. Each event carries a `seq` that goes up by one.
+- **`context`**: anything else the page should know when it connects (`context.extension`).
+
+The protocol, for a page that doesn't use the client:
+
+1. The page posts `{ dimsum: "local-preview.hello", protocol: 1 }` to its parent (`"*"` is fine: it carries nothing).
+2. The app answers `{ dimsum: "local-preview.connect", protocol: 1 }` with the port in `event.ports[0]`.
+3. The page calls `initialize` (`{ protocol: 1, client? }`). The answer is `{ protocol, methods, events, context }`, where
+   `context` is `{ app: "dimsum", workspace: { name, branch?, worktree }, theme, extension? }`. Nothing else is sent to the
+   page before it, and calls before it are refused with `-32002`.
+4. Requests and answers go both ways. The page subscribes with `events.subscribe` `{ names }` (and
+   `events.unsubscribe`), and gets notifications `{ method: "event", params: { name, seq, data } }` and
+   `{ method: "host.contextChanged", params: { context } }` (the theme changed).
+
+Errors: `-32601` for a method that isn't offered, `-32602` for bad params, `-32000` when the method ran and failed.
+Each hello replaces the previous connection: after a reload or a navigation the page connects again and `onConnect` gets
+the new one.
+
+On the extension's side the connection has `call(method, params)` (resolves with the page's answer, or rejects after
+30 s), `notify(method, params)` and `protocol` (`1`). Calls made before the page's `initialize` wait for it.
+
+### Plain messages
+
+A page that posts `{ dimsum: "local-preview.hello" }` without `protocol` gets the first version: a port without the
+bridge. `connection.post(data)` sends to it (`protocol` is `0`), and whatever the page sends reaches `onMessage`. Check it
+before acting on it.
 
 ## Types
 
@@ -312,7 +432,8 @@ the person to trust a workspace on someone else's behalf.
 
 Build only on `ctx`: the app's internal API and commands are refused, and keeping to `ctx` keeps an extension working
 as the app changes. Treat what a local page sends and what an agent writes as untrusted input. Check it before acting
-on it.
+on it. A page reaches only the methods and events your `bridge` lists, with schemas on your own methods, and the app's
+own checks still apply to everything it asks for.
 
 What can run is declared as data, not code: programs only through `.dimsum/tasks.json`, where the person approves each
 checked-in command and confirms the costly ones in the app's own dialog. Secrets stay in the app and reach only the

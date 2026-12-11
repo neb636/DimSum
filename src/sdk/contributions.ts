@@ -5,6 +5,9 @@ import type { FileLocation } from "../shared/file-operations";
 import type { PromptContribution, WorkbenchView, Workspace } from "../shared/models";
 import type { StandardSchemaV1 } from "./schema";
 import type { PromptOptionDefinition } from "../shared/prompt-options";
+import type { ConsoleEntry, FramePermission } from "../shared/local-preview";
+
+export type { ConsoleEntry, FramePermission };
 
 export type { FileLocation, PromptContribution, WorkbenchView, Workspace };
 
@@ -195,25 +198,94 @@ export interface MenuContribution { id: string; kind: MenuContext["kind"]; items
 
 // Local previews ---------------------------------------------------------------------------------------------------
 
-/** The app's end of a local preview's connection. Once the page reconnects (a reload or a navigation), it does nothing. */
+/**
+ * The app's end of a local preview's connection. Once the page reconnects (a reload or a navigation), it does nothing.
+ *
+ * - `protocol: 0`: the page said hello without a protocol. Messages are plain values: `post` sends one, `onMessage`
+ *   gets the page's.
+ * - `protocol: 1`: the page bridge (JSON-RPC 2.0, see the guide). `call` and `notify` reach the page's handlers; what
+ *   the page asks for goes to the bridge's methods. Calls made before the page's `initialize` wait for it.
+ */
 export interface LocalPreviewConnection {
-  /** Sends a structured-cloneable value to the page. */
+  readonly protocol: 0 | 1;
+  /** Sends a structured-cloneable value to the page (protocol 0). */
   post(data: unknown): void;
+  /** Calls a method the page handles and resolves with its result (protocol 1). Rejects after 30 s without an answer. */
+  call<TResult = unknown>(method: string, params?: unknown): Promise<TResult>;
+  /** Sends a notification the page may handle; nothing comes back (protocol 1). */
+  notify(method: string, params?: unknown): void;
+}
+
+/** The frame itself, whether or not its page talks to the app. */
+export interface LocalPreviewFrame {
+  /** A PNG of the frame as it is drawn now. Fails while the frame isn't showing. */
+  capture(): Promise<Uint8Array>;
+  /** The page's recent console errors (uncaught exceptions included), oldest first; at most 100. */
+  consoleErrors(): Promise<ConsoleEntry[]>;
+  /** Loads the page again. */
+  reload(): void;
+}
+
+/** One method an extension offers its page. `params` is checked before `handler` runs; a failure answers the page with an error. */
+export interface BridgeMethod<TParams = unknown, TResult = unknown> {
+  /** Any Standard Schema (zod, valibot, ...) for the page's params. Without one, `handler` gets the page's unchecked data. */
+  params?: StandardSchemaV1<unknown, TParams>;
+  handler(params: TParams): TResult | Promise<TResult>;
+}
+
+/**
+ * A bridge method whose handler gets the params its schema produces:
+ * `methods: { "lab.saveKnobs": bridgeMethod(KnobEdits, (edits) => save(edits)) }`.
+ */
+export const bridgeMethod = <TParams, TResult>(params: StandardSchemaV1<unknown, TParams>, handler: (params: TParams) => TResult | Promise<TResult>): BridgeMethod<TParams, TResult> =>
+  ({ params, handler });
+
+/**
+ * What the page may ask for and hear: the policy of one preview, set by the extension that shows it. Everything the
+ * page sends is untrusted; nothing outside these lists reaches the app.
+ */
+export interface LocalPreviewBridge {
+  /** The extension's own methods, by name (`lab.saveKnobs`). */
+  methods?: Record<string, BridgeMethod>;
+  /**
+   * The app's methods the page may call: `tasks.run`, `tasks.get`, `tasks.cancel`, `clipboard.writeText`,
+   * `files.saveAs`, `notify` and `preview.capture`. `tasks.run:<glob>` and `tasks.cancel:<glob>` limit which task ids
+   * (`tasks.run:voice.*`). Each call still passes every check the app makes: a task the person must confirm still asks.
+   */
+  host?: string[];
+  /**
+   * Events the page may subscribe to: `task.started`, `task.progress`, `task.output`, `task.finished`,
+   * `service.state` and `files.changed:<glob>`; `task.*` names several. Only this workspace's are sent.
+   */
+  events?: string[];
+  /** Anything else the page should know when it connects (the tab it should open, saved knobs): `context.extension`. */
+  context?: () => unknown;
 }
 
 /**
  * A web page served on this machine, shown inside an extension's view: `ctx.ui.LocalPreview`. The page runs in a
- * sandboxed frame with its own origin and none of the app's access; the two talk only through `onConnect`/`onMessage`.
+ * sandboxed frame with its own origin and none of the app's access. Give it a `url`, or the id of a `service` the
+ * workspace declares (the app starts it, picks its port and shows its state until it is ready).
  */
 export interface LocalPreviewProps {
   /** http(s) on 127.0.0.1 or localhost, such as a game's development server. Anything else is refused. */
-  url: string;
+  url?: string;
+  /** A service of this workspace's tasks.json (workspace extensions only): held while the preview is shown. */
+  service?: string;
+  /** With `service`: the path (and query and fragment) to open on it, such as `/#/world/feel`. */
+  path?: string;
   /** The frame's accessible name. */
   title: string;
+  /** What the page may use besides scripts and its own storage: sound without a click, fullscreen, writing to the clipboard. */
+  allow?: FramePermission[];
+  /** The page bridge: what a page that says hello with `protocol: 1` may call and hear. */
+  bridge?: LocalPreviewBridge;
   /** The page asked to connect (see the guide); called again with a new connection after each reload or navigation. */
   onConnect?: (connection: LocalPreviewConnection) => void;
-  /** Whatever the page sent. It is the page's data, unchecked: validate it before acting on it. */
+  /** Whatever a page without the bridge sent. It is the page's data, unchecked: validate it before acting on it. */
   onMessage?: (data: unknown) => void;
+  /** The frame, once it is shown; undefined when it goes (the service stopped, the URL was refused). */
+  onFrame?: (frame: LocalPreviewFrame | undefined) => void;
   className?: string;
   style?: CSSProperties;
 }

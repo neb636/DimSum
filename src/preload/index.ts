@@ -3,7 +3,8 @@ import { IPC } from "../shared/ipc";
 import { AI_USAGE_IPC, type UsageSnapshot } from "../shared/ai-usage";
 import { DIMSUM_IPC } from "../shared/dimsum";
 import { QUICK_COMMANDS_IPC } from "../shared/quick-commands";
-import { SECRETS_IPC, TASKS_IPC } from "../shared/tasks";
+import { SECRETS_IPC, SERVICES_IPC, TASKS_IPC } from "../shared/tasks";
+import { LOCAL_PREVIEW_IPC } from "../shared/local-preview";
 import type { TaskEvent } from "../shared/task-types";
 import type {
   AgentProviderInfo,
@@ -56,6 +57,21 @@ const api: WorkbenchApi = {
       ipcRenderer.on(TASKS_IPC.event, wrapped);
       return () => ipcRenderer.removeListener(TASKS_IPC.event, wrapped);
     },
+  },
+  services: {
+    acquire: (root, serviceId, startedBy) => ipcRenderer.invoke(SERVICES_IPC.acquire, { root, serviceId, startedBy }),
+    release: (leaseId) => ipcRenderer.invoke(SERVICES_IPC.release, { leaseId }),
+    restart: (root, serviceId, startedBy) => ipcRenderer.invoke(SERVICES_IPC.restart, { root, serviceId, startedBy }),
+    setLan: (root, serviceId, on, startedBy) => ipcRenderer.invoke(SERVICES_IPC.lan, { root, serviceId, on, startedBy }),
+    list: () => ipcRenderer.invoke(SERVICES_IPC.list),
+  },
+  previews: {
+    grant: (origin, allow) => ipcRenderer.invoke(LOCAL_PREVIEW_IPC.grant, { origin, allow }),
+    revoke: (grantId) => { void ipcRenderer.invoke(LOCAL_PREVIEW_IPC.revoke, { grantId }).catch(() => undefined); },
+    capture: (rect) => ipcRenderer.invoke(LOCAL_PREVIEW_IPC.capture, { rect }),
+    consoleErrors: (origin) => ipcRenderer.invoke(LOCAL_PREVIEW_IPC.consoleErrors, { origin }),
+    saveAs: (name, bytes) => ipcRenderer.invoke(LOCAL_PREVIEW_IPC.saveAs, { name, bytes }),
+    writeClipboard: (text) => ipcRenderer.invoke(LOCAL_PREVIEW_IPC.writeClipboard, { text }),
   },
   secrets: {
     status: (root) => ipcRenderer.invoke(SECRETS_IPC.status, { root }),

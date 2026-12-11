@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { isTaskRunActive, type TaskEvent, type TaskRun } from "../../../shared/task-types";
 import { services } from "../../core/services";
+import { loadServices, updateService } from "./service-store";
 
 /**
  * Task runs as this window last heard of them. The runs themselves live in the main process; this mirrors them, so a
@@ -47,11 +48,13 @@ export function startTaskRuns(): () => void {
   started = true;
   const stop = window.workbench.tasks.onEvent((event) => {
     if (event.kind === "run") update(event.run);
+    else if (event.kind === "service") updateService(event.service);
     else if (event.kind === "output") {
       services.events.emit("task.output", { runId: event.runId, root: event.root, sequence: event.sequence, data: event.data });
       outputListeners.get(event.runId)?.forEach((listener) => listener(event));
     } else showListeners.forEach((listener) => listener(event.runId));
   });
+  loadServices();
   void window.workbench.tasks.list().then((runs) => {
     // Events that arrived while listing are newer than the list.
     useTaskRuns.setState((state) => ({ runs: { ...Object.fromEntries(runs.map((run) => [run.id, run])), ...state.runs } }));

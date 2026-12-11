@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { localPreviewUrl } from "./local-preview";
 import type {
-  SecretsStatus, TaskArgSpec, TaskArgValue, TaskDefinitions, TaskEvent, TaskInfo, TaskLayer, TaskRequester, TaskRun, TaskRunSnapshot,
+  SecretsStatus, ServiceState, TaskArgSpec, TaskArgValue, TaskDefinitions, TaskEvent, TaskInfo, TaskLayer, TaskRequester, TaskRun, TaskRunSnapshot,
 } from "./task-types";
 
 /**
@@ -16,8 +17,16 @@ export const TASKS_IPC = {
   attach: "tasks:attach",
   resize: "tasks:resize",
   openLog: "tasks:open-log",
-  /** Main → window: a run changed, printed something, or should be shown. */
+  /** Main → window: a run or a service changed, a run printed something, or a run should be shown. */
   event: "tasks:event",
+} as const;
+
+export const SERVICES_IPC = {
+  acquire: "services:acquire",
+  release: "services:release",
+  restart: "services:restart",
+  lan: "services:lan",
+  list: "services:list",
 } as const;
 
 export const SECRETS_IPC = {
@@ -29,8 +38,12 @@ export const SECRETS_IPC = {
 
 export const TASK_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const SECRET_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
-/** Filled in by the app for services, in a later version; never an argument. */
+/** Filled in by the app for services: the port it picked and the address to listen on. Never an argument. */
 const RESERVED_ARGS = new Set(["port", "host"]);
+/** Where a service is opened when it doesn't say. */
+export const DEFAULT_SERVICE_URL = "http://127.0.0.1:${port}/";
+/** A service's URL with its port filled in. */
+export const serviceUrl = (template: string, port: number): string => template.replaceAll("${port}", String(port));
 const REFERENCE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 const STRING_LIMIT = 1000;
 
@@ -66,10 +79,36 @@ export const taskDefinitionSchema = z.object({
   agents: z.boolean().optional(),
   notify: z.enum(["when-unseen", "always", "never"]).optional(),
   before: z.array(taskId).max(8).optional(),
+  kind: z.enum(["task", "service"]).optional(),
+  ready: z.union([
+    z.object({ http: z.string().max(1024).startsWith("/", "Use a path on the service, starting with /.") }).strict(),
+    z.object({ output: pattern }).strict(),
+  ]).optional(),
+  url: z.string().max(2048).optional(),
+  lan: z.boolean().optional(),
 }).strict().superRefine((task, context) => {
+  const service = task.kind === "service";
   if (task.command[0]!.includes("${")) context.addIssue({ code: "custom", path: ["command", 0], message: "The program itself can't come from an argument." });
+  for (const key of ["ready", "url", "lan"] as const) {
+    if (!service && task[key] !== undefined) context.addIssue({ code: "custom", path: [key], message: `Only a service ("kind": "service") has ${key}.` });
+  }
+  for (const key of ["args", "concurrency", "outputs", "notify"] as const) {
+    if (service && task[key] !== undefined) context.addIssue({ code: "custom", path: [key], message: `A service takes no ${key}.` });
+  }
+  if (service && !task.command.some((token) => token.includes("${port}"))) {
+    context.addIssue({ code: "custom", path: ["command"], message: "A service must listen on ${port}, the port the app picks for it." });
+  }
+  if (task.url !== undefined) {
+    const other = [...task.url.matchAll(REFERENCE)].map((match) => match[1]).filter((name) => name !== "port");
+    if (other.length) context.addIssue({ code: "custom", path: ["url"], message: `The URL can only use \${port}, not \${${other[0]}}.` });
+    else if (!localPreviewUrl(serviceUrl(task.url, 1))) context.addIssue({ code: "custom", path: ["url"], message: "Use an http(s) URL on 127.0.0.1 or localhost." });
+  }
   task.command.forEach((token, index) => {
     for (const [, name] of token.matchAll(REFERENCE)) {
+      if (RESERVED_ARGS.has(name!)) {
+        if (!service) context.addIssue({ code: "custom", path: ["command", index], message: `Only a service gets \${${name}}.` });
+        continue;
+      }
       const spec = task.args?.[name!];
       if (!spec) context.addIssue({ code: "custom", path: ["command", index], message: `\${${name}} isn't declared in args.` });
       else if (spec.type === "array" && token !== `\${${name}}`) context.addIssue({ code: "custom", path: ["command", index], message: `\${${name}} is a list, so it must be a whole argument on its own.` });
@@ -90,11 +129,14 @@ export function mergeTaskLayers(layers: { layer: TaskLayer; file?: TasksFile }[]
   const tasks = new Map<string, TaskInfo>();
   for (const { layer, file } of layers) {
     for (const [id, task] of Object.entries(file?.tasks ?? {})) {
+      const service = task.kind === "service";
       tasks.set(id, {
-        id, layer, label: task.label?.trim() || id, description: task.description, command: task.command, cwd: task.cwd,
+        id, kind: service ? "service" : "task", layer, label: task.label?.trim() || id, description: task.description, command: task.command, cwd: task.cwd,
         args: (task.args ?? {}) as Record<string, TaskArgSpec>, secrets: [...new Set(task.secrets ?? [])], confirm: task.confirm,
         concurrency: task.concurrency ?? "single", outputs: task.outputs ?? [], agents: task.agents ?? false,
-        notify: task.notify ?? "when-unseen", before: task.before ?? [],
+        // A service stopping is no news: the preview showing it says so.
+        notify: service ? "never" : task.notify ?? "when-unseen", before: task.before ?? [],
+        ...(service ? { service: { url: task.url ?? DEFAULT_SERVICE_URL, ready: task.ready ?? { port: true }, lan: task.lan ?? false } } : {}),
       });
     }
   }
@@ -166,13 +208,17 @@ export function resolveTaskCommand(command: string[], values: Record<string, Tas
 
 export const taskRequesterSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("person") }),
-  z.object({ kind: z.literal("extension"), id: z.string().min(1).max(200) }),
+  z.object({ kind: z.literal("extension"), id: z.string().min(1).max(200), page: z.boolean().optional() }),
 ]);
 const runId = z.string().uuid();
 export const taskDefinitionsRequestSchema = z.object({ root: z.string().min(1) });
 export const taskRunRequestSchema = z.object({ root: z.string().min(1), taskId, args: z.record(z.string(), z.unknown()).default({}), startedBy: taskRequesterSchema });
 export const taskRunIdSchema = z.object({ runId });
 export const taskResizeSchema = z.object({ runId, cols: z.number().int().min(20).max(500), rows: z.number().int().min(5).max(200) });
+export const serviceAcquireSchema = z.object({ root: z.string().min(1), serviceId: taskId, startedBy: taskRequesterSchema });
+export const serviceLeaseSchema = z.object({ leaseId: z.string().uuid() });
+export const serviceRefSchema = z.object({ root: z.string().min(1), serviceId: taskId, startedBy: taskRequesterSchema });
+export const serviceLanSchema = serviceRefSchema.extend({ on: z.boolean() });
 export const secretsStatusRequestSchema = z.object({ root: z.string().min(1) });
 /** Values up to 32 KB, without NUL (an environment variable can't hold one). */
 export const secretSetSchema = z.object({ root: z.string().min(1), name: secretNameSchema, value: z.string().min(1).max(32 * 1024).refine((value) => !value.includes("\0"), "A secret can't contain a NUL character.") });
@@ -195,6 +241,21 @@ export interface TasksApi {
   openLog: (runId: string) => Promise<void>;
   /** Returns unsubscribe. */
   onEvent: (listener: (event: TaskEvent) => void) => () => void;
+}
+
+/**
+ * Services (`"kind": "service"` tasks): development servers the app starts for a workspace folder and keeps running
+ * while something holds a lease on them. Their changes arrive as `service` task events.
+ */
+export interface ServicesApi {
+  /** Holds the service, starting it when it isn't running. The lease ends with `release`, or when this window reloads. */
+  acquire: (root: string, serviceId: string, startedBy: TaskRequester) => Promise<{ leaseId: string; service: ServiceState }>;
+  release: (leaseId: string) => Promise<void>;
+  /** Stops it and starts it again (a held service only). */
+  restart: (root: string, serviceId: string, startedBy: TaskRequester) => Promise<ServiceState>;
+  /** Shares it on the local network after asking the person in the app's own dialog, or stops sharing it; it restarts. */
+  setLan: (root: string, serviceId: string, on: boolean, startedBy: TaskRequester) => Promise<ServiceState>;
+  list: () => Promise<ServiceState[]>;
 }
 
 /** Write-only: nothing here, or anywhere in the renderer, reads a secret's value. */

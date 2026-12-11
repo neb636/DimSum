@@ -39,6 +39,7 @@
     "qa:extension-api": "npm run build && node scripts/qa-extension-api.mjs",
     "qa:tasks": "npm run build && node scripts/qa-tasks.mjs",
     "qa:local-preview": "npm run build && node scripts/qa-local-preview.mjs",
+    "qa:services": "npm run build && node scripts/qa-services.mjs",
     "qa:file-preview": "npm run build && node scripts/qa-file-preview.mjs",
     "qa:worktrees": "npm run build && node scripts/qa-worktrees.mjs",
     "qa:worktree-cleanup": "npm run build && node scripts/qa-worktree-cleanup.mjs"
@@ -61,6 +62,7 @@
     "esbuild": "^0.28.2",
     "marked": "^18.4.1",
     "node-pty": "^1.0.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.1.1",
     "react-aria-components": "^1.23.0",
     "react-dom": "^19.3.1",
