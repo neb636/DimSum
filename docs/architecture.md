@@ -226,8 +226,11 @@ extension button / task.run tab
   window rebuilds its store from `tasks.list()` and reattaches with `tasks.attach()`. Quit ends them
   (`terminateAll`), and so does removing the worktree they run in (`terminateIn`). The newest 100 finished runs stay
   listed with their final screen.
-- **Approval** (`main/tasks/approvals.ts`). Every run needs workspace execution trust. A task also needs the person's approval of its `command`, `cwd` and `secrets`, remembered per repository in
-  `<userData>/task-approvals.json`; any change asks again, showing the previous command. `confirm` asks every run. The
+- **Approval** (`main/tasks/approvals.ts`). Every run needs workspace execution trust. A task also needs the person's approval of its `command`, `cwd`, `secrets` and `agents`, remembered per repository in
+  `<userData>/task-approvals.json`; any change asks again, showing the previous command. For a task with secrets the
+  approval also holds the SHA-256 of each file it runs (`main/tasks/inputs.ts`: command tokens naming a file in the
+  workspace, plus the `inputs` globs), so an edited script asks again, naming the file; the hashes are taken again
+  right before each step spawns, and a change since the question fails the run. `confirm` asks every run. The
   question is a native `dialog.showMessageBox` from main listing each step's resolved argv, folder, secret names and who
   asked, so no page, extension or agent can draw or answer it. Every layer needs approval: an agent in a session can
   write `tasks.local.json` or `~/.dimsum/tasks.json` as easily as the checked-in file.
@@ -252,6 +255,39 @@ field, approval once per repository and again after a change, `confirm` with a `
 masked field and a `.env` import, redaction in output, log and events, progress and its label, changed outputs, single
 and queue concurrency, cancel, a failure's notifications, a run kept through a window reload, and the same tasks in a
 worktree with the repository's approvals and secrets.
+
+## The `dimsum` command
+
+Agents reach declared tasks, services and agent-offered commands through `dimsum`, a POSIX shell script around `curl`
+that `AgentLifecycleChannel` writes beside its socket (`main/cli/script.ts`). The packaged app disables Electron's
+run-as-Node fuse and agents' machines needn't have Node, so the script holds no logic: it sends its arguments
+NUL-separated to the channel's `/cli` route with the session's token, prints the streamed answer, then fetches the exit
+status and error message from `/cli/exit` by a job id it made up.
+
+```text
+agent's shell tool -> dimsum (sh + curl) -> Unix socket, Bearer <session token>
+  -> AgentLifecycleChannel /cli -> AgentCli (main/cli): the session's view, folder and window
+     -> TaskService.request(root, id, args, { kind: "agent", viewId }) / ServiceManager.acquire / AgentCommandsBridge
+```
+
+- **Every session** gets the channel now, whatever its harness: the token, the socket and `PATH` with the script's folder
+  first. Only adapters with `lifecycle` also get the hook `forward` command. Task runs get the `PATH` (for
+  `dimsum task progress`, which the script answers itself by printing OSC 9;4 and OSC 2) but no token.
+- **Scope.** `AgentCli` (`main/cli/index.ts`) acts in the innermost workspace root holding the session's folder
+  (`WorkspaceRoots.rootOf`), never one the agent names. Only tasks and services with `agents: true`; `wait`, `cancel`
+  and `log` only for runs whose `startedBy` is the session's view. Runs pass through `TaskService.request` unchanged,
+  so trust, approval, `confirm` and secrets apply, and the dialog says an agent asked. Closing the call (Ctrl+C, a
+  tool's time limit) cancels the run it started. A service the session starts is a lease under a negative owner id,
+  released by `service stop` or when the session ends.
+- **Commands** live in the window, so `AgentCommandsBridge` (`main/cli/commands.ts`) sends `agent-commands:request` to
+  the session's owner and waits for its `agent-commands:reply` (from that window only; a reload fails the call). The
+  renderer (`features/agent/agent-commands.ts`) uses `CommandRegistry.agentCommands` / `executeForAgent`: only
+  `agents: true` commands, found in the session's workspace or globally whatever the arguments name, checked against
+  their schema, with JSON Schema from Standard JSON Schema when the schema offers it.
+- **Output** keeps colours for a terminal and drops escape sequences for a pipe. Exit status: the task's own, 1 when
+  refused, cancelled or unable to start, 2 for a usage mistake, 130 when the call was stopped.
+
+Run `npm run qa:cli` for the simulated checks.
 
 ## Services
 

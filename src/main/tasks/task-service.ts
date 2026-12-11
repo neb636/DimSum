@@ -10,6 +10,7 @@ import { spawnTerminal } from "../pty-manager";
 import { endProcesses, endProcessTree, sampleProcesses, subtree } from "../processes";
 import { isInside } from "../workspace-files";
 import type { ApprovedCommand, TaskApprovals } from "./approvals";
+import { taskFiles } from "./inputs";
 import { changedOutputs, snapshotOutputs, type OutputSnapshot } from "./outputs";
 import { Redactor } from "./redactor";
 
@@ -20,10 +21,13 @@ export interface TaskStep {
   command: string[];
 }
 
-/** What the person is asked before a run: every step, and for each whether it is new or changed or needs confirming. */
+/**
+ * What the person is asked before a run: every step, and for each whether it is new or changed or needs confirming.
+ * `files`: the files the step's approval covers, with their hashes (see `taskFiles`).
+ */
 export interface TaskConfirmation {
   run: TaskRun;
-  steps: (TaskStep & { approval?: { previous?: ApprovedCommand } })[];
+  steps: (TaskStep & { files: Record<string, string>; approval?: { previous?: ApprovedCommand } })[];
 }
 
 export interface TaskServiceHost {
@@ -40,6 +44,8 @@ export interface TaskServiceHost {
   /** A run the person asked for ended (not one run first for another's `before`). */
   finished: (run: TaskRun) => void;
   logFolder: () => string;
+  /** Extra environment for every run's program (`dimsum` on its `PATH`); a task's secrets go on top. */
+  environment?: () => Record<string, string>;
 }
 
 interface Entry {
@@ -103,6 +109,11 @@ export class TaskService {
    * `service` is the port and address a service's run gets (only the service manager starts services).
    */
   async request(root: string, taskId: string, given: Record<string, unknown>, startedBy: TaskRequester, service?: { port: number; host: string }): Promise<TaskRun> {
+    return (await this.start(root, taskId, given, startedBy, service)).run;
+  }
+
+  /** `request`, saying whether this call made the run (`created`) or gave back a `single` task's run already going. */
+  async start(root: string, taskId: string, given: Record<string, unknown>, startedBy: TaskRequester, service?: { port: number; host: string }): Promise<{ run: TaskRun; created: boolean }> {
     const { tasks } = await this.host.definitions(root);
     const byId = new Map(tasks.map((task) => [task.id, task]));
     const task = byId.get(taskId);
@@ -117,7 +128,7 @@ export class TaskService {
     });
     if (task.concurrency === "single") {
       const existing = this.going(root, task.id);
-      if (existing) return { ...existing.run };
+      if (existing) return { run: { ...existing.run }, created: false };
     }
     if ([...this.entries.values()].filter((entry) => isTaskRunActive(entry.run)).length >= ACTIVE_LIMIT) throw new Error("Too many tasks are running. Wait for some to finish.");
     const entry = this.create(steps.at(-1)!, root, startedBy, "awaiting-approval");
@@ -126,7 +137,7 @@ export class TaskService {
     void this.execute(entry, steps)
       .catch((error: unknown) => this.finish(entry, "failed", { error: error instanceof Error ? error.message : String(error) }))
       .finally(() => entry.turn?.release());
-    return { ...entry.run };
+    return { run: { ...entry.run }, created: true };
   }
 
   get(runId: string): TaskRun | undefined {
@@ -235,12 +246,15 @@ export class TaskService {
     await this.host.authorize(root);
     if (entry.cancelled) return;
     const repository = await this.host.repository(root);
-    const reviewed = await Promise.all(steps.map(async (step) => ({ ...step, approval: await this.host.approvals.pending(repository, step.task) })));
+    const reviewed = await Promise.all(steps.map(async (step) => {
+      const files = await taskFiles(root, step.task);
+      return { ...step, files, approval: await this.host.approvals.pending(repository, { task: step.task, files }) };
+    }));
     if (reviewed.some((step) => step.approval || step.task.confirm)) {
       const allowed = await this.host.confirm({ run: { ...entry.run }, steps: reviewed });
       if (entry.cancelled) return;
       if (!allowed) { this.finish(entry, "cancelled", { error: "Not allowed to run." }); return; }
-      await this.host.approvals.approve(repository, reviewed.filter((step) => step.approval).map((step) => step.task));
+      await this.host.approvals.approve(repository, reviewed.filter((step) => step.approval));
     }
     const names = [...new Set(steps.flatMap((step) => step.task.secrets))];
     const values = await this.host.secrets(repository, names);
@@ -259,7 +273,7 @@ export class TaskService {
     for (const step of steps.slice(0, -1)) {
       // Cancelled meanwhile: `cancel` has finished this run, so nothing more starts for it.
       if (entry.cancelled) return;
-      const succeeded = await this.prerequisite(entry, step, values);
+      const succeeded = await this.prerequisite(entry, step, values, repository);
       if (entry.cancelled) return;
       if (!succeeded) {
         this.finish(entry, "failed", { error: `${step.task.label} failed, so this didn't run.` });
@@ -267,7 +281,7 @@ export class TaskService {
       }
     }
     if (entry.cancelled) return;
-    await this.spawn(entry, values, baseline);
+    await this.spawn(entry, values, repository, baseline);
   }
 
   /** The active run of a task in a folder, whether asked for or run first for another: what `single` allows one of. */
@@ -279,7 +293,7 @@ export class TaskService {
    * Runs a `before` task for `entry` under its own concurrency: with `single`, a run of it already going in the folder
    * is waited for instead of starting another; with `queue`, it takes its turn. True when it succeeded.
    */
-  private async prerequisite(entry: Entry, step: TaskStep, values: Record<string, string>): Promise<boolean> {
+  private async prerequisite(entry: Entry, step: TaskStep, values: Record<string, string>, repository: string): Promise<boolean> {
     const { root } = entry.run;
     const existing = step.task.concurrency === "single" ? this.going(root, step.task.id) : undefined;
     if (existing) {
@@ -292,7 +306,7 @@ export class TaskService {
     const turn = step.task.concurrency === "queue" ? this.takeTurn(root, step.task.id) : undefined;
     try {
       if (turn) await this.awaitTurn(child, turn);
-      await this.spawn(child, values);
+      await this.spawn(child, values, repository);
     } catch (error) {
       this.finish(child, "failed", { error: error instanceof Error ? error.message : String(error) });
     } finally {
@@ -323,12 +337,20 @@ export class TaskService {
     });
   }
 
-  /** Starts the task's program in a PTY and resolves when it has exited and the run is finished. */
-  private async spawn(entry: Entry, secrets: Record<string, string>, baseline?: OutputSnapshot): Promise<void> {
+  /**
+   * Starts the task's program in a PTY and resolves when it has exited and the run is finished. The files its
+   * approval covers are read again first: one changed since the person was asked (during an earlier step, say) stops it.
+   */
+  private async spawn(entry: Entry, secrets: Record<string, string>, repository: string, baseline?: OutputSnapshot): Promise<void> {
     if (entry.cancelled) { this.finish(entry, "cancelled", { error: "Cancelled." }); return; }
     const { run, task } = entry;
     const before = baseline ?? await snapshotOutputs(run.root, task.outputs);
     const cwd = task.cwd ? await this.folder(run.root, task.cwd) : await fs.realpath(run.root);
+    const files = await taskFiles(run.root, task);
+    if (await this.host.approvals.pending(repository, { task, files })) {
+      this.finish(entry, "failed", { error: "A file this task runs changed after it was allowed. Run it again to review the change." });
+      return;
+    }
     // Cancelled while the folder was being looked at: nothing starts.
     if (entry.cancelled || !isTaskRunActive(run)) { this.finish(entry, "cancelled", { error: "Cancelled." }); return; }
     const env = Object.fromEntries(task.secrets.flatMap((name) => secrets[name] === undefined ? [] : [[name, secrets[name]!]]));
@@ -353,7 +375,7 @@ export class TaskService {
     entry.log = createWriteStream(path.join(this.host.logFolder(), `${run.id}.log`), { mode: 0o600 });
     entry.log.on("error", () => undefined);
     let child: IPty;
-    try { child = spawnTerminal(run.command[0]!, run.command.slice(1), cwd, COLS, ROWS, { ...env, DIMSUM_TASK_RUN: run.id }); }
+    try { child = spawnTerminal(run.command[0]!, run.command.slice(1), cwd, COLS, ROWS, { ...this.host.environment?.(), ...env, DIMSUM_TASK_RUN: run.id }); }
     catch (error) {
       this.finish(entry, "failed", { error: `Couldn't start ${run.command[0]}: ${error instanceof Error ? error.message : String(error)}` });
       return;

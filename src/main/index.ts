@@ -37,6 +37,8 @@ import { registerQuickCommands } from "./quick-commands";
 import { registerSecrets } from "./secrets";
 import { SecretStore } from "./secrets/secret-store";
 import { registerTasks } from "./tasks";
+import { AgentCli } from "./cli";
+import { AgentCommandsBridge } from "./cli/commands";
 import type { TaskService } from "./tasks/task-service";
 import type { ServiceManager } from "./tasks/service-manager";
 import { forgetPreviews, registerPreviews, watchPreviewConsole } from "./previews";
@@ -55,7 +57,12 @@ const attachments = new PromptAttachments(() => path.join(app.getPath("userData"
 const agentProviders = [new ClaudeAgentProvider(), new CodexAgentProvider(), new CopilotAgentProvider(), new OpenCodeAgentProvider()];
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);
-const lifecycleChannel = new AgentLifecycleChannel();
+// `dimsum` in agent sessions: answered once the tasks it reaches exist.
+let agentCli: AgentCli | undefined;
+const lifecycleChannel = new AgentLifecycleChannel({
+  call: (caller, argv, output) => agentCli ? agentCli.call(caller, argv, output) : Promise.resolve({ code: 1, error: "DimSum is still starting. Try again." }),
+  closed: (caller) => agentCli?.closed(caller),
+});
 const sourceControl = new SourceControlService([new GitSourceControlProvider(() => executablePath("git"), isWorkspaceTrusted)]);
 // Turns snapshot the session's folder at their start and end (checkpoints), so each knows what it changed.
 const agentTurns = new AgentTurns({
@@ -242,9 +249,13 @@ app.whenReady().then(async () => {
   configureSecurity();
   workspaceServices.previews.register();
   if (process.env.WORKBENCH_QA_HIDDEN === "1") app.dock?.hide();
-  const tasks = registerTasks({ roots, repository: repositoryOf, secrets: (repository, names) => secretStore.values(repository, names), showWindow });
+  const tasks = registerTasks({
+    roots, repository: repositoryOf, secrets: (repository, names) => secretStore.values(repository, names), showWindow,
+    environment: () => lifecycleChannel.commandPath(),
+  });
   taskService = tasks.service;
   serviceManager = tasks.services;
+  agentCli = new AgentCli({ roots, tasks: tasks.service, services: tasks.services, definitions: tasks.definitions, onTaskEvent: tasks.onEvent, commands: new AgentCommandsBridge() });
   registerPreviews();
   registerSecrets(secretStore, {
     resolve: (root) => roots.resolve(root),

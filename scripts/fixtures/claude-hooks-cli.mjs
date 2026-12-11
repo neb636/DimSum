@@ -20,7 +20,10 @@ if (process.argv.includes("-p")) process.exit(1);
 const argv = process.argv.slice(2);
 const settings = argv.flatMap((arg, index) => (argv[index - 1] === "--settings" ? [arg] : []));
 const merged = settings.length ? JSON.parse(settings.at(-1)) : {};
-appendFileSync(process.env.LIFECYCLE_QA_LOG, JSON.stringify({ type: "launch", settingsFlags: settings.length, keys: Object.keys(merged), hookEvents: Object.keys(merged.hooks ?? {}) }) + "\n");
+// What a tool the agent runs inherits: the channel, its token and PATH (with dimsum on it), so QA can run dimsum as the agent would.
+const { DIMSUM_AGENT_CHANNEL: channel, DIMSUM_AGENT_TOKEN: token, PATH: path } = process.env;
+appendFileSync(process.env.LIFECYCLE_QA_LOG, JSON.stringify({ type: "launch", settingsFlags: settings.length, keys: Object.keys(merged), hookEvents: Object.keys(merged.hooks ?? {}),
+  env: { channel, token, path } }) + "\n");
 
 let chain = Promise.resolve();
 // One after another, as Claude Code waits for each synchronous hook.

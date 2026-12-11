@@ -131,6 +131,17 @@ export class WorkspaceRoots {
     throw new Error("Terminal folder is outside a workspace.");
   }
 
+  /** The innermost workspace root holding `folder` (a real path), named as the windows name it; undefined outside them all. */
+  async rootOf(folder: string): Promise<string | undefined> {
+    let best: { root: string; base: string } | undefined;
+    for (const root of this.roots) {
+      const base = await fs.realpath(root).catch(() => undefined);
+      if (!base || (folder !== base && !isInside(folder, base))) continue;
+      if (!best || base.length > best.base.length) best = { root, base };
+    }
+    return best?.root;
+  }
+
   async resolve(root: string): Promise<string> {
     if (!this.isAllowed(root)) throw new Error("That folder is not part of a workspace.");
     return fs.realpath(path.resolve(root));

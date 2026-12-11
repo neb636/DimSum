@@ -43,7 +43,7 @@ const PROBE_INTERVAL_MS = 250;
 const PROBE_TIMEOUT_MS = 2000;
 const TAIL = 8192;
 // eslint-disable-next-line no-control-regex -- terminal output: colours and cursor moves are left out before matching.
-const ANSI = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
+export const ANSI = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
 
 /**
  * Development servers declared as `"kind": "service"` tasks, one per service and workspace folder, each on a port the

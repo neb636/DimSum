@@ -41,6 +41,7 @@
     "qa:local-preview": "npm run build && node scripts/qa-local-preview.mjs",
     "qa:services": "npm run build && node scripts/qa-services.mjs",
     "qa:agent-loop": "npm run build && node scripts/qa-agent-loop.mjs",
+    "qa:cli": "npm run build && node scripts/qa-cli.mjs",
     "qa:file-preview": "npm run build && node scripts/qa-file-preview.mjs",
     "qa:worktrees": "npm run build && node scripts/qa-worktrees.mjs",
     "qa:worktree-cleanup": "npm run build && node scripts/qa-worktree-cleanup.mjs"

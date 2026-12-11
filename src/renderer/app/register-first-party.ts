@@ -14,6 +14,7 @@ import { TerminalView } from "../features/terminal/TerminalView";
 import { localTerminalProvider } from "../features/terminal/terminal-provider";
 import { clearComposerRuntime, registerComposerContributions } from "../features/agent/composer-state";
 import { registerSendSelection } from "../features/agent/send-selection";
+import { serveAgentCommands } from "../features/agent/agent-commands";
 import { agentIdleStatus, publishAgentStatuses } from "../features/agent/session-status";
 import { agentCloseConfirmation } from "../features/agent/close-confirmation";
 import { confirmDestructive, confirmDestructiveWithOption } from "../ui/confirm";
@@ -49,7 +50,7 @@ const workbench = defineExtension({
   name: "Workbench",
   description: "Agent sessions, terminals, files, source control and the composer.",
   activate(ctx) {
-    ctx.subscriptions.push({ dispose: publishWorkbenchEvents() });
+    ctx.subscriptions.push({ dispose: publishWorkbenchEvents() }, { dispose: serveAgentCommands() });
     ctx.views.register({
       id: "agent",
       label: "Agent session",

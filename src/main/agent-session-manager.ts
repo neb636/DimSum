@@ -155,8 +155,10 @@ export class AgentSessionManager {
     for (const contribute of this.launchArgs) args.push(...contribute(provider.id, options.workspacePath));
     // Messages can only come once the CLI runs, by which time the session exists.
     const target: { session?: Session } = {};
-    const lifecycle = provider.lifecycle ? this.lifecycleChannel?.open((message) => { if (target.session) this.report(target.session, message); }) : undefined;
-    if (lifecycle) args.push(...provider.lifecycle!.args(lifecycle.forward));
+    // Every session gets the channel, for the `dimsum` command; a CLI whose adapter reads its lifecycle reports there too.
+    const report = provider.lifecycle ? (message: unknown) => { if (target.session) this.report(target.session, message); } : undefined;
+    const lifecycle = this.lifecycleChannel?.open({ viewId: options.viewId, cwd: options.workspacePath, owner }, report);
+    if (lifecycle && provider.lifecycle) args.push(...provider.lifecycle.args(lifecycle.forward));
     const launch = provider.mergeArgs ? provider.mergeArgs(args) : args;
     const terminal = new Terminal({ cols: options.cols, rows: options.rows, scrollback: 2000, allowProposedApi: true });
     const serialize = new SerializeAddon();

@@ -84,7 +84,7 @@ Web links the agent prints open in your default browser, including long ones tha
 
 ## What agents know about DimSum
 
-Every agent session DimSum starts carries a two-sentence note: it is running inside DimSum, and before changing DimSum itself it should read DimSum's agent reference. The reference is a few short files that ship with DimSum and explain how to add or edit [instructions](/guide/personas-instructions#instructions), turn [extensions](/extend/) off or on, and build an extension. The agent reads a file only when your request needs it, so the note is all that sits in its context otherwise.
+Every agent session DimSum starts carries a short note: it is running inside DimSum, before changing DimSum itself it should read DimSum's agent reference, and it can run the workspace's tasks with the `dimsum` command (see [Tasks for agents](/guide/tasks#agents-run-tasks)). The reference is a few short files that ship with DimSum and explain how to add or edit [instructions](/guide/personas-instructions#instructions), turn [extensions](/extend/) off or on, and build an extension. The agent reads a file only when your request needs it, so the note is all that sits in its context otherwise.
 
 So you can ask the agent directly, for example "add a repo instruction called Run e2e tests that tells you to run `npm run e2e` before finishing". It writes the option into `.dimsum/instructions.json`, or into `.dimsum/instructions.local.json` if you say it's just for you, and the option appears in the Instructions menu.
 

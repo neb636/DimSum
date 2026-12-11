@@ -4,6 +4,7 @@ import { AI_USAGE_IPC, type UsageSnapshot } from "../shared/ai-usage";
 import { DIMSUM_IPC } from "../shared/dimsum";
 import { QUICK_COMMANDS_IPC } from "../shared/quick-commands";
 import { SECRETS_IPC, SERVICES_IPC, TASKS_IPC } from "../shared/tasks";
+import { AGENT_COMMANDS_IPC, type AgentCommandRequest } from "../shared/agent-commands";
 import { LOCAL_PREVIEW_IPC } from "../shared/local-preview";
 import type { TaskEvent } from "../shared/task-types";
 import type {
@@ -56,6 +57,16 @@ const api: WorkbenchApi = {
       const wrapped = (_event: Electron.IpcRendererEvent, payload: TaskEvent) => listener(payload);
       ipcRenderer.on(TASKS_IPC.event, wrapped);
       return () => ipcRenderer.removeListener(TASKS_IPC.event, wrapped);
+    },
+  },
+  agentCommands: {
+    serve: (handler) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, request: AgentCommandRequest) => {
+        void handler(request).catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }))
+          .then((reply) => ipcRenderer.invoke(AGENT_COMMANDS_IPC.reply, { ...reply, requestId: request.requestId })).catch(() => undefined);
+      };
+      ipcRenderer.on(AGENT_COMMANDS_IPC.request, wrapped);
+      return () => ipcRenderer.removeListener(AGENT_COMMANDS_IPC.request, wrapped);
     },
   },
   services: {

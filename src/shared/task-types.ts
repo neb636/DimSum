@@ -56,7 +56,12 @@ export interface TaskInfo {
   concurrency: TaskConcurrency;
   /** Globs of the files the task writes; a finished run reports which of them changed. */
   outputs: string[];
-  /** Agents may run it (through the `dimsum` CLI, in a later version). */
+  /**
+   * Globs of files the task runs besides the ones its command names (a script's imports, `package.json` for
+   * `npm run`). For a task that gets secrets, approving it covers their contents too: a changed file asks again.
+   */
+  inputs: string[];
+  /** Agents may run it, through the `dimsum` command in their sessions. */
   agents: boolean;
   notify: TaskNotify;
   /** Tasks run first, in order; the run fails if one of them does. */
@@ -75,8 +80,11 @@ export type TaskRunState = "awaiting-approval" | "queued" | "running" | "succeed
 export const ACTIVE_TASK_STATES: readonly TaskRunState[] = ["awaiting-approval", "queued", "running"];
 export const isTaskRunActive = (run: Pick<TaskRun, "state">): boolean => ACTIVE_TASK_STATES.includes(run.state);
 
-/** Who asked for a run. `page`: the page an extension shows asked, through the page bridge. */
-export type TaskRequester = { kind: "person" } | { kind: "extension"; id: string; page?: boolean };
+/**
+ * Who asked for a run. `page`: the page an extension shows asked, through the page bridge. `agent`: the agent session in
+ * that view, through the `dimsum` command (only main says so: a window can't ask as an agent).
+ */
+export type TaskRequester = { kind: "person" } | { kind: "extension"; id: string; page?: boolean } | { kind: "agent"; viewId: string };
 
 /**
  * How far a run is, from the standard terminal progress sequence (OSC 9;4, `ESC ] 9 ; 4 ; state ; percent BEL`) and
