@@ -141,6 +141,8 @@ interface SessionState {
   owner: number;
   /** Service leases this session holds, by `<root>\0<service id>`. */
   leases: Map<string, string>;
+  /** Leases being taken, by the same key: a second `service start` meanwhile waits for the first's. */
+  acquiring: Map<string, Promise<void>>;
 }
 
 /**
@@ -332,6 +334,8 @@ export class AgentCli {
       const unsubscribe = this.host.onTaskEvent(handle);
       stopBuffering?.();
       out.signal.addEventListener("abort", aborted, { once: true });
+      // Stopped while the run was being asked for: no abort event comes now.
+      if (out.signal.aborted) { aborted(); return; }
       for (const event of buffered) handle(event);
       if (done) return;
       if (!current) { finish({ code: 1, error: "DimSum no longer knows that run." }); return; }
@@ -366,7 +370,7 @@ export class AgentCli {
 
   private state(caller: AgentCaller): SessionState {
     let state = this.sessions.get(caller);
-    if (!state) { state = { owner: this.nextOwner--, leases: new Map() }; this.sessions.set(caller, state); }
+    if (!state) { state = { owner: this.nextOwner--, leases: new Map(), acquiring: new Map() }; this.sessions.set(caller, state); }
     return state;
   }
 
@@ -397,6 +401,8 @@ export class AgentCli {
       return { code: 0 };
     }
     if (action === "stop") {
+      // A start still taking the lease finishes first, so the lease it takes is the one let go.
+      await session.acquiring.get(key)?.catch(() => undefined);
       const leaseId = session.leases.get(key);
       session.leases.delete(key);
       if (leaseId) this.host.services.release(leaseId, session.owner);
@@ -437,23 +443,27 @@ export class AgentCli {
       };
       const aborted = () => finish({ code: 130 });
       out.signal.addEventListener("abort", aborted, { once: true });
+      if (out.signal.aborted) { aborted(); return; }
       const asking = setTimeout(() => { if (!done) out.write(`Starting ${task.label} (the person may be asked to allow it in DimSum)...\n`); }, ASKING_NOTE_MS);
       // A lease whose service is gone (its folder was removed) is forgotten, and the service asked for again.
       if (session.leases.has(key) && !this.running(root, task.id)) { session.leases.delete(key); leased = false; }
-      const acquiring = leased
-        ? Promise.resolve()
-        : this.host.services.acquire(root, task.id, session.owner, { kind: "agent", viewId: caller.viewId }).then(({ leaseId }) => {
-          // Stopped meanwhile, or the session ended: the lease goes straight back.
-          if (done || !this.sessions.has(caller)) {
+      // One lease per session and service: a start while another is taking it waits for that one. Once taken, the
+      // lease stays the session's (even if this call was stopped) until `service stop` or the session ends.
+      let acquiring = leased ? Promise.resolve() : session.acquiring.get(key);
+      if (!acquiring) {
+        const taking = this.host.services.acquire(root, task.id, session.owner, { kind: "agent", viewId: caller.viewId }).then(({ leaseId }) => {
+          if (!this.sessions.has(caller)) {
             this.host.services.release(leaseId, session.owner);
-            finish({ code: 1, error: "The session ended." });
-            return;
+            throw new Error("The session ended.");
           }
           session.leases.set(key, leaseId);
-          leased = true;
-        });
+        }).finally(() => { if (session.acquiring.get(key) === taking) session.acquiring.delete(key); });
+        session.acquiring.set(key, taking);
+        acquiring = taking;
+      }
       acquiring.then(() => {
         if (done) return;
+        leased = true;
         const state = this.running(root, task.id);
         if (state) settle(state);
         else finish({ code: 1, error: `${task.label} is no longer known in this folder.` });

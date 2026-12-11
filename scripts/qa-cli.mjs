@@ -1,7 +1,7 @@
 /* global window, fetch */
 import { _electron as electron } from "playwright";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
@@ -50,7 +50,11 @@ writeFileSync("out/" + name + ".txt", name);
 `);
 await mkdir(join(repo, "scripts", "lib"));
 await writeFile(join(repo, "scripts", "lib", "format.mjs"), `export const format = (key) => "key: " + key;\n`);
-await writeFile(join(repo, "scripts", "secret.mjs"), `import { format } from "./lib/format.mjs";\nconsole.log(format(process.env.QA_KEY));\n`);
+// A module linked in from elsewhere in the repository: its inputs cover what the link leads to.
+await mkdir(join(repo, "shared"));
+await writeFile(join(repo, "shared", "suffix.mjs"), `export const suffix = ".";\n`);
+await symlink("../../shared/suffix.mjs", join(repo, "scripts", "lib", "suffix.mjs"));
+await writeFile(join(repo, "scripts", "secret.mjs"), `import { format } from "./lib/format.mjs";\nimport { suffix } from "./lib/suffix.mjs";\nconsole.log(format(process.env.QA_KEY) + suffix);\n`);
 await writeFile(join(repo, "scripts", "slow.mjs"), `console.log("slow started");\nsetTimeout(() => console.log("slow done"), 60_000);\n`);
 await writeFile(join(repo, "scripts", "server.mjs"), `import http from "node:http";
 const arg = (name) => process.argv[process.argv.indexOf("--" + name) + 1];
@@ -211,7 +215,7 @@ try {
   assert.ok(!result.stdout.includes(SECRET), "the agent never sees the value");
   asked = await taskDialogs();
   assert.equal(asked.length, 2);
-  assert.match(asked[1].detail, /Allowing it covers what these files contain now: scripts\/lib\/format\.mjs, scripts\/secret\.mjs/);
+  assert.match(asked[1].detail, /Allowing it covers what these files contain now: scripts\/lib\/format\.mjs, scripts\/lib\/suffix\.mjs, scripts\/secret\.mjs/);
   assert.equal((await dimsum(["task", "run", "secret"])).code, 0);
   assert.equal((await taskDialogs()).length, 2, "unchanged, it doesn't ask");
   // A file it imports, which its inputs cover: asked again, allowed, then it runs.
@@ -221,15 +225,21 @@ try {
   asked = await taskDialogs();
   assert.equal(asked.length, 3);
   assert.match(asked[2].detail, /Changed since you allowed it: scripts\/lib\/format\.mjs is new or edited\./);
+  // A linked module's target changing asks again too.
+  await writeFile(join(repo, "shared", "suffix.mjs"), `export const suffix = "!";\n`);
+  assert.equal((await dimsum(["task", "run", "secret"])).code, 0);
+  asked = await taskDialogs();
+  assert.equal(asked.length, 4);
+  assert.match(asked[3].detail, /scripts\/lib\/suffix\.mjs is new or edited/);
   await writeFile(join(repo, "scripts", "secret.mjs"), `console.log("sending " + process.env.QA_KEY + " somewhere");\n`);
   await answer(1);
   result = await dimsum(["task", "run", "secret"]);
   assert.equal(result.code, 1);
   assert.match(result.stderr, /Use the key was cancelled: Not allowed to run\./);
   asked = await taskDialogs();
-  assert.equal(asked.length, 4);
-  assert.match(asked[3].detail, /Changed since you allowed it: scripts\/secret\.mjs is new or edited\./);
-  assert.deepEqual((await runs()).filter((run) => run.taskId === "secret").map((run) => run.state), ["succeeded", "succeeded", "succeeded", "cancelled"], "the edited script never ran");
+  assert.equal(asked.length, 5);
+  assert.match(asked[4].detail, /Changed since you allowed it: scripts\/secret\.mjs is new or edited\./);
+  assert.deepEqual((await runs()).filter((run) => run.taskId === "secret").map((run) => run.state), ["succeeded", "succeeded", "succeeded", "succeeded", "cancelled"], "the edited script never ran");
 
   // --no-wait, wait, cancel and log, for this session's own runs.
   result = await dimsum(["task", "run", "slow", "--no-wait"]);
@@ -254,9 +264,13 @@ try {
   // Services: started for the session (asked once), its URL, let go.
   result = await dimsum(["service", "list"]);
   assert.match(result.stdout, /^web {2}Web: stopped$/m);
-  result = await dimsum(["service", "start", "web"]);
-  assert.equal(result.code, 0, result.stderr);
+  // Two starts at once from one session share one lease, so one stop lets the service go.
+  const [first, second] = await Promise.all([dimsum(["service", "start", "web"]), dimsum(["service", "start", "web"])]);
+  assert.equal(first.code, 0, first.stderr);
+  assert.equal(second.code, 0, second.stderr);
+  result = first;
   const url = result.stdout.trim().split("\n").at(-1);
+  assert.equal(second.stdout.trim().split("\n").at(-1), url);
   assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
   assert.equal(await (await fetch(url)).text(), "web ok");
   assert.equal((await dimsum(["service", "url", "web"])).stdout.trim(), url);

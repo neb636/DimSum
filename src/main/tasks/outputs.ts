@@ -24,23 +24,33 @@ function base(pattern: string): string {
 
 /**
  * Calls `visit` with each file matching the patterns, by path relative to the root. Only the folders the patterns can
- * match in are walked, and `.git` and `node_modules` only when a pattern starts inside one.
+ * match in are walked, and `.git` and `node_modules` only when a pattern starts inside one. `links`: symbolic links are
+ * followed too (to a file: visited when it matches; to a folder: walked, each real folder once), for callers that
+ * care what the files contain wherever a link leads.
  */
-export async function walkMatching(root: string, patterns: string[], visit: (relative: string) => Promise<void>): Promise<void> {
+export async function walkMatching(root: string, patterns: string[], visit: (relative: string) => Promise<void>, options: { links?: boolean } = {}): Promise<void> {
   if (!patterns.length) return;
   const matches = globMatcher(patterns);
   const bases = [...new Set(patterns.map(base))].sort();
   const roots = bases.filter((folder, index) => !bases.slice(0, index).some((outer) => outer === "" || folder.startsWith(`${outer}/`)));
   let seen = 0;
+  /** Real folders already walked, so a link back up doesn't loop. */
+  const walked = new Set<string>();
   const walk = async (relative: string): Promise<void> => {
     if (seen >= WALK_LIMIT) return;
+    if (options.links) {
+      const real = await fs.realpath(path.join(root, relative)).catch(() => undefined);
+      if (!real || walked.has(real)) return;
+      walked.add(real);
+    }
     const entries = await fs.readdir(path.join(root, relative), { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
       if (++seen > WALK_LIMIT) return;
       const child = relative ? `${relative}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) {
+      const target = options.links && entry.isSymbolicLink() ? await fs.stat(path.join(root, child)).catch(() => undefined) : entry;
+      if (target?.isDirectory()) {
         if (!SKIPPED.has(entry.name)) await walk(child);
-      } else if (entry.isFile() && matches(child)) await visit(child);
+      } else if (target?.isFile() && matches(child)) await visit(child);
     }
   };
   for (const folder of roots) await walk(folder);
