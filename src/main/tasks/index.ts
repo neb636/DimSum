@@ -4,7 +4,7 @@ import {
   mergeTaskLayers, SERVICES_IPC, serviceAcquireSchema, serviceLanSchema, serviceLeaseSchema, serviceRefSchema, TASKS_IPC, taskDefinitionsRequestSchema,
   taskResizeSchema, taskRunIdSchema, taskRunRequestSchema, type TasksFile,
 } from "../../shared/tasks";
-import type { ServiceState, TaskDefinitions, TaskEvent, TaskInfo, TaskLayer, TaskRequester, TaskRun } from "../../shared/task-types";
+import { notifiesPerson, type ServiceState, type TaskDefinitions, type TaskEvent, type TaskInfo, type TaskLayer, type TaskRequester, type TaskRun } from "../../shared/task-types";
 import { readLayers } from "../config-layers";
 import { handle } from "../ipc";
 import type { WorkspaceRoots } from "../workspace-files";
@@ -166,7 +166,7 @@ export function registerTasks(host: TasksHost): {
     logFolder,
     environment: host.environment,
     finished: (run) => {
-      if (run.notify === "never" || run.state === "cancelled" || !Notification.isSupported()) return;
+      if (!notifiesPerson(run) || !Notification.isSupported()) return;
       if (run.notify === "when-unseen" && BrowserWindow.getFocusedWindow()) return;
       const failed = run.state !== "succeeded";
       const notification = new Notification({ title: `${run.label} ${failed ? "failed" : "finished"}`, body: failed ? outcome(run) : run.changedFiles?.length ? `${run.changedFiles.length} file${run.changedFiles.length === 1 ? "" : "s"} changed.` : "" });

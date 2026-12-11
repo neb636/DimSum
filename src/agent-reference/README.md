@@ -11,7 +11,7 @@ You are running in a session that DimSum started. DimSum is a local agent workbe
 | Build or change a view, panel, menu, command or send check inside DimSum | `extensions.md` |
 | Declare a script DimSum may run (a task in `.dimsum/tasks.json`), or explain a secret it needs | `tasks.md` |
 | Have DimSum run a development server for a view (a service in `.dimsum/tasks.json`) | `tasks.md` |
-| Run one of this workspace's declared tasks, start its dev server, or call a command an extension offers you (the `dimsum` command) | `tasks.md` |
+| Start this workspace's dev server, run a declared task that needs a stored secret (or that they ask for by name), or call a command an extension offers you (the `dimsum` command) | `tasks.md` |
 | Have new worktrees get ignored files such as `.env` | Below |
 
 ## Where DimSum's files live

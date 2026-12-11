@@ -14,7 +14,10 @@ export type TaskArgSpec = { description?: string; optional?: boolean } & (
 
 /** single: asking again while one runs gives back that run; queue: the next waits its turn; parallel: no limit. */
 export type TaskConcurrency = "single" | "queue" | "parallel";
-/** when-unseen: tell the person when they weren't looking (the default); always; never. */
+/**
+ * when-unseen: tell the person when they weren't looking, unless an agent started the run: it follows its own runs (the
+ * default); always: agents' runs too; never.
+ */
 export type TaskNotify = "when-unseen" | "always" | "never";
 /** A task runs to the end; a service (a development server) keeps running while something shows it. */
 export type TaskKind = "task" | "service";
@@ -126,6 +129,10 @@ export interface TaskRun {
   /** Files matching the task's `outputs` that it created, changed or deleted, relative to `root`. */
   changedFiles?: string[];
 }
+
+/** Whether the person hears that this run ended, if they weren't watching it. */
+export const notifiesPerson = (run: Pick<TaskRun, "notify" | "state" | "startedBy">): boolean =>
+  run.state !== "cancelled" && (run.notify === "always" || (run.notify === "when-unseen" && run.startedBy.kind !== "agent"));
 
 /** What a viewer needs to show a run's output from now on: the screen so far, then output with a higher sequence. */
 export interface TaskRunSnapshot {

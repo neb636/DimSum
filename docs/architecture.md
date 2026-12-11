@@ -246,7 +246,8 @@ extension button / task.run tab
 - **Renderer.** The `tasks` built-in (`features/tasks/`) mirrors runs in a store, emits `task.started`,
   `task.progress`, `task.output` and `task.finished`, registers the `task.run` view (a read-only `TerminalSurface` over a
   run, Cancel, Run again, Open log, changed files), publishes those tabs' statuses, and shows a toast when a run ends
-  unseen (main also sends a system notification when no window is focused). The `secrets` built-in adds Settings ▸
+  unseen (main also sends a system notification when no window is focused). `notifiesPerson` decides for both: a run an
+  agent started notifies only with `notify: "always"`. The `secrets` built-in adds Settings ▸
   Secrets with the app's own masked field; `ctx.secrets.set(name)` opens it there, so extension code never handles a
   value.
 

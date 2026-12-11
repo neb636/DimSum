@@ -14,6 +14,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // - task list/describe show only "agents": true tasks of the session's own workspace, with args as JSON Schema.
 // - task run: checked arguments, the approval question (asked by an agent), streamed output without colours,
 //   changed files, the task's own exit status, `dimsum task progress` from inside the task, --json.
+// - Notifications: none for an agent's runs unless the task says notify "always"; the person's own runs still notify.
 // - Issue #137: a task with secrets is approved with its script's contents; the agent rewriting the script asks again.
 //   The secret reaches the task masked in the agent's output.
 // - --no-wait, wait, cancel and log for the session's own runs; stopping dimsum cancels the run it started.
@@ -36,7 +37,8 @@ await writeFile(join(repo, ".dimsum", "tasks.json"), JSON.stringify({ version: 1
     args: { name: { type: "string", pattern: "[a-z]+", description: "Who to greet" } }, outputs: ["out/*.txt"] },
   secret: { label: "Use the key", agents: true, command: ["node", "scripts/secret.mjs"], secrets: ["QA_KEY"], inputs: ["scripts/lib/*.mjs"] },
   slow: { label: "Slow", agents: true, command: ["node", "scripts/slow.mjs"], concurrency: "parallel" },
-  person: { label: "Person only", command: ["node", "-e", "0"] },
+  loud: { label: "Loud", agents: true, command: ["node", "-e", "0"], notify: "always" },
+  person: { label: "Person only", notify: "when-unseen", command: ["node", "-e", "0"] },
   web: { kind: "service", label: "Web", agents: true, command: ["node", "scripts/server.mjs", "--port", "${port}", "--host", "${host}"], ready: { http: "/" } },
 } }, null, 2));
 await writeFile(join(repo, "scripts", "hello.mjs"), `import { mkdirSync, writeFileSync } from "node:fs";
@@ -122,7 +124,9 @@ function dimsum(args, { cwd = repo, environment = env, detached = false } = {}) 
 
 try {
   // System dialogs are answered and recorded here: Run (0) unless told otherwise; anything else is trust: Trust (1).
-  await app.evaluate(({ dialog }, dotenv) => {
+  await app.evaluate(({ dialog, Notification }, dotenv) => {
+    globalThis.qaNotifications = [];
+    Notification.prototype.show = function show() { globalThis.qaNotifications.push(this.title); };
     globalThis.qaDialogs = [];
     globalThis.qaAnswers = [];
     dialog.showMessageBox = async (...args) => {
@@ -169,7 +173,7 @@ try {
   assert.doesNotMatch(result.stdout, /^(person|other|web) /m);
   assert.match(result.stdout, /1 other task isn't offered to agents\./);
   result = await dimsum(["task", "list", "--json"], { cwd: elsewhere });
-  assert.deepEqual(JSON.parse(result.stdout).map((task) => task.id), ["hello", "secret", "slow"], "the session's workspace, not the shell's folder");
+  assert.deepEqual(JSON.parse(result.stdout).map((task) => task.id), ["hello", "loud", "secret", "slow"], "the session's workspace, not the shell's folder");
   result = await dimsum(["task", "describe", "hello", "--json"]);
   assert.deepEqual(JSON.parse(result.stdout).args, { type: "object", additionalProperties: false, properties: { name: { type: "string", description: "Who to greet", pattern: "^(?:[a-z]+)$" } }, required: ["name"] });
   result = await dimsum(["task", "run", "person"]);
@@ -206,6 +210,20 @@ try {
   result = await dimsum(["task", "run", "hello", "--name", "fail"]);
   assert.equal(result.code, 3, "the task's own exit status");
   assert.match(result.stderr, /Say hello failed: exit status 3/);
+
+  // An agent's runs, finished or failed, don't notify the person; a task with notify "always" does.
+  const toasts = page.locator(".wb-toast");
+  assert.equal(await toasts.count(), 0, "an agent's runs don't notify");
+  assert.deepEqual(await app.evaluate(() => globalThis.qaNotifications), []);
+  assert.equal((await dimsum(["task", "run", "loud"])).code, 0);
+  await toasts.filter({ hasText: "Loud finished" }).waitFor();
+  // The person's own run of a task with the default still does.
+  await page.evaluate((root) => window.workbench.tasks.run(root, "person", {}, { kind: "person" }), repo);
+  await toasts.filter({ hasText: "Person only finished" }).waitFor();
+  await until(async () => { const titles = await app.evaluate(() => globalThis.qaNotifications); return titles.length === 2 && titles[0] === "Loud finished" && titles[1] === "Person only finished"; }, "the system notifications");
+  const askedBefore = (await taskDialogs()).length;
+  assert.equal(askedBefore, 3);
+  await app.evaluate(() => { globalThis.qaDialogs = globalThis.qaDialogs.filter((item) => !/Loud|Person only/.test(item.message + item.detail)); });
 
   // Issue #137: a task that gets secrets is approved with its script; the agent rewriting it asks again.
   await page.evaluate((root) => window.workbench.secrets.importFile(root), repo);

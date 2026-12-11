@@ -8,14 +8,18 @@ import {
 } from "react-aria-components";
 import { notificationQueue, useNotifications } from "../core/notifications";
 import { Button, IconButton } from "./controls";
-import { CloseIcon } from "./icons";
+import { BellIcon, CheckIcon, CloseIcon, ExclamationIcon, WarningIcon } from "./icons";
+
+const TONE_ICONS = { info: BellIcon, success: CheckIcon, warning: WarningIcon, error: ExclamationIcon };
 
 /** One notification, drawn from what it says now: `update` changes it in place. */
 function Notification({ toast }: { toast: QueuedToast<string> }) {
   const shown = useNotifications((state) => state[toast.content]);
   if (!shown) return null;
   const { title, body, progress, actions, tone = "info" } = shown;
+  const ToneIcon = TONE_ICONS[tone];
   return <Toast toast={toast} className="wb-toast" data-tone={tone}>
+    <span className="wb-toast-icon"><ToneIcon size={18} /></span>
     <ToastContent className="wb-toast-content">
       <Text slot="title" className="wb-toast-title">{title}</Text>
       {body && <Text slot="description" className="wb-toast-body">{body}</Text>}

@@ -198,7 +198,7 @@ others: `~/.dimsum/tasks.json` (the person's own, in every workspace), `.dimsum/
 | `before` | Task ids run first, in order, each with the arguments it declares taken by name. If one fails, the task doesn't run. |
 | `outputs` | Globs of files the task writes. A finished run lists which of them it created, changed or deleted in `changedFiles`. |
 | `concurrency` | `single` (the default: asking again while it runs gives back the run going), `queue` (one after another) or `parallel`. Per workspace folder. |
-| `notify` | `when-unseen` (the default: a notification when the run ends while the person isn't watching it), `always` or `never`. |
+| `notify` | `when-unseen` (the default: a notification when the run ends while the person isn't watching it, except a run an agent started), `always` (agents' runs too) or `never`. |
 | `label`, `description` | What the person sees. |
 | `inputs` | Globs of files the task runs besides the ones its command names (a script's imports, `package.json` for `npm run`). For a task that gets secrets, the person's approval covers what these files contain; see below. |
 | `agents` | `true` lets agent sessions in the workspace run it with the `dimsum` command (a service: start it). Every gate still applies. |

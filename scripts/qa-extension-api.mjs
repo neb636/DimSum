@@ -63,6 +63,12 @@ export default defineExtension({
           const handle = (window as unknown as { probeHandle: { update: (patch: object) => void } }).probeHandle;
           handle.update({ body: "All 4 recorded", tone: "success", progress: undefined, actions: [], timeout: 5000 });
         }}>Finish</button>
+        <button type="button" onClick={() => {
+          ctx.notifications.show({ title: "New comment", body: "An informational message.", timeout: 0 });
+          ctx.notifications.show({ title: "Build complete", body: "1 file changed.", tone: "success", timeout: 0, actions: [{ label: "Show output", run: () => undefined }] });
+          ctx.notifications.show({ title: "Almost out of space", tone: "warning", timeout: 0 });
+          ctx.notifications.show({ title: "Verify failed", body: "Exit code 1.", tone: "error", timeout: 0 });
+        }}>Tones</button>
       </div>;
     }
     ctx.views.register({ id: "probe.view", label: "Probe", description: "QA view.", icon: Icon, component: ProbeView, listInSidebar: true });
@@ -199,6 +205,19 @@ try {
   // Move the pointer off it: React Aria pauses a toast's clock while it is hovered.
   await page.mouse.move(5, 5);
   await toast.waitFor({ state: "detached", timeout: 12_000 });
+
+  // Every tone, in both appearances.
+  await page.locator(".qa-probe").getByRole("button", { name: "Tones", exact: true }).click();
+  const tones = page.locator(".wb-toast");
+  await tones.filter({ hasText: "Verify failed" }).waitFor();
+  assert.deepEqual((await tones.evaluateAll((items) => items.map((item) => item.dataset.tone))).sort(), ["error", "info", "success", "warning"]);
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    await page.waitForTimeout(300);
+    await shot(`1-notification-tones-${colorScheme}`);
+  }
+  await page.emulateMedia({ colorScheme: null });
+  while (await tones.count()) await tones.first().getByRole("button", { name: "Dismiss" }).click();
 
   // A reload keeps the saved state and drops the status the old version published.
   await page.evaluate(() => { window.probe.ready = false; });
