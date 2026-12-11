@@ -33,6 +33,10 @@ import { FilePreviews } from "./file-previews";
 import { createAiUsage, registerAiUsage } from "./ai-usage";
 import { registerDimsum } from "./extensions";
 import { registerQuickCommands } from "./quick-commands";
+import { registerSecrets } from "./secrets";
+import { SecretStore } from "./secrets/secret-store";
+import { registerTasks } from "./tasks";
+import type { TaskService } from "./tasks/task-service";
 import { chooseUserData } from "./user-data";
 
 try { chooseUserData(); }
@@ -56,6 +60,13 @@ const resources = new ResourceMonitor([ptyManager, agentSessionManager]);
 const roots = new WorkspaceRoots();
 const sourceControl = new SourceControlService([new GitSourceControlProvider(() => executablePath("git"), isWorkspaceTrusted)]);
 const files = new WorkspaceFiles(roots, (target) => shell.trashItem(target));
+const secretStore = new SecretStore(() => path.join(app.getPath("userData"), "secrets.json"));
+/**
+ * The repository a workspace folder belongs to, which secrets and task approvals are kept by: the same for each of its
+ * worktrees and its own checkout. Without source control, the folder whose personal settings it shares.
+ */
+const repositoryOf = async (root: string): Promise<string> => (await sourceControl.repository(root)) ?? fs.realpath(roots.personalRoot(root));
+let taskService: TaskService | undefined;
 const workspaceServices = {
   roots,
   files,
@@ -176,7 +187,8 @@ function createWindow(): BrowserWindow {
     if (!allowed || new URL(url).origin !== new URL(allowed).origin) event.preventDefault();
   });
   // Sessions belong to the page that started them. A reload or a crashed renderer loses every view that showed them,
-  // and the webContents outlives both, so they end then too: nothing could reach or close them afterwards.
+  // and the webContents outlives both, so they end then too: nothing could reach or close them afterwards. Task runs
+  // are the main process's own and carry on: the page finds them again with `tasks.list()`.
   const contents = window.webContents;
   const endSessions = () => {
     listeningForFiles.delete(contents);
@@ -214,7 +226,18 @@ app.whenReady().then(async () => {
   configureSecurity();
   workspaceServices.previews.register();
   if (process.env.WORKBENCH_QA_HIDDEN === "1") app.dock?.hide();
-  registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders, internalAi);
+  const tasks = registerTasks({ roots, repository: repositoryOf, secrets: (repository, names) => secretStore.values(repository, names), showWindow });
+  taskService = tasks.service;
+  registerSecrets(secretStore, {
+    resolve: (root) => roots.resolve(root),
+    repository: repositoryOf,
+    declared: async (root) => {
+      const names = new Map<string, string[]>();
+      for (const task of (await tasks.definitions(root)).tasks) for (const name of task.secrets) names.set(name, [...(names.get(name) ?? []), task.id]);
+      return names;
+    },
+  });
+  registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders, internalAi, [tasks.service]);
   registerAiUsage(aiUsage);
   registerDimsum(roots);
   registerQuickCommands({ showWindow });
@@ -252,5 +275,5 @@ app.on("before-quit", (event) => {
   agentModels.stop();
   aiUsage.stop();
   internalAi.terminateAll();
-  void Promise.allSettled([agentSessionManager.terminateAll(QUIT_GRACE_MS), ptyManager.terminateAll(QUIT_GRACE_MS)]).then(() => { lifecycleChannel.dispose(); app.quit(); });
+  void Promise.allSettled([agentSessionManager.terminateAll(QUIT_GRACE_MS), ptyManager.terminateAll(QUIT_GRACE_MS), taskService?.terminateAll(QUIT_GRACE_MS)]).then(() => { lifecycleChannel.dispose(); app.quit(); });
 });

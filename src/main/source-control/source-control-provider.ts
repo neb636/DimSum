@@ -82,6 +82,11 @@ export interface SourceControlProvider {
   remotes?: (root: string) => Promise<{ name: string; url: string }[]>;
   /** Whether commit `ancestor` is in the history of commit `descendant`; false when either isn't known here. */
   isAncestor?: (root: string, ancestor: string, descendant: string) => Promise<boolean>;
+  /**
+   * The folder that names the repository a checkout belongs to, the same for each of its worktrees and its own
+   * checkout. Secrets and task approvals are kept by it.
+   */
+  repository?: (root: string) => Promise<string>;
   /** Text search inside the files the system knows about (tracked and untracked, not ignored). */
   search?: (root: string, query: string, options: SearchOptions) => Promise<SearchResult>;
 }
@@ -193,6 +198,12 @@ export class SourceControlService {
   async branches(root: string): Promise<string[]> { return (await this.require(root)).branches(root); }
   async baseBranches(root: string, refresh?: boolean): Promise<BaseBranches> { return (await this.require(root)).baseBranches(root, refresh); }
   async checkout(root: string, branch: string): Promise<void> { return (await this.require(root)).checkout(root, branch); }
+
+  /** The repository's folder (see `SourceControlProvider.repository`); undefined when the provider can't say. */
+  async repository(root: string): Promise<string | undefined> {
+    const provider = await this.providerFor(root);
+    return provider?.repository?.(root).catch(() => undefined);
+  }
 
   async head(root: string): Promise<CheckoutHead | undefined> {
     const provider = await this.providerFor(root);

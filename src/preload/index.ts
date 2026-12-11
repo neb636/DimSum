@@ -3,6 +3,8 @@ import { IPC } from "../shared/ipc";
 import { AI_USAGE_IPC, type UsageSnapshot } from "../shared/ai-usage";
 import { DIMSUM_IPC } from "../shared/dimsum";
 import { QUICK_COMMANDS_IPC } from "../shared/quick-commands";
+import { SECRETS_IPC, TASKS_IPC } from "../shared/tasks";
+import type { TaskEvent } from "../shared/task-types";
 import type {
   AgentProviderInfo,
   AgentSessionCreateOptions,
@@ -40,6 +42,26 @@ const api: WorkbenchApi = {
       ipcRenderer.send(QUICK_COMMANDS_IPC.manage);
       return () => ipcRenderer.removeListener(QUICK_COMMANDS_IPC.manage, wrapped);
     },
+  },
+  tasks: {
+    definitions: (root) => ipcRenderer.invoke(TASKS_IPC.definitions, { root }),
+    run: (root, taskId, args, startedBy) => ipcRenderer.invoke(TASKS_IPC.run, { root, taskId, args, startedBy }),
+    cancel: (runId) => ipcRenderer.invoke(TASKS_IPC.cancel, { runId }),
+    list: () => ipcRenderer.invoke(TASKS_IPC.list),
+    attach: (runId) => ipcRenderer.invoke(TASKS_IPC.attach, { runId }),
+    resize: (runId, cols, rows) => { void ipcRenderer.invoke(TASKS_IPC.resize, { runId, cols, rows }).catch(() => undefined); },
+    openLog: (runId) => ipcRenderer.invoke(TASKS_IPC.openLog, { runId }),
+    onEvent: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, payload: TaskEvent) => listener(payload);
+      ipcRenderer.on(TASKS_IPC.event, wrapped);
+      return () => ipcRenderer.removeListener(TASKS_IPC.event, wrapped);
+    },
+  },
+  secrets: {
+    status: (root) => ipcRenderer.invoke(SECRETS_IPC.status, { root }),
+    set: (root, name, value) => ipcRenderer.invoke(SECRETS_IPC.set, { root, name, value }),
+    delete: (root, name) => ipcRenderer.invoke(SECRETS_IPC.delete, { root, name }),
+    importFile: (root) => ipcRenderer.invoke(SECRETS_IPC.importFile, { root }),
   },
   config: {
     read: (name, root) => ipcRenderer.invoke(DIMSUM_IPC.configRead, { name, root }),

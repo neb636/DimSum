@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { repoInstructionsFileSchema } from "./schemas";
+import { tasksFileSchema } from "./tasks";
 
 /**
  * Layered configuration and extensions:
@@ -35,6 +36,8 @@ export type DimsumSettings = z.infer<typeof dimsumSettingsSchema>;
 export const CONFIG_DOCUMENTS = {
   instructions: repoInstructionsFileSchema,
   settings: dimsumSettingsSchema,
+  /** Declared tasks: programs the app may run in the workspace (`shared/tasks.ts`). */
+  tasks: tasksFileSchema,
 } as const;
 export type ConfigName = keyof typeof CONFIG_DOCUMENTS;
 export const configNameSchema = z.enum(Object.keys(CONFIG_DOCUMENTS) as [ConfigName, ...ConfigName[]]);

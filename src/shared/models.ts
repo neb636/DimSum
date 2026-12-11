@@ -2,6 +2,7 @@ import type { FileOperation, FileOperationResult, FileOperationProgress } from "
 import type { PromptOptionDefinition, PromptSelections } from "./prompt-options";
 import type { AiUsageApi } from "./ai-usage";
 import type { QuickCommandsApi } from "./quick-commands";
+import type { SecretsApi, TasksApi } from "./tasks";
 import type { DimsumApi } from "./dimsum";
 
 export type ViewType = string;
@@ -556,6 +557,8 @@ export interface WorkbenchApi {
   platform: NodeJS.Platform;
   aiUsage: AiUsageApi;
   quickCommands: QuickCommandsApi;
+  tasks: TasksApi;
+  secrets: SecretsApi;
   config: DimsumApi["config"];
   extensions: DimsumApi["extensions"];
   persistence: {

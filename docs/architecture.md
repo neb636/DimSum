@@ -145,6 +145,7 @@ What `ctx` adds beyond registries:
 - **Notifications.** `ctx.notifications.show` puts a toast in a React Aria `ToastRegion` (`core/notifications.ts`, `ui/Toasts.tsx`) and, with `system` while the window isn't focused, sends an Electron `Notification` through `app.notify`. An extension's notifications close when it stops.
 - **Files.** `ctx.files` adds `readBytes`/`writeBytes` (25 MB, the same `expectedHash` check and per-file write queue as text), `stat`, `mkdir`, `update` (read, change and write, retried on conflict) and `watch(globs)`, built on the shared per-root watch with `shared/glob.ts`. It reports `{ changed, deleted }` and `unknown` when a file operation names no paths.
 - **Source control.** `ctx.sourceControl` is read-only: `status()` and `original(path)` (`fileAt`).
+- **Tasks and secrets.** `ctx.tasks`, `ctx.secrets` and `ctx.ui.TaskOutput` (see below). A workspace extension sees only its own folder's runs, and its `task.*` events are filtered to that folder.
 
 ### Events and before-send guards
 
@@ -190,13 +191,66 @@ Terminals and agent CLIs get `DIMSUM_HOME` and `DIMSUM_GUIDE` in their environme
 
 ### Layered configuration (`main/config-layers.ts`)
 
-Named documents from an allowlist (`instructions`, `settings`), each with its own schema, are read and written in three scopes:
+Named documents from an allowlist (`instructions`, `settings`, `tasks`), each with its own schema, are read and written in three scopes:
 
 - `user`: `~/.dimsum/<name>.json`;
 - `workspace`: `<workspace>/.dimsum/<name>.json`;
 - `local`: `<workspace>/.dimsum/<name>.local.json`.
 
 Writes are hash-checked, written beside the file and renamed into place. The renderer keeps the documents it has read current (`core/config-layers.ts`): `~/.dimsum` is watched by main, and workspace folders through the files API. App state that isn't configuration (workspaces, views, layout, personas) stays in the profile's `workbench-state.json`.
+
+## Tasks and secrets
+
+Extensions never start processes. A workspace declares the programs the app may run as data, in the layered `tasks`
+document (`shared/tasks.ts`: argv `command` with `${arg}` substitution, a JSON Schema subset for `args`, `secrets`,
+`confirm`, `before`, `outputs`, `concurrency`, `notify`; unknown fields are refused). The main process enforces it; the
+renderer names a task by id and never a program.
+
+```text
+extension button / task.run tab
+  -> ctx.tasks / window.workbench.tasks (narrow typed preload API)
+  -> TaskService (main/tasks): definitions -> args checked -> trust -> approval/confirm dialog -> secrets -> before
+     tasks -> its turn -> PTY
+  -> task events (run state, output with sequence) to every window
+```
+
+- **TaskService** (`main/tasks/task-service.ts`) owns every run. A run is a PTY started with `spawnTerminal` and an
+  argv (no shell), in the workspace folder or a `cwd` inside it, with a headless xterm (5,000 lines) for attach
+  snapshots, output batched every 30 ms with a sequence number, and a log in `<userData>/tasks/<run>.log` (50 MB cap,
+  the newest 200 kept). Progress is OSC 9;4 parsed by the headless terminal, with the OSC 2 title as its label. Cancel
+  sends SIGINT to the process group, then `endProcessTree`. `outputs` globs are snapshotted (mtime and size, walking
+  only the folders the globs can match) before and after, which gives `changedFiles`. Concurrency is per task and
+  folder: `single` returns the active run, `queue` chains turns, `parallel` has no limit.
+- **Lifetime.** Runs aren't owned by a webContents, so `endSessions` doesn't touch them: they outlive reloads, and the
+  window rebuilds its store from `tasks.list()` and reattaches with `tasks.attach()`. Quit ends them
+  (`terminateAll`), and so does removing the worktree they run in (`terminateIn`). The newest 100 finished runs stay
+  listed with their final screen.
+- **Approval** (`main/tasks/approvals.ts`). Every run needs workspace execution trust. A task also needs the person's approval of its `command`, `cwd` and `secrets`, remembered per repository in
+  `<userData>/task-approvals.json`; any change asks again, showing the previous command. `confirm` asks every run. The
+  question is a native `dialog.showMessageBox` from main listing each step's resolved argv, folder, secret names and who
+  asked, so no page, extension or agent can draw or answer it. Every layer needs approval: an agent in a session can
+  write `tasks.local.json` or `~/.dimsum/tasks.json` as easily as the checked-in file.
+- **Repository identity.** Approvals and secrets are keyed by the repository, the same for its worktrees and its own
+  checkout: `SourceControlProvider.repository` (Git: the parent of `--git-common-dir`), else the folder whose personal
+  settings a worktree shares (`WorkspaceRoots.personalRoot`).
+- **Secrets** (`main/secrets/`) are stored in `<userData>/secrets.json`, each value encrypted with Electron
+  `safeStorage`. The renderer API is write-only: `status` (names, set or not, which tasks use each), `set`, `delete`, and
+  `importFile`, which opens a native file dialog and imports only the names the tasks use from a dotenv file. Values
+  are decrypted only to build the environment of a task that lists them, and `Redactor` replaces them with `••••NAME`
+  before output reaches the headless terminal, the log or any window; a value split across chunks is held back until
+  the next chunk shows whether it completes.
+- **Renderer.** The `tasks` built-in (`features/tasks/`) mirrors runs in a store, emits `task.started`,
+  `task.progress`, `task.output` and `task.finished`, registers the `task.run` view (a read-only `TerminalSurface` over a
+  run, Cancel, Run again, Open log, changed files), publishes those tabs' statuses, and shows a toast when a run ends
+  unseen (main also sends a system notification when no window is focused). The `secrets` built-in adds Settings ▸
+  Secrets with the app's own masked field; `ctx.secrets.set(name)` opens it there, so extension code never handles a
+  value.
+
+Run `npm run qa:tasks` for the simulated checks (small `node` scripts, no agent CLI): argument checking, a misspelled
+field, approval once per repository and again after a change, `confirm` with a `before` task, a missing secret, the
+masked field and a `.env` import, redaction in output, log and events, progress and its label, changed outputs, single
+and queue concurrency, cancel, a failure's notifications, a run kept through a window reload, and the same tasks in a
+worktree with the repository's approvals and secrets.
 
 ## Workspace files and source control
 

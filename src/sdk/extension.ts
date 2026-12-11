@@ -8,8 +8,12 @@ import type {
 import type { WorkbenchEventHandler, WorkbenchEventName } from "./events";
 import type { SendGuard } from "./guards";
 import type { FileBytes, FileContent, FileEntry, FileStat, FileWriteResult, SourceControlChange, SourceControlStatus } from "../shared/models";
+import type {
+  TaskArgSpec, TaskArgValue, TaskConcurrency, TaskDefinitions, TaskInfo, TaskLayer, TaskNotify, TaskProgress, TaskRequester, TaskRun, TaskRunState,
+} from "../shared/task-types";
 
 export type { FileBytes, FileContent, FileEntry, FileStat, FileWriteResult, SourceControlChange, SourceControlStatus };
+export type { TaskArgSpec, TaskArgValue, TaskConcurrency, TaskDefinitions, TaskInfo, TaskLayer, TaskNotify, TaskProgress, TaskRequester, TaskRun, TaskRunState };
 
 /** Undoes one registration or subscription. Disposing twice does nothing. */
 export interface Disposable { dispose(): void }
@@ -88,6 +92,48 @@ export interface ExtensionSourceControl {
   original(path: string, base?: "head" | "default"): Promise<string | null>;
 }
 
+/**
+ * The tasks this workspace declares in `.dimsum/tasks.json` (and the person's own `tasks.local.json` and
+ * `~/.dimsum/tasks.json`), run in the extension's own folder. The app runs them, not the extension: it asks the person
+ * before a new or changed checked-in task, and before every run of a task with `confirm`; it puts in the task's
+ * secrets and hides their values in the output. Runs carry on when the window reloads.
+ */
+export interface ExtensionTasks {
+  /** The declared tasks, and any layer of `tasks.json` that couldn't be read. */
+  definitions(): Promise<TaskDefinitions>;
+  /**
+   * Asks for a run with these arguments (checked against the task's `args`). Resolves at once with the run, which may
+   * still be waiting for the person's approval; a `single` task that is already going gives back that run. Rejects
+   * for an unknown task or arguments that don't fit. `show` opens its output in a tab.
+   */
+  run(taskId: string, args?: Record<string, TaskArgValue>, options?: { show?: boolean }): Promise<TaskRun>;
+  /** A run of this workspace by id, as last heard. */
+  get(runId: string): TaskRun | undefined;
+  /** This workspace's runs, oldest first: active ones and the recent finished ones. */
+  list(taskId?: string): TaskRun[];
+  /** Resolves with the run once it has ended (succeeded, failed or cancelled). */
+  wait(runId: string): Promise<TaskRun>;
+  cancel(runId: string): Promise<void>;
+  /** Opens (or shows again) the run's output in a tab of this workspace, with Cancel and Run again. */
+  open(runId: string): void;
+  /** A React hook: the run, drawn again whenever it changes. */
+  useRun(runId: string | undefined): TaskRun | undefined;
+  /** A React hook: this workspace's runs (of one task), oldest first. */
+  useRuns(taskId?: string): TaskRun[];
+}
+
+/**
+ * Secrets of this workspace's repository, shared by its worktrees and its own checkout. Write-only: nothing gives a
+ * value back. A task that lists a secret gets it in its environment; extension code, pages and agents never do.
+ */
+export interface ExtensionSecrets {
+  /** Whether each is set; by default the names this workspace's tasks use. */
+  status(names?: string[]): Promise<{ name: string; set: boolean }[]>;
+  /** Opens Settings ▸ Secrets with the app's masked field for this name. Resolves whether the person saved one. */
+  set(name: string): Promise<boolean>;
+  delete(name: string): Promise<void>;
+}
+
 export interface NotificationAction {
   label: string;
   run: () => void;
@@ -145,10 +191,16 @@ export interface ExtensionContext {
   files?: ExtensionFiles;
   /** Undefined outside a workspace extension. */
   sourceControl?: ExtensionSourceControl;
+  /** Declared tasks, run in this workspace's folder. Undefined outside a workspace extension. */
+  tasks?: ExtensionTasks;
+  /** This repository's secrets, write-only. Undefined outside a workspace extension. */
+  secrets?: ExtensionSecrets;
   /** Components the app draws for an extension's own views and panels. */
   ui: {
     /** A page served on this machine (a development server), in a sandboxed frame. */
     LocalPreview: ComponentType<LocalPreviewProps>;
+    /** A run's output, read-only, as the task's tab shows it (colours and progress included). */
+    TaskOutput: ComponentType<{ runId: string }>;
   };
 }
 

@@ -5,6 +5,7 @@ Some things DimSum does run code that comes from the repository, not from DimSum
 - Source-control actions, which can run Git hooks, filters and configured helpers.
 - AI change preparation, such as generating a commit message.
 - Workspace extensions in `<workspace>/.dimsum/extensions/`, which run inside the app with the same access the app has.
+- [Tasks](/guide/tasks) the workspace declares. Trust alone doesn't let a task run: DimSum also asks you to allow each new or changed command.
 
 Only trust repositories you know. DimSum remembers your answer for that folder and for its worktrees, in `~/dimsum/worktrees/<repository>-<id>/` or, for ones made by older versions, `<workspace>-worktrees/`.
 

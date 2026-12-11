@@ -1,0 +1,18 @@
+/* A task run's tab */
+.task-run-view { display: flex; flex-direction: column; gap: var(--wb-space-2); height: 100%; min-height: 0; padding: var(--wb-space-2) var(--wb-space-3) var(--wb-space-3); }
+.task-run-actions { display: flex; align-items: center; gap: var(--wb-space-2); }
+.task-run-view .session-status[data-tone="error"] { color: var(--wb-status-error); }
+.task-run-command { overflow: hidden; padding: 0 var(--wb-space-1); color: var(--wb-text-secondary); font-family: var(--wb-font-mono); font-size: var(--wb-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
+.task-run-progress-track { overflow: hidden; height: 4px; border-radius: var(--wb-radius-xs); background: var(--wb-bg-field); }
+.task-run-progress-fill { height: 100%; background: var(--wb-accent); transition: width 160ms; }
+.task-run-progress-track[data-state="error"] .task-run-progress-fill { background: var(--wb-status-error); }
+.task-run-progress-fill[data-indeterminate] { width: 30%; animation: task-run-indeterminate 1.2s ease-in-out infinite; }
+@keyframes task-run-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.task-run-error { margin: 0; padding: 0 var(--wb-space-1); color: var(--wb-status-error); font-size: var(--wb-font-size-sm); }
+.task-run-gone { margin: 0; padding: var(--wb-space-6) var(--wb-space-4); border-radius: var(--wb-radius-lg); background: var(--wb-bg-field); color: var(--wb-text-secondary); text-align: center; }
+.task-output { flex: 1; min-height: 120px; }
+.task-run-files { padding: 0 var(--wb-space-1); color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); }
+.task-run-files summary { cursor: default; }
+.task-run-files ul { display: grid; gap: 2px; max-height: 160px; margin: var(--wb-space-1) 0 0; padding: 0; overflow: auto; list-style: none; }
+.task-run-files button { padding: 0; border: 0; background: none; color: var(--wb-text-primary); font-family: var(--wb-font-mono); font-size: var(--wb-font-size-xs); text-align: start; cursor: pointer; }
+.task-run-files button:hover { color: var(--wb-accent); text-decoration: underline; }
