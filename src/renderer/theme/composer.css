@@ -354,10 +354,13 @@
 .launcher-note { max-width: 640px; font-size: var(--wb-font-size-xs); line-height: 15px; text-align: center; }
 .launcher-fields .launcher-note { margin: var(--wb-space-1) 0 0; text-align: left; }
 /* Harness choices: the harness's tile with its name beneath; the chosen tile's outline turns blue.
-   Each option is only as wide as its longest likely name, even in bold, so the tiles sit about 20px apart. */
-.harness-options { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--wb-space-4); width: min(720px, 100%); }
+   Every option has the same width, whatever its name, so the tiles are evenly spaced. The width fits the longest
+   first-party name on one line, even in bold; a longer name wraps. */
+.harness-options { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--wb-space-4) var(--wb-space-2); width: min(720px, 100%); }
 .harness-option {
   display: flex;
+  flex: none;
+  width: 124px;
   flex-direction: column;
   align-items: center;
   gap: var(--wb-space-2);
@@ -377,7 +380,7 @@
 .harness-option[data-focus-visible] .harness-art { border-color: var(--wb-selection-ring); box-shadow: 0 0 0 4px var(--wb-focus-ring); }
 .harness-option[data-disabled] { opacity: 0.45; filter: grayscale(0.7); }
 .harness-option[data-disabled] .harness-art { transform: none; }
-.harness-name { max-width: 100%; color: var(--wb-text-secondary); font-size: var(--wb-font-size-md); font-weight: 500; line-height: 18px; text-align: center; transition: color 160ms; }
+.harness-name { max-width: 100%; overflow-wrap: break-word; color: var(--wb-text-secondary); font-size: var(--wb-font-size-md); font-weight: 500; line-height: 18px; text-align: center; transition: color 160ms; }
 .harness-option[data-selected] .harness-name { color: var(--wb-text-primary); font-weight: 600; }
 @keyframes harness-rise { from { opacity: 0; transform: translateY(6px); } }
 .launcher-link { padding: 0; border: 0; background: none; color: var(--wb-text-primary); font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; outline: none; cursor: default; }
