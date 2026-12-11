@@ -24,7 +24,7 @@ Tasks are the programs DimSum may run in a workspace: from an extension's button
 - Task ids: letters, digits, `.`, `-`, `_`, up to 64 characters.
 - `command` is an argv array, never a shell line: no pipes, `&&`, globbing or `$VAR`. Wrap anything more complex in a script in the repository and run that. `${name}` fills in a declared argument; a list argument must be a whole token; a token naming an optional argument that wasn't given is dropped. The program (first token) can't come from an argument.
 - `args`: `{ "type": "string" | "number" | "integer" | "boolean" | "array", ... }` with `pattern` (matches the whole value), `enum`, `minLength`, `maxLength`, `minimum`, `maximum`, `items` (for arrays: a string spec), `minItems`, `maxItems`, `default`, `optional`, `description`. Arguments without `default` or `optional: true` are required. `port` and `host` are reserved.
-- `cwd`: a folder inside the workspace, relative to it. `secrets`: environment variable names. `confirm`: `{ "reason" }`, asked before every run; add it to anything that spends money or publishes. `before`: task ids run first. `outputs`: globs of files the task writes. `inputs`: globs of files the task runs besides those its command names, such as the modules a script imports or `package.json` for `npm run` (see below). `agents: true`: agent sessions may run it with `dimsum`. `concurrency`: `single` (default), `queue` or `parallel`. `notify`: `when-unseen` (default), `always` or `never`. `label`, `description`.
+- `cwd`: a folder inside the workspace, relative to it. `secrets`: environment variable names. `confirm`: `{ "reason" }`, asked before every run; add it to anything that spends money or publishes. `before`: task ids run first. `outputs`: globs of files the task writes. `inputs`: globs of files the task runs besides those its command names, such as the modules a script imports or `package.json` for `npm run` (see below). `agents: true`: agent sessions may run it with `dimsum`. `concurrency`: `single` (default), `queue` or `parallel`. `notify`: `when-unseen` (default: tells the person when a run they started ends unseen, never about an agent's run), `always` (agents' runs too) or `never`. `label`, `description`.
 - Unknown fields make the file invalid, so DimSum reports the file and runs none of its tasks until it is fixed. Keep `"version": 1`.
 
 ## Services
@@ -56,6 +56,15 @@ What happens when a task runs:
 ## Running tasks yourself: the `dimsum` command
 
 In a session DimSum started (macOS and Linux), `dimsum` is on your `PATH`. It acts only in this session's workspace folder, and only on what the workspace offers to agents: tasks and services with `"agents": true`, and commands extensions register for agents. Don't add `"agents": true` to a task yourself to get round that; ask the person (they are asked to allow it anyway).
+
+Use it for what your own shell can't do:
+
+- the workspace's dev server (`dimsum service start`), so you share the one DimSum runs instead of starting another;
+- a task that needs a stored secret;
+- a command an extension offers you;
+- any task the person asks you to run.
+
+Run everything else directly, as you would anywhere: lint, type checks, tests, builds and a repository's verify script (`npm run verify`), even when a declared task wraps the same command. A task being listed doesn't mean you should prefer it.
 
 ```sh
 dimsum task list                    # the tasks you may run; --json for details

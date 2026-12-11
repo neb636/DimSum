@@ -21,6 +21,7 @@ export interface AgentCliHost {
 class UsageError extends Error {}
 
 const USAGE = `dimsum: DimSum's command for agent sessions. It acts only in this session's workspace folder.
+Run ordinary checks (lint, tests, builds) directly in your shell instead.
 
   dimsum task list [--json]              Tasks you may run ("agents": true in .dimsum/tasks.json)
   dimsum task describe <id> [--json]     A task's arguments (as JSON Schema), secrets and what it asks

@@ -147,7 +147,7 @@ The [tasks](/guide/tasks) a workspace's extensions, and agents with `"agents": t
 | `before` | no | Ids of tasks to run first. |
 | `outputs` | no | Globs of the files the task writes; a finished run lists the ones it changed. |
 | `concurrency` | no | `single` (the default), `queue` or `parallel`. |
-| `notify` | no | `when-unseen` (the default), `always` or `never`. |
+| `notify` | no | `when-unseen` (the default: when a run ends while you aren't watching it, except runs an agent started), `always` (agents' runs too) or `never`. |
 | `kind` | no | `task` (the default) or `service`, a development server; see below. |
 
 A development server is declared as a **service**. DimSum picks its port, starts it when an extension shows it and stops it when nothing does:

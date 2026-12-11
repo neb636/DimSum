@@ -95,6 +95,7 @@
   --wb-status-warning: #e8820c;
   --wb-status-error: #e5372b;
   --wb-status-idle: #c7c7cc;
+  --wb-status-info: #007aff;
   /* Pull request states, in GitHub's (Primer's) colours so they read as they do on GitHub */
   --wb-review-open: #1a7f37;
   --wb-review-draft: #59636e;
@@ -130,6 +131,10 @@
   --wb-shadow-thumb: 0 0 0 0.5px #0000000f, 0 1px 2px #00000026, 0 1px 3px #0000000f;
   --wb-shadow-inset: inset 0 0 0 0.5px #0000000a;
   --wb-shadow-strong: 0 1px 1px #00000014, inset 0 0.5px 0 #ffffff40;
+  /* Notifications: a softly lit surface with a bright rim */
+  --wb-toast-bg: linear-gradient(180deg, #fffffff5 0%, #f1f2f4f5 100%);
+  --wb-toast-rim: inset 0 0 0 1px #ffffff;
+  --wb-toast-action-bg: #ffffff;
   --wb-popover-blur: blur(24px) saturate(180%);
 
   /* Controls drawn on a dark code surface */
@@ -227,6 +232,7 @@
     --wb-status-warning: #ff9f0a;
     --wb-status-error: #ff453a;
     --wb-status-idle: #58585e;
+    --wb-status-info: #0a84ff;
     --wb-review-open: #3fb950;
     --wb-review-draft: #9198a1;
     --wb-review-merged: #ab7df8;
@@ -246,6 +252,9 @@
     --wb-shadow-toolbar: 0 0 0 0.5px #ffffff14, 0 1px 1.5px #00000040;
     --wb-shadow-prompt: 0 0 0 0.5px #ffffff12, 0 6px 16px -10px #00000080;
     --wb-shadow-popover: 0 0 0 0.5px #ffffff1f, 0 10px 32px -6px #00000099, 0 2px 6px #00000059;
+    --wb-toast-bg: linear-gradient(180deg, #37373cf5 0%, #29292df5 100%);
+    --wb-toast-rim: inset 0 0 0 1px #ffffff14;
+    --wb-toast-action-bg: #ffffff1a;
     --wb-shadow-modal: 0 0 0 0.5px #ffffff1f, 0 24px 64px -12px #000000b3, 0 4px 12px #00000066;
     --wb-shadow-thumb: 0 0 0 0.5px #ffffff1a, 0 1px 2px #00000066;
     --wb-shadow-inset: inset 0 0 0 0.5px #ffffff0d;

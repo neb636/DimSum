@@ -1,4 +1,5 @@
 import { defineExtension } from "@dimsum/sdk";
+import { notifiesPerson } from "../../../shared/task-types";
 import { services } from "../../core/services";
 import { showNotification } from "../../core/notifications";
 import { publishViewStatus } from "../../core/view-status";
@@ -31,7 +32,7 @@ function watching(runId: string): boolean {
 
 /**
  * Declared tasks in the window: the `task.run` tab that shows a run's output, the statuses of those tabs, and a
- * notification when a run someone asked for ends while they weren't watching it. The runs themselves, their approval
+ * notification when a run the person asked for ends while they weren't watching it. The runs themselves, their approval
  * and their secrets belong to the main process (`src/main/tasks/`).
  */
 export const tasks = defineExtension({
@@ -61,7 +62,7 @@ export const tasks = defineExtension({
     const opened = services.events.on("view.opened", ({ type }) => { if (type === TASK_RUN_VIEW) publishTaskStatuses(); });
     queueMicrotask(publishTaskStatuses);
     const finished = services.events.on("task.finished", ({ run }) => {
-      if (run.parentRunId || run.notify === "never" || run.state === "cancelled" || watching(run.id)) return;
+      if (run.parentRunId || !notifiesPerson(run) || watching(run.id)) return;
       const workspaceId = workspaceFor(run.root);
       const failed = run.state !== "succeeded";
       const changed = run.changedFiles?.length;

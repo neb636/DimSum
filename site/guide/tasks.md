@@ -29,7 +29,9 @@ What an agent can reach this way:
 
 It never sees a secret's value. An agent can also start a service (`dimsum service start dev`) to get the address of its worktree's own dev server, for example to test the page; it stops once nothing uses it.
 
-The notification when a run ends, and its output tab, work the same whoever started it.
+DimSum tells agents to run ordinary checks such as lint, tests and builds in their own shell, and to use `dimsum` for what the shell can't do: the dev server, tasks that need a secret, and commands from extensions.
+
+DimSum doesn't notify you when a run an agent started ends, since the agent follows it itself. To hear about a task's agent runs too, set [`"notify": "always"`](/configure/config-files#tasks-json) on it.
 
 ## Services
 
