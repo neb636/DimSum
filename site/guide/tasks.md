@@ -16,6 +16,14 @@ A run shows in its own tab: the command, a progress bar when the task reports on
 
 Each worktree runs tasks in its own folder, so two worktrees of the same repository can each run one at the same time.
 
+## Services
+
+A **service** is a development server a workspace declares in [`tasks.json`](/configure/config-files#tasks-json), such as a game's `npm run dev`. You don't start it yourself: when an extension's view shows it, DimSum picks a free port, starts it (asking you first, as for a task), shows **Starting…** and then the page. Each worktree runs its own on its own port, so you can have several open side by side. If it fails, the view says why, with **Show output** and **Start again**.
+
+A service keeps running while a view shows it, and through a window reload. About 30 seconds after the last view showing it closes, it stops. Quitting DimSum stops it too.
+
+Its output tab (**Show output**) shows its address and **Restart**. If the service allows it, **Share on network…** makes it reachable from your phone or tablet: DimSum asks first, restarts it to listen on your local network, and shows the address with a QR code to scan. Anyone on the same network can open it while it is shared. **Stop sharing on network** puts it back on your computer only.
+
 ## Secrets
 
 Many scripts need API keys. Rather than keep them in a `.env` file in every worktree, set them once per repository in **Settings ▸ Secrets**:

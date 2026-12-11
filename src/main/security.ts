@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { bundleFor } from "./extensions/bundles";
 import { LOCAL_PREVIEW_FRAME_SOURCES, localPreviewUrl } from "../shared/local-preview";
 import { FILE_PREVIEW_SCHEME, isFilePreviewUrl } from "../shared/file-preview";
+import { previewPermission } from "./previews";
 
 export const APP_URL = "workbench://app/index.html";
 protocol.registerSchemesAsPrivileged([
@@ -63,9 +64,12 @@ export function configureSecurity(): void {
   });
   const clipboardPermission = (permission: string) => ["clipboard-read", "clipboard-sanitized-write", "deprecated-sync-clipboard-read"].includes(permission);
   const appContents = (contents: Electron.WebContents | null) => Boolean(contents && windows.has(contents) && contents.getURL().split("#")[0] === (developmentUrl() ?? APP_URL));
-  // Only the app's own document: a local preview runs in the same webContents but is someone else's page.
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(appContents(contents) && details.isMainFrame && clipboardPermission(permission)));
-  session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) => appContents(contents) && details.isMainFrame && clipboardPermission(permission));
+  // The app's own document may use the clipboard. A local preview runs in the same webContents but is someone else's
+  // page: it gets only what its extension asked for (fullscreen, writing to the clipboard), for its own origin.
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(appContents(contents)
+    && (details.isMainFrame ? clipboardPermission(permission) : previewPermission(contents, permission, details.requestingUrl, false))));
+  session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) => appContents(contents)
+    && (details.isMainFrame ? clipboardPermission(permission) : previewPermission(contents, permission, details.requestingUrl, false)));
   session.defaultSession.on("will-download", (event) => event.preventDefault());
   const dev = developmentUrl();
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {

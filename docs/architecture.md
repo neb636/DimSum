@@ -146,6 +146,7 @@ What `ctx` adds beyond registries:
 - **Files.** `ctx.files` adds `readBytes`/`writeBytes` (25 MB, the same `expectedHash` check and per-file write queue as text), `stat`, `mkdir`, `update` (read, change and write, retried on conflict) and `watch(globs)`, built on the shared per-root watch with `shared/glob.ts`. It reports `{ changed, deleted }` and `unknown` when a file operation names no paths.
 - **Source control.** `ctx.sourceControl` is read-only: `status()` and `original(path)` (`fileAt`).
 - **Tasks and secrets.** `ctx.tasks`, `ctx.secrets` and `ctx.ui.TaskOutput` (see below). A workspace extension sees only its own folder's runs, and its `task.*` events are filtered to that folder.
+- **Services and previews.** `ctx.services`, `ctx.ui.LocalPreview` (with `service`, `allow`, `bridge` and `onFrame`) and `ctx.ui.QrCode` (see "Services" and "Local previews and the page bridge" below). The host gives each extension's `LocalPreview` a `PreviewScope`: its id, folder, file watch and notifications, which the page bridge acts through.
 
 ### Events and before-send guards
 
@@ -251,6 +252,61 @@ field, approval once per repository and again after a change, `confirm` with a `
 masked field and a `.env` import, redaction in output, log and events, progress and its label, changed outputs, single
 and queue concurrency, cancel, a failure's notifications, a run kept through a window reload, and the same tasks in a
 worktree with the repository's approvals and secrets.
+
+## Services
+
+A service is a task with `"kind": "service"`: a development server that runs while something holds it. Its process is an
+ordinary task run, so trust, approval, `confirm`, secrets, redaction and the log all apply unchanged; `TaskService.request`
+refuses a service unless the service manager passes the port and host, and a `before` list can't name one.
+
+```text
+LocalPreview service="dev" / ctx.services / a service's run tab
+  -> window.workbench.services.acquire(root, id)  (lease owned by the webContents)
+  -> ServiceManager (main/tasks/service-manager.ts): free port -> TaskService.request(..., { port, host }) -> probe
+  -> service events ({ kind: "service" } on the task event channel) to every window
+```
+
+- **One per (folder, id).** Each worktree and the checkout run their own on their own port. A start picks the previous
+  port when it is still free, else any free port, and fills `${port}` and `${host}` (`127.0.0.1`; `0.0.0.0` while shared).
+- **Ready** when the HTTP probe gets any answer at `ready.http`, an output line (ANSI removed) matches `ready.output`, or,
+  by default, the port takes connections. The run ending makes it `failed` (with the run's error or exit code), unless the
+  manager stopped it (`stopped`).
+- **Leases** belong to a webContents. `endSessions` (reload, crash, close) releases that window's leases; a service stops
+  `SERVICE_GRACE_MS` (30 s) after its last lease, so a reloaded window holds it again first. Removing a worktree stops its
+  services (`terminateIn`), and quitting ends their runs with every other run.
+- **LAN.** `setLan` needs `"lan": true`, asks in a native dialog naming the LAN URL (first non-internal IPv4 address),
+  and restarts the service on `0.0.0.0`. Frames always use the loopback `url`; `lanUrl` is for other devices and the
+  QR code in the service's run tab (`ui/QrCode.tsx`, drawn with `--wb-qr-*`, always dark on light).
+
+## Local previews and the page bridge
+
+`ui/LocalPreview.tsx` shows a loopback page in a sandboxed iframe (`allow-scripts allow-same-origin allow-forms
+allow-pointer-lock`, no preload). Main refuses frame navigation off loopback and the app's CSP `frame-src` only lists
+loopback origins.
+
+- **Connection.** The page posts a hello; the app checks the sender is the frame's window on a loopback origin and
+  transfers a `MessagePort`. A hello with `protocol: 1` gets `BridgeHost` (`ui/local-preview-bridge.ts`); one without
+  keeps plain `post`/`onMessage`.
+- **Bridge.** JSON-RPC 2.0, shaped after MCP Apps. Nothing is sent to the page before its `initialize` is answered. The
+  extension's `bridge` is the policy, read at each call: its own `methods` (params checked with their Standard Schema),
+  the app's `host` methods it lists (`tasks.run|cancel:<glob>` limit task ids; `tasks.run` is attributed
+  `{ kind: "extension", page: true }`, which the run question names), and the `events` it lists (`task.*`,
+  `service.state`, `files.changed:<glob>` through the extension's own file watch). State streams send their current value
+  on subscribe; every event carries a per-connection `seq`. The page's client is `src/sdk/page-bridge.ts`, shipped beside
+  the guide and in `.dimsum/.sdk/` (`scripts/build-sdk.mjs`) for pages to copy.
+- **Frame permissions** (`main/previews.ts`). `allow` becomes the iframe's `allow` attribute, scoped to the page's
+  origin, and a grant the window registers for that origin. The session's permission handlers give a subframe
+  `fullscreen` or `clipboard-sanitized-write` only with a matching grant of its own window; grants end when the preview
+  unmounts or the window's page goes. Downloads stay blocked: `files.saveAs` goes through a native save dialog.
+- **Capture and console.** `capture` measures the iframe and calls `webContents.capturePage` on that rect (scaled by the
+  zoom factor). Main keeps the last 100 `console-message` errors per window and loopback origin, from subframes only.
+
+Run `npm run qa:services` for the simulated checks (a small `node` server and a fixture page that uses the shipped
+client): approval, starting and ready states, output readiness, failure, restart on the same port, a worktree's own
+port, LAN sharing declined and accepted with its QR code, survival across a reload and the grace stop; the bridge's
+initialize, schema errors, unlisted methods and task ids, events with snapshots, file events, calls both ways, notify,
+clipboard, save as and capture; frame permissions only where allowed; console errors; and a page outside DimSum finding
+no bridge. `npm run qa:local-preview` still covers plain messages and the frame's navigation limits.
 
 ## Workspace files and source control
 

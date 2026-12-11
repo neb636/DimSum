@@ -146,6 +146,32 @@ The [tasks](/guide/tasks) a workspace's extensions may run. A task in a later la
 | `outputs` | no | Globs of the files the task writes; a finished run lists the ones it changed. |
 | `concurrency` | no | `single` (the default), `queue` or `parallel`. |
 | `notify` | no | `when-unseen` (the default), `always` or `never`. |
+| `kind` | no | `task` (the default) or `service`, a development server; see below. |
+
+A development server is declared as a **service**. DimSum picks its port, starts it when an extension shows it and stops it when nothing does:
+
+```json
+{
+  "version": 1,
+  "tasks": {
+    "dev": {
+      "kind": "service",
+      "command": ["npm", "run", "dev", "--", "--port", "${port}", "--host", "${host}"],
+      "ready": { "http": "/" },
+      "lan": true
+    }
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `command` | Must use `${port}`, the port DimSum picked. `${host}` is the address to listen on. |
+| `ready` | `{ "http": "/path" }` (any answer there) or `{ "output": "<pattern>" }` (a line of its output); without it, when the port takes connections. |
+| `url` | Where it is opened, `http://127.0.0.1:${port}/` by default. |
+| `lan` | `true` lets you share it on your local network, to try it on a phone or a tablet. |
+
+A service takes no `args`, `outputs`, `concurrency` or `notify`.
 
 A field DimSum doesn't know makes the file invalid, so a misspelled `confirm` can't be silently ignored. The full format is in the [SDK guide](/extend/sdk#tasks-and-secrets).
 

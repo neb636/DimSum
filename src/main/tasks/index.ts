@@ -1,12 +1,16 @@
 import { app, BrowserWindow, dialog, Notification, shell } from "electron";
 import path from "node:path";
-import { mergeTaskLayers, TASKS_IPC, taskDefinitionsRequestSchema, taskResizeSchema, taskRunIdSchema, taskRunRequestSchema, type TasksFile } from "../../shared/tasks";
-import type { TaskDefinitions, TaskEvent, TaskInfo, TaskLayer, TaskRequester, TaskRun } from "../../shared/task-types";
+import {
+  mergeTaskLayers, SERVICES_IPC, serviceAcquireSchema, serviceLanSchema, serviceLeaseSchema, serviceRefSchema, TASKS_IPC, taskDefinitionsRequestSchema,
+  taskResizeSchema, taskRunIdSchema, taskRunRequestSchema, type TasksFile,
+} from "../../shared/tasks";
+import type { ServiceState, TaskDefinitions, TaskEvent, TaskInfo, TaskLayer, TaskRequester, TaskRun } from "../../shared/task-types";
 import { readLayers } from "../config-layers";
 import { handle } from "../ipc";
 import type { WorkspaceRoots } from "../workspace-files";
 import { authorizeWorkspaceExecution } from "../workspace-trust";
 import { TaskApprovals, type ApprovedCommand } from "./approvals";
+import { ServiceManager } from "./service-manager";
 import { pruneTaskLogs, TaskService, type TaskConfirmation } from "./task-service";
 
 export interface TasksHost {
@@ -35,7 +39,7 @@ const LAYER_FILES: Record<TaskLayer, string> = { user: "~/.dimsum/tasks.json", w
 
 /** An argument as a person would type it: quoted only when it needs to be. */
 const shown = (token: string) => /^[\w@%+=:,./-]+$/.test(token) ? token : `'${token.replace(/'/g, "'\\''")}'`;
-const requester = (by: TaskRequester) => by.kind === "person" ? "you" : `the extension ${by.id}`;
+const requester = (by: TaskRequester) => by.kind === "person" ? "you" : by.page ? `the page shown by the extension ${by.id}` : `the extension ${by.id}`;
 
 /** What changed in a task since the person allowed it, with what it was. */
 function changes(task: TaskInfo, previous: ApprovedCommand, folder: (cwd: string | undefined) => string): string {
@@ -89,13 +93,43 @@ async function confirmRun({ run, steps }: TaskConfirmation): Promise<boolean> {
   return response === 0;
 }
 
+/** The app's question before a service is shared on the local network, in a system dialog no page or extension can answer. */
+async function confirmLan(service: ServiceState, lanUrl: string): Promise<boolean> {
+  const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  const options: Electron.MessageBoxOptions = {
+    type: "warning",
+    title: "Share on your network?",
+    message: `Share ${service.label} on your local network?`,
+    detail: [
+      `Other devices on the same network, such as a phone or a tablet, will be able to open ${lanUrl}.`,
+      "So can anyone else on that network, for as long as it runs and is shared.",
+      `${service.label} restarts to listen there. It stops being shared when it stops.`,
+      `In ${service.root}`,
+    ].join("\n\n"),
+    buttons: ["Share", "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  };
+  const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
+  return response === 0;
+}
+
+/** How long a service outlives its last lease; a reloaded window holds it again well within it. */
+const SERVICE_GRACE_MS = Number(process.env.WORKBENCH_QA_SERVICE_GRACE_MS) || 30_000;
+
 const outcome = (run: TaskRun) => run.state === "succeeded" ? "finished" : run.error ?? (run.exitCode !== undefined ? `failed with exit code ${run.exitCode}` : "failed");
 
-/** Declared tasks: the service, its IPC, the shell's confirmation and the system notification when a run ends unseen. */
-export function registerTasks(host: TasksHost): { service: TaskService; definitions: (root: string) => Promise<TaskDefinitions> } {
+/**
+ * Declared tasks and services: the task service, the service manager, their IPC, the shell's confirmations and the
+ * system notification when a run ends unseen.
+ */
+export function registerTasks(host: TasksHost): { service: TaskService; services: ServiceManager; definitions: (root: string) => Promise<TaskDefinitions> } {
   const logFolder = () => path.join(app.getPath("userData"), "tasks");
   void pruneTaskLogs(logFolder());
+  // Services move along with their runs' events. Nothing emits before both exist.
   const emit = (event: TaskEvent) => {
+    manager.observe(event);
     for (const window of BrowserWindow.getAllWindows()) if (!window.webContents.isDestroyed()) window.webContents.send(TASKS_IPC.event, event);
   };
   const definitions = (root: string) => readTaskDefinitions(host.roots, root);
@@ -117,6 +151,14 @@ export function registerTasks(host: TasksHost): { service: TaskService; definiti
       notification.show();
     },
   });
+  const manager: ServiceManager = new ServiceManager({
+    definitions,
+    request: (root, taskId, startedBy, reserved) => service.request(root, taskId, {}, startedBy, reserved),
+    cancel: (runId) => service.cancel(runId),
+    emit,
+    confirmLan,
+    graceMs: SERVICE_GRACE_MS,
+  });
   // Every folder a run names is a granted workspace root; the run keeps the name the window used for it.
   const granted = async (root: string) => { await host.roots.resolve(root); return root; };
   handle(TASKS_IPC.definitions, async (_event, input) => definitions(await granted(taskDefinitionsRequestSchema.parse(input).root)));
@@ -134,5 +176,20 @@ export function registerTasks(host: TasksHost): { service: TaskService; definiti
     const failure = await shell.openPath(log);
     if (failure) throw new Error(failure);
   });
-  return { service, definitions };
+  // A lease belongs to the window that took it, which only releases its own.
+  handle(SERVICES_IPC.acquire, async (event, input) => {
+    const { root, serviceId, startedBy } = serviceAcquireSchema.parse(input);
+    return manager.acquire(await granted(root), serviceId, event.sender.id, startedBy);
+  });
+  handle(SERVICES_IPC.release, (event, input) => manager.release(serviceLeaseSchema.parse(input).leaseId, event.sender.id));
+  handle(SERVICES_IPC.restart, async (_event, input) => {
+    const { root, serviceId, startedBy } = serviceRefSchema.parse(input);
+    return manager.restart(await granted(root), serviceId, startedBy);
+  });
+  handle(SERVICES_IPC.lan, async (_event, input) => {
+    const { root, serviceId, on, startedBy } = serviceLanSchema.parse(input);
+    return manager.setLan(await granted(root), serviceId, on, startedBy);
+  });
+  handle(SERVICES_IPC.list, () => manager.list());
+  return { service, services: manager, definitions };
 }

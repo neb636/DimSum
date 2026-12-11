@@ -16,12 +16,31 @@ export type TaskArgSpec = { description?: string; optional?: boolean } & (
 export type TaskConcurrency = "single" | "queue" | "parallel";
 /** when-unseen: tell the person when they weren't looking (the default); always; never. */
 export type TaskNotify = "when-unseen" | "always" | "never";
+/** A task runs to the end; a service (a development server) keeps running while something shows it. */
+export type TaskKind = "task" | "service";
+
+/**
+ * How the app knows a service is ready: any HTTP answer at a path, a line of its output matching a pattern, or (when
+ * nothing is declared) its port taking connections.
+ */
+export type ServiceReady = { http: string } | { output: string } | { port: true };
+
+/** What a service declares besides its command. */
+export interface ServiceInfo {
+  /** Where it is opened, with `${port}` in it; loopback, so the app's frame can show it. */
+  url: string;
+  ready: ServiceReady;
+  /** The person may share it on the local network (for a phone or a tablet). */
+  lan: boolean;
+}
+
 /** Where a task was declared: `~/.dimsum/tasks.json`, `.dimsum/tasks.json` (checked in), `.dimsum/tasks.local.json`. */
 export type TaskLayer = "user" | "workspace" | "local";
 
 /** A task as `tasks.json` declares it, after the layers are merged (a later layer replaces a task with the same id). */
 export interface TaskInfo {
   id: string;
+  kind: TaskKind;
   label: string;
   description?: string;
   layer: TaskLayer;
@@ -42,6 +61,8 @@ export interface TaskInfo {
   notify: TaskNotify;
   /** Tasks run first, in order; the run fails if one of them does. */
   before: string[];
+  /** For a service: its URL, how it becomes ready and whether it may be shared on the network. */
+  service?: ServiceInfo;
 }
 
 export interface TaskDefinitions {
@@ -54,8 +75,8 @@ export type TaskRunState = "awaiting-approval" | "queued" | "running" | "succeed
 export const ACTIVE_TASK_STATES: readonly TaskRunState[] = ["awaiting-approval", "queued", "running"];
 export const isTaskRunActive = (run: Pick<TaskRun, "state">): boolean => ACTIVE_TASK_STATES.includes(run.state);
 
-/** Who asked for a run. */
-export type TaskRequester = { kind: "person" } | { kind: "extension"; id: string };
+/** Who asked for a run. `page`: the page an extension shows asked, through the page bridge. */
+export type TaskRequester = { kind: "person" } | { kind: "extension"; id: string; page?: boolean };
 
 /**
  * How far a run is, from the standard terminal progress sequence (OSC 9;4, `ESC ] 9 ; 4 ; state ; percent BEL`) and
@@ -84,6 +105,8 @@ export interface TaskRun {
   startedBy: TaskRequester;
   /** A task run first because this one's `before` named it. */
   parentRunId?: string;
+  /** A service's run: it keeps going until nothing uses the service. */
+  service?: boolean;
   notify: TaskNotify;
   createdAt: number;
   startedAt?: number;
@@ -105,8 +128,38 @@ export interface TaskRunSnapshot {
   rows: number;
 }
 
+export type ServiceStateName = "starting" | "ready" | "failed" | "stopped";
+
+/**
+ * A service in one workspace folder: each worktree and the repository's own checkout run their own, on their own port.
+ * It starts when something first holds it (a preview, an extension) and stops a little while after the last lets go.
+ */
+export interface ServiceState {
+  serviceId: string;
+  label: string;
+  root: string;
+  state: ServiceStateName;
+  /** Where the app's frame opens it, on this machine. */
+  url?: string;
+  /** Where another device on the local network opens it, while it is shared there. */
+  lanUrl?: string;
+  port?: number;
+  /** Shared on the local network: the person allowed it in the app's own dialog. */
+  lan: boolean;
+  /** The service declares `lan: true`, so the person may share it. */
+  lanAllowed: boolean;
+  /** The run of its command (its output and log), once there is one. */
+  runId?: string;
+  /** Why it failed or stopped. */
+  error?: string;
+  /** How many previews and extensions hold it now. */
+  leases: number;
+}
+
 export type TaskEvent =
   | { kind: "run"; run: TaskRun }
+  /** A service changed state. */
+  | { kind: "service"; service: ServiceState }
   | { kind: "output"; runId: string; root: string; sequence: number; data: string }
   /** The person clicked a system notification about this run: show it. */
   | { kind: "show"; runId: string };

@@ -27,6 +27,26 @@ Tasks are the programs DimSum may run in a workspace: from an extension's button
 - `cwd`: a folder inside the workspace, relative to it. `secrets`: environment variable names. `confirm`: `{ "reason" }`, asked before every run; add it to anything that spends money or publishes. `before`: task ids run first. `outputs`: globs of files the task writes. `concurrency`: `single` (default), `queue` or `parallel`. `notify`: `when-unseen` (default), `always` or `never`. `label`, `description`. `agents` is reserved.
 - Unknown fields make the file invalid, so DimSum reports the file and runs none of its tasks until it is fixed. Keep `"version": 1`.
 
+## Services
+
+A development server is a **service**: `"kind": "service"`. DimSum picks a free port for each workspace folder (every worktree gets its own) and starts it when a view shows it, so never hard-code a port.
+
+```json
+{ "version": 1, "tasks": {
+  "dev": {
+    "kind": "service", "label": "Game dev server",
+    "command": ["npm", "run", "dev", "--", "--port", "${port}", "--strictPort", "--host", "${host}"],
+    "ready": { "http": "/" },
+    "lan": true
+  }
+} }
+```
+
+- `command` must use `${port}`; pass `${host}` as the address to listen on (`127.0.0.1`, or `0.0.0.0` while the person shares it on the network). Only services get these two.
+- `ready`: `{ "http": "/path" }` (any HTTP answer) or `{ "output": "<regex>" }` (a line of output); by default, when the port takes connections. `url`: where it is opened, `http://127.0.0.1:${port}/` by default, on `127.0.0.1` or `localhost` only. `lan: true` lets the person share it on the local network (they are asked first).
+- `label`, `description`, `cwd`, `secrets`, `confirm` and `before` work as for tasks; `args`, `outputs`, `concurrency` and `notify` are refused. A service is approved like a task, can't be run as a task, and can't be another task's `before`.
+- It runs while something shows it and stops about 30 seconds after; an extension shows it with `<ctx.ui.LocalPreview service="dev" path="/" />` or holds it with `ctx.services`.
+
 What happens when a task runs:
 
 - Only in a trusted workspace. The person approves each task's command the first time and again whenever its `command`, `cwd` or `secrets` change, in any layer; editing a task's command means they will be asked again. Say so when you change one.

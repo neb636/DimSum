@@ -41,8 +41,8 @@ What we do differently:
 
 1. **Personas in layers.** Move personas from app state to `~/.dimsum/personas.json` and `.dimsum/personas(.local).json`, with the same migration pattern instructions use.
 2. **Port the Kaylee Gamepack views into `.dimsum/extensions`.** The game pane, lab, image generator and ship panel. Each needs a host capability added as a narrow, typed seam, not a generic escape hatch:
-   - managed long-lived local dev servers: declared by the extension, started by main, origin returned;
-   - iframe embedding of an origin the extension owns, which needs a CSP `frame-src` allowance and a `postMessage` channel;
+   - managed long-lived local dev servers: done as services in `tasks.json` (`ctx.services`, `LocalPreview service`), one per worktree;
+   - iframe embedding of an origin the extension owns: done as `LocalPreview` with the page bridge (JSON-RPC over a `MessagePort`) and per-origin frame permissions;
    - purpose-specific AI through `InternalAiService`, for example the lab's "propose bounded numeric changes". The renderer still never gets a generic run-a-prompt channel;
    - running a fixed command in a named terminal view.
 3. **A `dimsum` CLI** that talks to the running app over a local socket, like `rex api list` / `describe` / `call`. Commands and their argument schemas would be listable and callable by agents.

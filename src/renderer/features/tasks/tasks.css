@@ -16,3 +16,6 @@
 .task-run-files ul { display: grid; gap: 2px; max-height: 160px; margin: var(--wb-space-1) 0 0; padding: 0; overflow: auto; list-style: none; }
 .task-run-files button { padding: 0; border: 0; background: none; color: var(--wb-text-primary); font-family: var(--wb-font-mono); font-size: var(--wb-font-size-xs); text-align: start; cursor: pointer; }
 .task-run-files button:hover { color: var(--wb-accent); text-decoration: underline; }
+.task-run-service { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wb-space-2); padding: 0 var(--wb-space-1); color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); }
+.task-run-service code { font-family: var(--wb-font-mono); font-size: var(--wb-font-size-xs); }
+.task-run-lan { display: flex; align-items: center; gap: var(--wb-space-3); flex-basis: 100%; }

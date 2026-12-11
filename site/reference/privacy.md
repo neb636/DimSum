@@ -6,6 +6,8 @@ DimSum runs on your computer and has no account. It sends no telemetry.
 
 DimSum itself connects to the network only to read your [plan usage](/guide/ai-usage-resources), using the credentials the CLI already has. Everything else on the network is done by the agent CLIs, under their own settings and terms.
 
+A workspace's [services](/guide/tasks#services) (development servers) listen only on your own computer, unless you choose **Share on network** for one. It is then open to every device on your local network until you stop sharing it or it stops.
+
 ## What is stored where
 
 | Data | Location |

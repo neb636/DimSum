@@ -9,11 +9,15 @@ import type { WorkbenchEventHandler, WorkbenchEventName } from "./events";
 import type { SendGuard } from "./guards";
 import type { FileBytes, FileContent, FileEntry, FileStat, FileWriteResult, SourceControlChange, SourceControlStatus } from "../shared/models";
 import type {
-  TaskArgSpec, TaskArgValue, TaskConcurrency, TaskDefinitions, TaskInfo, TaskLayer, TaskNotify, TaskProgress, TaskRequester, TaskRun, TaskRunState,
+  ServiceInfo, ServiceReady, ServiceState, ServiceStateName, TaskArgSpec, TaskArgValue, TaskConcurrency, TaskDefinitions, TaskInfo, TaskKind, TaskLayer,
+  TaskNotify, TaskProgress, TaskRequester, TaskRun, TaskRunState,
 } from "../shared/task-types";
 
 export type { FileBytes, FileContent, FileEntry, FileStat, FileWriteResult, SourceControlChange, SourceControlStatus };
-export type { TaskArgSpec, TaskArgValue, TaskConcurrency, TaskDefinitions, TaskInfo, TaskLayer, TaskNotify, TaskProgress, TaskRequester, TaskRun, TaskRunState };
+export type {
+  ServiceInfo, ServiceReady, ServiceState, ServiceStateName, TaskArgSpec, TaskArgValue, TaskConcurrency, TaskDefinitions, TaskInfo, TaskKind, TaskLayer,
+  TaskNotify, TaskProgress, TaskRequester, TaskRun, TaskRunState,
+};
 
 /** Undoes one registration or subscription. Disposing twice does nothing. */
 export interface Disposable { dispose(): void }
@@ -122,6 +126,36 @@ export interface ExtensionTasks {
   useRuns(taskId?: string): TaskRun[];
 }
 
+/** A hold on a service: it keeps running (or starts) until every hold is disposed, then stops after a short grace. */
+export interface ServiceLease extends Disposable {
+  /** The service as it was when the hold was taken; follow it with `get`, `use` or the `service.state` event. */
+  readonly service: ServiceState;
+}
+
+/**
+ * The services this workspace declares (`"kind": "service"` in tasks.json): development servers the app starts in the
+ * extension's own folder, on a port it picks, so each worktree runs its own. A service runs while something holds it
+ * (a lease, a `use`, a `LocalPreview` with `service`) and stops a little after the last lets go. Starting one asks the
+ * person as a task does: once for a new or changed command, every time with `confirm`.
+ */
+export interface ExtensionServices {
+  /** Holds the service until the lease is disposed (or the extension stops), starting it if it isn't running. */
+  acquire(serviceId: string): Promise<ServiceLease>;
+  /** A React hook: holds the service while the component is mounted and draws again when it changes. */
+  use(serviceId: string | undefined): ServiceState | undefined;
+  /** The service as last heard, if anything holds it. */
+  get(serviceId: string): ServiceState | undefined;
+  /** This workspace's services that something holds. */
+  list(): ServiceState[];
+  /** Stops it and starts it again. Only a service something holds. */
+  restart(serviceId: string): Promise<ServiceState>;
+  /**
+   * Shares it on the local network, so a phone or a tablet can open `lanUrl`, or stops sharing it; it restarts either
+   * way. Sharing asks the person first in the app's own dialog, and needs `"lan": true` in tasks.json.
+   */
+  setLan(serviceId: string, on: boolean): Promise<ServiceState>;
+}
+
 /**
  * Secrets of this workspace's repository, shared by its worktrees and its own checkout. Write-only: nothing gives a
  * value back. A task that lists a secret gets it in its environment; extension code, pages and agents never do.
@@ -195,10 +229,14 @@ export interface ExtensionContext {
   tasks?: ExtensionTasks;
   /** This repository's secrets, write-only. Undefined outside a workspace extension. */
   secrets?: ExtensionSecrets;
+  /** Declared services (development servers), run in this workspace's folder. Undefined outside a workspace extension. */
+  services?: ExtensionServices;
   /** Components the app draws for an extension's own views and panels. */
   ui: {
-    /** A page served on this machine (a development server), in a sandboxed frame. */
+    /** A page served on this machine (a development server, or a declared service), in a sandboxed frame. */
     LocalPreview: ComponentType<LocalPreviewProps>;
+    /** A QR code of `value` (a service's `lanUrl`, say), drawn dark on light so phones can read it in either theme. */
+    QrCode: ComponentType<{ value: string; size?: number; label?: string }>;
     /** A run's output, read-only, as the task's tab shows it (colours and progress included). */
     TaskOutput: ComponentType<{ runId: string }>;
   };
