@@ -311,12 +311,20 @@ function acceptsConnections(host: string, port: number): Promise<boolean> {
  */
 function answersHttp(secure: boolean, host: string, port: number, path: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const options = { host, port, path, timeout: PROBE_TIMEOUT_MS, headers: { "User-Agent": "DimSum service probe" } };
+    // Percent-encoded, so a path with a space or `/健康` reaches the server instead of throwing in the client.
+    const target = new URL(path, "http://probe");
+    const options = { host, port, path: `${target.pathname}${target.search}`, timeout: PROBE_TIMEOUT_MS, headers: { "User-Agent": "DimSum service probe" } };
     const done = (response: http.IncomingMessage) => {
       response.resume();
       resolve(true);
     };
-    const request = secure ? https.get({ ...options, rejectUnauthorized: false }, done) : http.get(options, done);
+    let request: http.ClientRequest;
+    try {
+      request = secure ? https.get({ ...options, rejectUnauthorized: false }, done) : http.get(options, done);
+    } catch {
+      resolve(false);
+      return;
+    }
     request.once("error", () => resolve(false));
     request.once("timeout", () => { request.destroy(); resolve(false); });
   });
