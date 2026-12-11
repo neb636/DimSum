@@ -91,7 +91,8 @@ export function SecretsSettings({ workspaceId }: { workspaceId: string }) {
     {editing && <ModalOverlay className="wb-modal-overlay" isOpen isDismissable onOpenChange={(open) => { if (!open) close(false); }}>
       <Modal className="wb-modal quick-command-modal">
         <Dialog className="wb-dialog" aria-label={editing.name ? `Set ${editing.name}` : "Add secret"}>
-          <SecretForm editing={editing} repository={editing.root === root && status ? folderName(status.repository) : folderName(editing.root)} onDone={close} />
+          {/* A new request (another extension's) gets a fresh form: nothing typed for the last one carries over. */}
+          <SecretForm key={`${editing.root}\0${editing.name}\0${String(editing.fromRequest)}`} editing={editing} repository={editing.root === root && status ? folderName(status.repository) : folderName(editing.root)} onDone={close} />
         </Dialog>
       </Modal>
     </ModalOverlay>}

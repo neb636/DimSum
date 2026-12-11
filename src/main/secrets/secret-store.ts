@@ -96,7 +96,7 @@ export class SecretStore {
 
 /**
  * `KEY=value` lines as a dotenv file has them: `export ` is allowed, `#` starts a comment outside quotes, double quotes
- * understand `\n`, single quotes are literal. Later lines win.
+ * understand `\n`, `\t`, `\"` and `\\`, single quotes are literal. Later lines win.
  */
 export function parseDotenv(text: string): Map<string, string> {
   const values = new Map<string, string>();
@@ -107,12 +107,20 @@ export function parseDotenv(text: string): Map<string, string> {
     let value = match[2]!;
     const quote = value[0];
     if (quote === '"' || quote === "'" || quote === "`") {
-      // A quoted value may run over several lines.
+      // A quoted value may run over several lines. In double quotes, a backslash escapes the next character.
+      const closing = (body: string) => {
+        for (let at = 0; at < body.length; at++) {
+          if (quote === '"' && body[at] === "\\") at++;
+          else if (body[at] === quote) return at;
+        }
+        return -1;
+      };
       let body = value.slice(1);
-      while (!body.includes(quote) && index + 1 < lines.length) body += `\n${lines[++index]}`;
-      const end = body.indexOf(quote);
+      while (closing(body) < 0 && index + 1 < lines.length) body += `\n${lines[++index]}`;
+      const end = closing(body);
       value = end < 0 ? body : body.slice(0, end);
-      if (quote === '"') value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r").replace(/\\t/g, "\t").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+      const escapes: Record<string, string> = { n: "\n", r: "\r", t: "\t" };
+      if (quote === '"') value = value.replace(/\\([\s\S])/g, (_, next: string) => escapes[next] ?? next);
     } else {
       value = value.replace(/\s+#.*$/, "").trim();
     }
