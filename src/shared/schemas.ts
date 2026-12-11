@@ -331,6 +331,11 @@ export const removeWorktreeSchema = z.object({ root: z.string().min(1), path: z.
 export const reviewForCheckoutSchema = z.object({ root: z.string().min(1), refresh: z.boolean().optional() });
 export const baseBranchesSchema = z.object({ root: z.string().min(1), refresh: z.boolean().optional() });
 export const checkoutSchema = z.object({ root: z.string().min(1), branch: z.string().min(1).max(200) });
+export const fileWriteBytesSchema = z.object({
+  root: z.string().min(1), path: z.string().min(1).max(4096), expectedHash: z.string().max(64).nullable(),
+  bytes: z.instanceof(Uint8Array).refine((bytes) => bytes.byteLength <= 25 * 1024 * 1024, "Files over 25 MB can't be saved here."),
+});
+export const systemNotificationSchema = z.object({ title: z.string().min(1).max(200), body: z.string().max(2000).optional() });
 export const fileWriteSchema = z.object({ root: z.string().min(1), path: z.string().min(1).max(4096), content: z.string().max(2 * 1024 * 1024), expectedHash: z.string().max(64).nullable() });
 export const fileSearchSchema = z.object({ root: z.string().min(1), query: z.string().min(1).max(256), caseSensitive: z.boolean().optional(), regex: z.boolean().optional(), directory: z.string().max(4096).optional() });
 export const fileExistsSchema = z.object({ root: z.string().min(1), paths: z.array(z.string().min(1).max(1024)).max(200) });

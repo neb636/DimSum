@@ -4,7 +4,7 @@ import { mergePersonalFiles } from "./worktree-adoption";
 import { conversationsIn, hasConversations, withConversations } from "./worktree-conversations";
 import { worktreeContainer } from "./worktree-location";
 import type { AgentProviderAdapter } from "./agent-provider";
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, Menu, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell, Menu, type WebContents } from "electron";
 import { promises as fs } from "node:fs";
 import { FileOperations } from "./file-operations";
 import { basename, join } from "node:path";
@@ -33,6 +33,8 @@ import {
   fileRenameSchema,
   fileSearchSchema,
   fileWriteSchema,
+  fileWriteBytesSchema,
+  systemNotificationSchema,
   generateCommitMessageSchema,
   generateSessionTitleSchema,
   persistedStateSchema,
@@ -187,6 +189,18 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     }
     return attachments.storageBytes();
   });
+  listen(IPC.appNotify, (event, input: unknown) => {
+    const { title, body } = systemNotificationSchema.parse(input);
+    if (!Notification.isSupported()) return;
+    const notification = new Notification({ title, body: body ?? "" });
+    notification.on("click", () => {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      if (!window || window.isDestroyed()) return;
+      if (window.isMinimized()) window.restore();
+      window.show(); window.focus();
+    });
+    notification.show();
+  });
   listen(IPC.appTextMenu, () => Menu.buildFromTemplate([{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { type: "separator" }, { role: "selectAll" }]).popup());
   const histories = new Map<WebContents, FileOperations>();
   const cache = join(app.getPath("userData"), "file-history");
@@ -305,6 +319,22 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   handle(IPC.filesWrite, (_event, input: unknown) => {
     const { root, path, content, expectedHash } = fileWriteSchema.parse(input);
     return workspace.files.write(root, path, content, expectedHash);
+  });
+  handle(IPC.filesReadBytes, (_event, input: unknown) => {
+    const { root, path } = fileLocationSchema.parse(input);
+    return workspace.files.readBytes(root, path);
+  });
+  handle(IPC.filesWriteBytes, (_event, input: unknown) => {
+    const { root, path, bytes, expectedHash } = fileWriteBytesSchema.parse(input);
+    return workspace.files.writeBytes(root, path, bytes, expectedHash);
+  });
+  handle(IPC.filesStat, (_event, input: unknown) => {
+    const { root, path } = fileLocationSchema.parse(input);
+    return workspace.files.stat(root, path);
+  });
+  handle(IPC.filesMkdir, (_event, input: unknown) => {
+    const { root, path } = fileLocationSchema.parse(input);
+    return workspace.files.mkdir(root, path);
   });
   handle(IPC.filesSearch, async (_event, input: unknown) => {
     const { root, query, ...options } = fileSearchSchema.parse(input);

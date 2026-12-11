@@ -10,3 +10,4 @@ Quick facts:
 - After saving, read `.dimsum/extensions/<name>/.status.json`: `status` is `running`, `failed` (with `error` and `stack`), `waiting-for-trust` or `disabled`. Don't write that file.
 - Workspace extensions run only after the person trusts the workspace in DimSum. If the status is `waiting-for-trust`, ask them to.
 - To turn an extension off without deleting it, see `settings.md`.
+- Use only the `ctx` an extension's `activate` receives. `window.workbench` throws inside extensions, and the app's internal commands are refused. The guide lists the public ones.

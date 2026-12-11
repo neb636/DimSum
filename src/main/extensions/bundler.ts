@@ -35,6 +35,13 @@ function confined(base: string): Plugin {
 }
 
 /**
+ * The app's own preload API (`window.workbench`) is its internal wiring, not something extensions build on: written
+ * out in an extension, it becomes a getter that throws and points at `ctx`. This keeps extensions on the documented
+ * API; it is not a security boundary (extension code runs in the app's page, behind the person's trust).
+ */
+const WITHOUT_APP_API = Object.fromEntries(["window", "globalThis", "self"].map((global) => [`${global}.workbench`, "globalThis.__dimsum.noWorkbench"]));
+
+/**
  * In the packaged app esbuild's files are unpacked beside the archive (`asarUnpack`), but resolving its binary still
  * yields the path inside `app.asar`, which can't be run. esbuild reads `ESBUILD_BINARY_PATH` once, when it loads, so
  * the unpacked path is set only for that moment: terminals started later must not inherit it.
@@ -66,7 +73,7 @@ export async function bundleExtension(entry: string, allowedFolder: string, toke
     const result = await build({
       entryPoints: [entry], absWorkingDir: base, bundle: true, write: false, format: "iife", globalName: "__dimsumExtension",
       platform: "browser", target: "es2022", jsx: "automatic", sourcemap: "inline", logLevel: "silent",
-      define: { "process.env.NODE_ENV": JSON.stringify("production") },
+      define: { "process.env.NODE_ENV": JSON.stringify("production"), ...WITHOUT_APP_API },
       footer: { js: `globalThis.__dimsum.define(${JSON.stringify(token)}, __dimsumExtension);` },
       plugins: [hostModules(), confined(base)], metafile: true,
     });
