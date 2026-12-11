@@ -140,9 +140,12 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
       register: (id, handler, options) => track(services.commands.register(owned(id), handler, scope, options, builtin ? "app" : "extension")),
       // The lookup uses the extension's own workspace whatever the arguments look like, so its commands are found.
       execute: (id, args) => {
-        // A workspace extension drives only its own workspace's agent sessions.
-        if (scope && id.startsWith("agent.composer.") && (args as { workspaceId?: unknown } | undefined)?.workspaceId !== scope) {
-          return Promise.reject(new Error(`${id} takes this workspace's own id (${scope}) as its workspaceId.`));
+        // A workspace extension drives only its own workspace's agent sessions: the id it passes, and the view it names.
+        if (scope && id.startsWith("agent.composer.")) {
+          const target = args as { workspaceId?: unknown; viewId?: unknown } | undefined;
+          if (target?.workspaceId !== scope) return Promise.reject(new Error(`${id} takes this workspace's own id (${scope}) as its workspaceId.`));
+          const own = useWorkbenchStore.getState().workspaces.find((workspace) => workspace.id === scope)?.views.some((view) => view.id === target.viewId);
+          if (!own) return Promise.reject(new Error(`${id} acts only on an agent session of this workspace.`));
         }
         return services.commands.execute(id, scope && args === undefined ? { workspaceId: scope } : args, scope, builtin ? "app" : "extension");
       },

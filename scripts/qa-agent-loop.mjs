@@ -106,7 +106,7 @@ git("-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "commit", "--qu
 await writeFile(join(directory, "workbench-state.json"), JSON.stringify({
   workspaces: [
     { id: "qa", name: "Agent loop QA", path: repo, activeViewId: "lab", views: [{ id: "lab", workspaceId: "qa", type: "lab.view", title: "Lab", state: {} }] },
-    { id: "other", name: "Other", path: directory, views: [] },
+    { id: "other", name: "Other", path: directory, views: [{ id: "other-agent", workspaceId: "other", type: "agent", title: "Elsewhere", state: { draft: "not yours" } }] },
   ],
   activeWorkspaceId: "qa", personas: [], seededInstructionIds: [],
   layout: { leftCollapsed: false, rightCollapsed: false, rightPanel: "extensions" },
@@ -171,6 +171,10 @@ try {
   await embedded().locator(".composer-context-chip", { hasText: "Tab: feel" }).waitFor();
   const refused = await ext((qa, t) => qa.ctx.commands.execute("agent.composer.setDraft", { ...t, workspaceId: "other", text: "x" }).then(() => "ran", (error) => error.message), target);
   assert.match(refused, /this workspace's own id/);
+  // Its own id with another workspace's view is refused too, before any command (send included) runs.
+  const elsewhere = await ext((qa, t) => qa.ctx.commands.execute("agent.composer.send", { ...t, viewId: "other-agent" }).then(() => "ran", (error) => error.message), target);
+  assert.match(elsewhere, /only on an agent session of this workspace/);
+  assert.equal(JSON.parse(await readFile(join(directory, "workbench-state.json"), "utf8")).workspaces.find((w) => w.id === "other").views[0].state.draft, "not yours");
   await shot("1-draft");
 
   // Send starts the CLI and delivers; the turn edits two files.

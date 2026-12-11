@@ -119,16 +119,20 @@ export class AgentTurns {
     const record = session?.current;
     if (!session || !record) return;
     session.current = undefined;
-    record.turn.endedAt = Date.now();
-    record.turn.outcome = outcome;
-    delete record.turn.waiting;
+    const endedAt = Date.now();
     const end = this.take(session.root);
     void (async () => {
       const [startId, endId] = await Promise.all([record.start, end]);
       record.startId = startId;
       record.endId = endId;
       if (startId && endId && this.checkpoints) record.turn.changedFiles = await this.checkpoints.changes(session.root, startId, endId).catch(() => undefined);
-    })().catch(() => undefined).finally(() => this.publish(record));
+    })().catch(() => undefined).finally(() => {
+      // Finished only now, with what it changed: a snapshot read meanwhile (a reloaded window) still sees it running.
+      record.turn.endedAt = endedAt;
+      record.turn.outcome = outcome;
+      delete record.turn.waiting;
+      this.publish(record);
+    });
   }
 
   async diff(turnId: string, file: string, owner: unknown): Promise<AgentTurnDiff> {
