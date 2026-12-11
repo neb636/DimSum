@@ -139,7 +139,7 @@ app.on("open-file", (event, file) => {
 });
 
 async function chooseFilesToOpen(): Promise<void> {
-  const result = await dialog.showOpenDialog({ title: "Open File", properties: ["openFile", "multiSelections"], buttonLabel: "Open" });
+  const result = await dialog.showOpenDialog({ title: "Open File", properties: ["openFile", "multiSelections", "showHiddenFiles"], buttonLabel: "Open" });
   if (!result.canceled) await openFiles(result.filePaths);
 }
 

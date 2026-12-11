@@ -35,4 +35,14 @@ HTML and Markdown files open as code. Switch the **Code / Preview** toggle in th
 
 ## Opening files from outside
 
-Press <kbd>⌘</kbd><kbd>O</kbd> to open any file. DimSum is registered as an editor for text and code files such as Markdown, JSON, YAML and common source files, so you can also use **Open With** in Finder. A file opened this way shows up in the sidebar's files-only entry. From its tab menu, **Open Folder as Workspace…** opens the folder that contains it as a workspace.
+Press <kbd>⌘</kbd><kbd>O</kbd> to open any file, hidden ones such as `.gitignore` included. DimSum is also registered with macOS as an editor for text, configuration and source code files, so you can right-click one in Finder and choose **Open With**.
+
+To make DimSum the default app for a file type:
+
+1. Select a file of that type in Finder and press <kbd>⌘</kbd><kbd>I</kbd>.
+2. Under **Open with**, choose DimSum.
+3. Click **Change All…** and confirm.
+
+macOS has no file type for names such as `.gitignore` or `Dockerfile`, so it doesn't suggest DimSum for them. Open those with <kbd>⌘</kbd><kbd>O</kbd>.
+
+A file opened this way shows up in the sidebar's files-only entry. From its tab menu, **Open Folder as Workspace…** opens the folder that contains it as a workspace.
