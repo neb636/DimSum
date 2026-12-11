@@ -684,9 +684,11 @@ export class GitSourceControlProvider implements SourceControlProvider {
     requireCommitId(from); requireCommitId(to);
     relativePaths(paths);
     if (!paths.length) return { restored: [], conflicts: [] };
-    const [before, after] = await Promise.all([this.treeEntries(root, from, paths), this.treeEntries(root, to, paths)]);
-    // A file, link or folder put there since the turn, or a changed one, is a later edit.
-    const now = await this.currentEntries(root, paths);
+    // Whether the checkout records the executable bit, as git add (and so the snapshot) does.
+    const modes = await this.git(root, ["config", "--type=bool", "--get", "core.fileMode"]).then((value) => value.trim() !== "false", () => true);
+    const [before, after] = await Promise.all([this.treeEntries(root, from, paths, modes), this.treeEntries(root, to, paths, modes)]);
+    // A changed file or mode, or a link or folder put there since the turn (in its place or above it), is a later edit.
+    const now = await this.currentEntries(root, paths, modes);
     const conflicts = paths.filter((file) => now.get(file) !== after.get(file));
     if (conflicts.length && !force) return { restored: [], conflicts };
     const restore = paths.filter((file) => before.has(file));
@@ -725,10 +727,11 @@ export class GitSourceControlProvider implements SourceControlProvider {
   }
 
   /**
-   * What each path is in a snapshot, by path relative to `root`: `file:<blob>`, `link:<blob of its target>` or `other`
-   * (a submodule). Paths it doesn't have are left out. Compared with `currentEntries`.
+   * What each path is in a snapshot, by path relative to `root`: `file:<blob>` (`:x` added when executable and the
+   * checkout tracks modes), `link:<blob of its target>` or `other` (a submodule). Paths it doesn't have are left out.
+   * Compared with `currentEntries`.
    */
-  private async treeEntries(root: string, id: string, paths: string[]): Promise<Map<string, string>> {
+  private async treeEntries(root: string, id: string, paths: string[], modes: boolean): Promise<Map<string, string>> {
     const entries = new Map<string, string>();
     for (let at = 0; at < paths.length; at += PATH_BATCH) {
       const output = await this.git(root, ["ls-tree", "-r", "-z", id, "--", ...paths.slice(at, at + PATH_BATCH).map((file) => `:(literal)${file}`)]);
@@ -736,7 +739,7 @@ export class GitSourceControlProvider implements SourceControlProvider {
         const tab = record.indexOf("\t");
         if (tab < 0) continue;
         const [mode, type, object] = record.slice(0, tab).split(" ");
-        entries.set(record.slice(tab + 1), type !== "blob" ? "other" : mode === "120000" ? `link:${object}` : `file:${object}`);
+        entries.set(record.slice(tab + 1), type !== "blob" ? "other" : mode === "120000" ? `link:${object}` : `file:${object}${modes && mode === "100755" ? ":x" : ""}`);
       }
     }
     return entries;
@@ -744,15 +747,21 @@ export class GitSourceControlProvider implements SourceControlProvider {
 
   /**
    * What each path is now, as `treeEntries` writes it: a file as the blob it would be stored as (with the checkout's
-   * filters), a symbolic link by its target, anything else (a folder) as `other`. Missing paths are left out.
+   * filters) and whether it is executable, a symbolic link by its target, anything else (a folder) as `other`. A path
+   * whose folder is now a link elsewhere is `other` too. Missing paths are left out.
    */
-  private async currentEntries(root: string, paths: string[]): Promise<Map<string, string>> {
+  private async currentEntries(root: string, paths: string[], modes: boolean): Promise<Map<string, string>> {
     const files: string[] = [];
+    const executable = new Set<string>();
     const entries = new Map<string, string>();
     for (const file of paths) {
+      if (!await realFoldersUpTo(root, path.dirname(file))) { entries.set(file, "other"); continue; }
       const stat = await lstat(path.join(root, file)).catch(() => undefined);
       if (!stat) continue;
-      if (stat.isFile()) files.push(file);
+      if (stat.isFile()) {
+        files.push(file);
+        if (modes && stat.mode & 0o100) executable.add(file);
+      }
       else if (stat.isSymbolicLink()) {
         const target = await readlink(path.join(root, file), { encoding: "buffer" });
         entries.set(file, `link:${(await this.gitInput(root, ["hash-object", "--stdin"], target)).trim()}`);
@@ -761,7 +770,7 @@ export class GitSourceControlProvider implements SourceControlProvider {
     for (let at = 0; at < files.length; at += PATH_BATCH) {
       const batch = files.slice(at, at + PATH_BATCH);
       const output = (await this.git(root, ["hash-object", "--", ...batch])).trim().split("\n");
-      batch.forEach((file, index) => entries.set(file, `file:${output[index]}`));
+      batch.forEach((file, index) => entries.set(file, `file:${output[index]}${executable.has(file) ? ":x" : ""}`));
     }
     return entries;
   }
