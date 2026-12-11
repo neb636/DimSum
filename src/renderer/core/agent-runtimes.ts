@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { AgentModelSettings, AgentSessionStatus } from "../../shared/models";
 import type { AgentProvider, AgentSessionController, SessionCreateContext } from "./session-provider-registry";
+import { forgetAgentTurns, recordAgentTurn } from "./agent-turns";
 
 export interface AgentRuntime {
   controller: AgentSessionController;
@@ -30,9 +31,11 @@ export function startAgentRuntime(viewId: string, provider: AgentProvider, conte
     if ((generations.get(viewId) ?? 0) !== generation) { controller.terminate(); controller.dispose(); throw new Error("View was closed."); }
     const settings = context.resume ? undefined : context.settings ?? null;
     useAgentRuntimes.setState((state) => ({ sessions: { ...state.sessions, [viewId]: { controller, providerId: provider.id, settings } } }));
-    offStatus.set(viewId, controller.onStatus((status) => useAgentRuntimes.setState((state) => ({ sessions: {
+    const offState = controller.onStatus((status) => useAgentRuntimes.setState((state) => ({ sessions: {
       ...state.sessions, [viewId]: { ...state.sessions[viewId], controller, providerId: provider.id, status },
-    } }))));
+    } })));
+    const offTurns = controller.onTurn(recordAgentTurn);
+    offStatus.set(viewId, () => { offState(); offTurns(); });
     return controller;
   }).finally(() => { if (pending.get(viewId) === promise) pending.delete(viewId); });
   pending.set(viewId, promise);
@@ -82,5 +85,6 @@ export function closeAgentRuntime(viewId: string): void {
   const runtime = useAgentRuntimes.getState().sessions[viewId];
   offStatus.get(viewId)?.(); offStatus.delete(viewId);
   runtime?.controller.terminate(); runtime?.controller.dispose();
+  forgetAgentTurns(viewId);
   useAgentRuntimes.setState((state) => { const sessions = { ...state.sessions }; delete sessions[viewId]; return { sessions }; });
 }

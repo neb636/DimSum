@@ -25,6 +25,8 @@ export const IPC = {
   agentInterrupt: "agent:interrupt",
   agentTerminate: "agent:terminate",
   agentEvent: "agent:event",
+  agentTurnDiff: "agent:turn-diff",
+  agentTurnRevert: "agent:turn-revert",
   appTextMenu: "app:text-menu",
   appNotify: "app:notify",
   resourcesSnapshot: "resources:snapshot",

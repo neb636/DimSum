@@ -1,10 +1,11 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
-import { access, copyFile, cp, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
+import { access, copyFile, cp, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type {
-  BaseBranch, BaseBranches, DiffBase, ExistingWorktree, SearchMatch, SearchOptions, SearchResult, SourceControlAction, SourceControlBranchAction, SourceControlChange, SourceControlCommit,
+  BaseBranch, BaseBranches, CheckpointChange, DiffBase, ExistingWorktree, SearchMatch, SearchOptions, SearchResult, SourceControlAction, SourceControlBranchAction, SourceControlChange, SourceControlCommit,
   SourceControlCommitFile, SourceControlCommitFileContents, SourceControlHistory, SourceControlOperation, SourceControlStash, SourceControlStashAction, WorktreeDetails,
 } from "../../shared/models";
 import { executablePath } from "../executables";
@@ -37,6 +38,11 @@ const BRANCH_PATTERN = /^(?!-)(?!.*(?:\.\.|\/\/|@\{|\\|\.lock(?:\/|$)|\/\.|\/$|\
 // Files a new worktree needs that git doesn't carry, such as `.env`; read from the repository's top folder.
 const WORKTREE_INCLUDE = ".worktreeinclude";
 const COPY_CONCURRENCY = 16;
+// Checkpoints are commits under a ref per checkout (so a worktree's own are pruned on their own), never on a branch.
+const CHECKPOINT_REFS = "refs/dimsum/checkpoints";
+const CHECKPOINTS_KEPT = 100;
+const CHECKPOINT_FILE_LIMIT = 2 * 1024 * 1024;
+const CHECKPOINT_IDENTITY = { GIT_AUTHOR_NAME: "DimSum", GIT_AUTHOR_EMAIL: "checkpoints@dimsum.invalid", GIT_COMMITTER_NAME: "DimSum", GIT_COMMITTER_EMAIL: "checkpoints@dimsum.invalid" };
 
 function letterKind(code: string): SourceControlChange["kind"] {
   switch (code) {
@@ -174,6 +180,13 @@ function pathspecs(paths: string[]): string[] {
     if (file.startsWith("/") || file.split("/").includes("..")) throw new Error("Paths must be relative to the repository.");
     return `:(top,literal)${file}`;
   });
+}
+
+/** Paths relative to the workspace folder, never leaving it. */
+function relativePaths(paths: string[]): void {
+  for (const file of paths) {
+    if (!file || file.startsWith("/") || file.split(/[\\/]/).includes("..") || file.includes("\0")) throw new Error("Paths must be relative to the workspace.");
+  }
 }
 
 function requireCommitId(id: string): void {
@@ -626,6 +639,142 @@ export class GitSourceControlProvider implements SourceControlProvider {
     }
   }
 
+  /**
+   * Snapshots the checkout the way `git stash -u` would see it, into a scratch index (so what is staged stays as it
+   * is): every tracked and untracked file that isn't ignored. The tree becomes a commit kept by a ref of this
+   * checkout's own; the oldest ones beyond the last hundred are let go.
+   */
+  async checkpoint(root: string): Promise<string> {
+    const index = path.resolve(root, (await this.git(root, ["rev-parse", "--git-path", "index"])).trim());
+    const scratch = await mkdtemp(path.join(tmpdir(), "dimsum-checkpoint-"));
+    let commit: string;
+    try {
+      const env = { GIT_INDEX_FILE: path.join(scratch, "index") };
+      // With the index's own times, files git already knows unchanged aren't read again (see pendingChanges).
+      await cp(index, env.GIT_INDEX_FILE, { preserveTimestamps: true }).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
+      await this.git(root, ["add", "--all", "--", ":(top)"], 120_000, env);
+      const tree = (await this.git(root, ["write-tree"], 0, env)).trim();
+      commit = (await this.git(root, ["commit-tree", "--no-gpg-sign", "-m", "DimSum checkpoint", tree], 0, CHECKPOINT_IDENTITY)).trim();
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+    requireCommitId(commit);
+    const refs = await this.checkpointRefs(root);
+    await this.git(root, ["update-ref", `${refs}/${String(Date.now()).padStart(15, "0")}-${commit.slice(0, 12)}`, commit]);
+    void this.pruneCheckpoints(root, refs).catch(() => undefined);
+    return commit;
+  }
+
+  async checkpointChanges(root: string, from: string, to: string): Promise<CheckpointChange[]> {
+    requireCommitId(from); requireCommitId(to);
+    // Run in the workspace folder, `--relative` keeps to it and names paths from it.
+    const output = await this.git(root, ["-c", "core.quotePath=false", "diff-tree", "-r", "-z", "--no-renames", "--name-status", "--relative", from, to]);
+    return parseNameStatus(output).map(({ path: file, kind }) => ({ path: file, kind: kind === "added" || kind === "deleted" ? kind : "modified" }));
+  }
+
+  async checkpointFile(root: string, id: string, file: string): Promise<string | null> {
+    requireCommitId(id);
+    relativePaths([file]);
+    const read = await this.gitLimited(root, ["cat-file", "blob", `${id}:./${file}`], {}, CHECKPOINT_FILE_LIMIT + 1).catch(() => null);
+    if (!read || read.limited || read.output.length > CHECKPOINT_FILE_LIMIT || read.output.includes("\0")) return null;
+    return read.output;
+  }
+
+  async restoreCheckpoint(root: string, from: string, to: string, paths: string[], force: boolean): Promise<{ restored: string[]; conflicts: string[] }> {
+    requireCommitId(from); requireCommitId(to);
+    relativePaths(paths);
+    if (!paths.length) return { restored: [], conflicts: [] };
+    // Whether the checkout records the executable bit, as git add (and so the snapshot) does.
+    const modes = await this.git(root, ["config", "--type=bool", "--get", "core.fileMode"]).then((value) => value.trim() !== "false", () => true);
+    const [before, after] = await Promise.all([this.treeEntries(root, from, paths, modes), this.treeEntries(root, to, paths, modes)]);
+    // A changed file or mode, or a link or folder put there since the turn (in its place or above it), is a later edit.
+    const now = await this.currentEntries(root, paths, modes);
+    const conflicts = paths.filter((file) => now.get(file) !== after.get(file));
+    if (conflicts.length && !force) return { restored: [], conflicts };
+    const restore = paths.filter((file) => before.has(file));
+    const remove = paths.filter((file) => !before.has(file));
+    for (const file of remove) {
+      // Never through a symbolic link to somewhere else.
+      if (!await realFoldersUpTo(root, path.dirname(file))) throw new Error(`${file} is behind a link, so it wasn't removed.`);
+      await rm(path.join(root, file), { force: true });
+    }
+    if (restore.length) {
+      const scratch = await mkdtemp(path.join(tmpdir(), "dimsum-restore-"));
+      try {
+        // A scratch index holding the snapshot writes its files without touching what is staged.
+        const env = { GIT_INDEX_FILE: path.join(scratch, "index") };
+        await this.git(root, ["read-tree", from], 0, env);
+        for (let at = 0; at < restore.length; at += PATH_BATCH) {
+          await this.git(root, ["checkout-index", "--force", "--", ...restore.slice(at, at + PATH_BATCH)], 0, env);
+        }
+      } finally {
+        await rm(scratch, { recursive: true, force: true });
+      }
+    }
+    return { restored: paths, conflicts };
+  }
+
+  /** This checkout's checkpoint refs: one folder per checkout, named by its path. */
+  private async checkpointRefs(root: string): Promise<string> {
+    const top = (await this.git(root, ["rev-parse", "--show-toplevel"])).trim();
+    return `${CHECKPOINT_REFS}/${createHash("sha256").update(await realpath(top)).digest("hex").slice(0, 16)}`;
+  }
+
+  private async pruneCheckpoints(root: string, refs: string): Promise<void> {
+    const listed = (await this.git(root, ["for-each-ref", "--format=%(refname)", `${refs}/`])).split("\n").filter(Boolean).sort();
+    const old = listed.slice(0, Math.max(0, listed.length - CHECKPOINTS_KEPT));
+    if (old.length) await this.gitInput(root, ["update-ref", "--stdin"], old.map((ref) => `delete ${ref}\n`).join(""));
+  }
+
+  /**
+   * What each path is in a snapshot, by path relative to `root`: `file:<blob>` (`:x` added when executable and the
+   * checkout tracks modes), `link:<blob of its target>` or `other` (a submodule). Paths it doesn't have are left out.
+   * Compared with `currentEntries`.
+   */
+  private async treeEntries(root: string, id: string, paths: string[], modes: boolean): Promise<Map<string, string>> {
+    const entries = new Map<string, string>();
+    for (let at = 0; at < paths.length; at += PATH_BATCH) {
+      const output = await this.git(root, ["ls-tree", "-r", "-z", id, "--", ...paths.slice(at, at + PATH_BATCH).map((file) => `:(literal)${file}`)]);
+      for (const record of output.split("\0")) {
+        const tab = record.indexOf("\t");
+        if (tab < 0) continue;
+        const [mode, type, object] = record.slice(0, tab).split(" ");
+        entries.set(record.slice(tab + 1), type !== "blob" ? "other" : mode === "120000" ? `link:${object}` : `file:${object}${modes && mode === "100755" ? ":x" : ""}`);
+      }
+    }
+    return entries;
+  }
+
+  /**
+   * What each path is now, as `treeEntries` writes it: a file as the blob it would be stored as (with the checkout's
+   * filters) and whether it is executable, a symbolic link by its target, anything else (a folder) as `other`. A path
+   * whose folder is now a link elsewhere is `other` too. Missing paths are left out.
+   */
+  private async currentEntries(root: string, paths: string[], modes: boolean): Promise<Map<string, string>> {
+    const files: string[] = [];
+    const executable = new Set<string>();
+    const entries = new Map<string, string>();
+    for (const file of paths) {
+      if (!await realFoldersUpTo(root, path.dirname(file))) { entries.set(file, "other"); continue; }
+      const stat = await lstat(path.join(root, file)).catch(() => undefined);
+      if (!stat) continue;
+      if (stat.isFile()) {
+        files.push(file);
+        if (modes && stat.mode & 0o100) executable.add(file);
+      }
+      else if (stat.isSymbolicLink()) {
+        const target = await readlink(path.join(root, file), { encoding: "buffer" });
+        entries.set(file, `link:${(await this.gitInput(root, ["hash-object", "--stdin"], target)).trim()}`);
+      } else entries.set(file, "other");
+    }
+    for (let at = 0; at < files.length; at += PATH_BATCH) {
+      const batch = files.slice(at, at + PATH_BATCH);
+      const output = (await this.git(root, ["hash-object", "--", ...batch])).trim().split("\n");
+      batch.forEach((file, index) => entries.set(file, `file:${output[index]}${executable.has(file) ? ":x" : ""}`));
+    }
+    return entries;
+  }
+
   /** What git ignores, folded to the top folder (build output, node_modules), to dim in the file tree. */
   async ignored(root: string): Promise<string[]> {
     const output = await this.git(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]);
@@ -727,6 +876,19 @@ export class GitSourceControlProvider implements SourceControlProvider {
         if (error) reject(new Error(error.killed && timeout ? "Git took too long and was stopped." : String(stderr || stdout.slice(-2000) || error.message).trim()));
         else resolve(stdout);
       });
+    });
+  }
+
+  /** `git` with `input` on its stdin. */
+  private gitInput(cwd: string, args: string[], input: string | Buffer): Promise<string> {
+    const executable = this.executable();
+    if (!executable) return Promise.reject(new Error("Git was not found on this machine."));
+    return new Promise((resolve, reject) => {
+      const child = execFile(executable, this.inspectionArgs(cwd, args), { cwd, timeout: 60_000, maxBuffer: OUTPUT_LIMIT, env: { ...process.env, ...GIT_ENV } }, (error, stdout, stderr) => {
+        if (error) reject(new Error(String(stderr || error.message).trim()));
+        else resolve(stdout);
+      });
+      child.stdin?.end(input);
     });
   }
 

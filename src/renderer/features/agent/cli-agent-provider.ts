@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { AgentProvider } from "../../core/session-provider-registry";
-import type { AgentSessionEvent, AgentSessionStatus } from "../../../shared/models";
+import type { AgentSessionEvent, AgentSessionStatus, AgentTurn } from "../../../shared/models";
 import { onAgentSessionEvent } from "../../core/session-events";
 
 export function cliAgentProvider(id: string, label: string, description?: string, icon?: ComponentType<{ size?: number }>): AgentProvider {
@@ -13,17 +13,30 @@ export function cliAgentProvider(id: string, label: string, description?: string
     let conversationId: string | undefined;
     const listeners = new Set<(status: AgentSessionStatus) => void>();
     const attachments = new Set<() => void>();
+    // The latest version of each turn, oldest first. One heard after the snapshot was taken is newer than its copy there.
+    const turns = new Map<string, AgentTurn>();
+    const heardAt = new Map<string, number>();
+    const turnListeners = new Set<(turn: AgentTurn) => void>();
     const off = onAgentSessionEvent(sessionId, (event) => {
       if (event.type === "status") {
         statusSequence = event.sequence;
         status = event.status;
         listeners.forEach((listener) => listener(event.status));
+      } else if (event.type === "turn") {
+        turns.set(event.turn.id, event.turn);
+        heardAt.set(event.turn.id, event.sequence);
+        turnListeners.forEach((listener) => listener(event.turn));
       }
     });
     try {
       const initial = await window.workbench.agent.attach(sessionId);
       if (initial.sequence >= statusSequence) status = initial.status;
       conversationId = initial.conversationId;
+      const heard = new Map(turns);
+      turns.clear();
+      const newer = (id: string) => (heardAt.get(id) ?? 0) > initial.sequence ? heard.get(id) : undefined;
+      for (const turn of initial.turns) turns.set(turn.id, newer(turn.id) ?? turn);
+      for (const [id, turn] of heard) if (!turns.has(id)) turns.set(id, turn);
     } catch (error) { off(); window.workbench.agent.terminate(sessionId); throw error; }
     return {
       id: sessionId,
@@ -34,6 +47,7 @@ export function cliAgentProvider(id: string, label: string, description?: string
       sendPrompt: (request) => window.workbench.agent.sendPrompt(sessionId, request),
       interrupt: () => window.workbench.agent.interrupt(sessionId),
       onStatus: (listener) => { listeners.add(listener); if (status) listener(status); return () => { listeners.delete(listener); }; },
+      onTurn: (listener) => { turnListeners.add(listener); turns.forEach((turn) => listener(turn)); return () => { turnListeners.delete(listener); }; },
       attach: (onSnapshot, onData, onError) => {
         let active = true;
         let sequence: number | undefined;
@@ -56,7 +70,7 @@ export function cliAgentProvider(id: string, label: string, description?: string
         }).catch((error: unknown) => { if (active) onError(String(error)); detach(); });
         return detach;
       },
-      dispose: () => { off(); attachments.forEach((detach) => detach()); listeners.clear(); },
+      dispose: () => { off(); attachments.forEach((detach) => detach()); listeners.clear(); turnListeners.clear(); },
       terminate: () => window.workbench.agent.terminate(sessionId),
     };
   } };

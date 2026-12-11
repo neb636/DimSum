@@ -308,6 +308,37 @@ initialize, schema errors, unlisted methods and task ids, events with snapshots,
 clipboard, save as and capture; frame permissions only where allowed; console errors; and a page outside DimSum finding
 no bridge. `npm run qa:local-preview` still covers plain messages and the frame's navigation limits.
 
+## Agent turns, checkpoints and child views
+
+A **turn** is what `AgentSessionManager.detect` already sees: the CLI starting to work (`started` counter) until it is
+ready again, interrupted, or exits while working. `main/agent-turns.ts` (`AgentTurns`) keeps each session's turns (the
+last 50) and publishes a `turn` session event as one starts, waits, gathers a tool, and ends; the renderer's
+`core/agent-turns.ts` turns those into the SDK's `agent.turn.started|waiting|finished`. Claude's hooks add the tools and
+the paths they named (`PreToolUse`) and what it waits for (`PermissionRequest`, elicitation).
+
+- **Checkpoints** are a `SourceControlProvider` seam (`checkpoint`, `checkpointChanges`, `checkpointFile`,
+  `restoreCheckpoint`); the Git provider snapshots the whole checkout through a scratch index (`add --all`,
+  `write-tree`, `commit-tree` as DimSum, no signing) into `refs/dimsum/checkpoints/<hash of the toplevel>/`, keeping the
+  last 100. The real index, the branch and the files are untouched. `sendPrompt` takes the start snapshot before Enter
+  (waiting at most 3 s) and the turn takes the end one when it finishes, so `changedFiles` is the diff between them,
+  scoped to the session's folder (`--relative`). A provider without checkpoints leaves `changedFiles` unset.
+- **Undo** (`agent:turn-revert`) only for a finished turn of the asking session's own view. It compares each changed
+  file with the end snapshot and refuses with the conflicts unless forced; then it checks the files out of the start
+  snapshot through a scratch index and deletes those absent from it (never through a symlinked folder). The renderer
+  always asks first (`features/agent/turn-actions.ts`), and again before overwriting conflicts.
+- **Child views.** `WorkbenchView.parentViewId` makes a view part of another: no tab, no sidebar row; `tabsOf` is the
+  tab list. `EmbeddedView` draws it (`embedded` prop on the view's component), `promoteView` (Open in tab) clears the
+  parent, `view.close` closes children first, and a child whose parent is gone becomes a tab on hydrate. An agent child
+  from `ctx.views.create` runs in the workspace's own folder and is pinned there.
+- **Composer commands** (`features/agent/composer-state.ts`): `agent.composer.setDraft|setContext|attachBytes|focus|send`
+  act on one agent view; `setContext` chips reach the prompt through the `composer-context` contributor. A workspace
+  extension may run them only with its own `workspaceId`. The page bridge offers all but `send`, on its `agent` only.
+
+Run `npm run qa:agent-loop` for the simulated checks (the fixture Claude CLI edits two files in a temporary Git
+repository): the child view and Split, draft and context chips, send starting the CLI, turn events with tools and
+changed files, diff, the index left alone, Undo with a conflict, the bridge's composer methods and turn events, Open in
+tab, and children closing with their parent.
+
 ## Workspace files and source control
 
 `WorkspaceRoots` in main lists the folders the renderer may read: persisted workspace paths, folders chosen in the add-workspace dialog, and each worktree by its exact path once it is created or opened from the repository's own worktree list. New worktrees are created in `~/dimsum/worktrees/<repository>-<id>/` (`DIMSUM_WORKTREES` moves it); only the older `<workspace>-worktrees/` folder is still allowed as a whole. Execution trust covers a trusted repository's worktrees in either folder.

@@ -12,6 +12,7 @@ export const workbenchViewSchema = z.object({
   workspaceId: z.string(),
   title: z.string(),
   state: z.unknown().optional(),
+  parentViewId: z.string().optional(),
 });
 
 export const codeReviewSchema = z.object({
@@ -304,6 +305,9 @@ export const agentPromptSchema = z.object({
 });
 
 export const agentSessionActionSchema = z.object({ sessionId: z.string().min(1) });
+
+export const agentTurnDiffSchema = z.object({ turnId: z.string().min(1).max(100), path: z.string().min(1).max(4096) }).strict();
+export const agentTurnRevertSchema = z.object({ turnId: z.string().min(1).max(100), force: z.boolean() }).strict();
 
 export const attachmentSaveSchema = z.object({
   viewId: z.string().min(1).max(200),

@@ -14,6 +14,11 @@ export interface WorkbenchView {
   workspaceId: string;
   title: string;
   state?: unknown;
+  /**
+   * A child view, drawn inside this view (an extension's view embedding an agent session) instead of as a tab of its
+   * own. It closes with its parent. Opening it in a tab clears this, and it stays open from then on.
+   */
+  parentViewId?: string;
 }
 
 export interface Workspace {
@@ -252,6 +257,13 @@ export interface AgentViewState {
   /** The title is replaced by the first sent prompt. */
   autoTitle?: boolean;
   composerCollapsed?: boolean;
+  /**
+   * Context that rides along with every prompt until removed, shown as chips in the composer: set by an extension
+   * (`agent.composer.setContext`), such as the tab a lab shows. By key; insertion order is the prompt's order.
+   */
+  context?: Record<string, { label: string; text: string }>;
+  /** It runs in its workspace's own folder, whatever the run location menu would choose (an extension's agent). */
+  pinned?: boolean;
   /** The conversation to reopen after the app restarts, once something has happened in it (`id` when the CLI lets us name it). Null: none, even if older state suggests one. */
   conversation?: { providerId: string; id?: string } | null;
   /** The composer's model and effort per provider, for new conversations; absent means the CLI's defaults. */
@@ -541,7 +553,59 @@ export interface AgentSessionCreateOptions {
 export type AgentSessionEvent = { sessionId: string; sequence: number } & (
   | { type: "status"; status: AgentSessionStatus }
   | { type: "data"; data: string }
+  | { type: "turn"; turn: AgentTurn }
 );
+
+/** A file that differs between two snapshots of a folder (checkpoints), such as an agent turn's start and end. */
+export interface CheckpointChange {
+  /** Relative to the folder. */
+  path: string;
+  kind: "added" | "modified" | "deleted";
+}
+
+/**
+ * One turn of an agent session: from the CLI starting to work on a prompt (sent from the composer or typed in its
+ * terminal) until it is ready again. Every harness has turns; what they report inside one differs (Claude Code's hooks
+ * name the tools it ran and the files they touched, the others say only when it worked and when it asked something).
+ */
+export interface AgentTurn {
+  id: string;
+  viewId: string;
+  sessionId: string;
+  /** The folder the session runs in. */
+  root: string;
+  /** 1 for the session's first turn. */
+  index: number;
+  startedAt: number;
+  endedAt?: number;
+  /** Unset while the turn runs. "failed": the CLI stopped during it. */
+  outcome?: "completed" | "interrupted" | "failed";
+  /** Set while the CLI waits for the person (a question, or permission for a tool) in its terminal. */
+  waiting?: { kind: "question" | "permission"; detail?: string };
+  /** The tools the CLI ran, in order, when its harness reports them (at most 200). */
+  tools: { name: string; paths?: string[] }[];
+  /**
+   * What the turn changed, once it has ended, when the folder is under source control (Git): files with other
+   * contents (or gone, or new) at its end than at its start, whoever changed them meanwhile. Unset when it couldn't
+   * be told.
+   */
+  changedFiles?: CheckpointChange[];
+  /** Its changes were put back (Undo). */
+  reverted?: boolean;
+}
+
+/** One changed file of a turn, before and after it: null where it didn't exist (or isn't text under 2 MB). */
+export interface AgentTurnDiff {
+  path: string;
+  before: string | null;
+  after: string | null;
+}
+
+/** Putting a turn's files back: what was restored, and what was edited since the turn and so left alone. */
+export interface AgentTurnRevert {
+  restored: string[];
+  conflicts: string[];
+}
 
 export interface AgentSessionSnapshot {
   sessionId: string;
@@ -552,6 +616,8 @@ export interface AgentSessionSnapshot {
   status: AgentSessionStatus;
   /** Set when the CLI runs a conversation with a known id. */
   conversationId?: string;
+  /** The session's turns so far, oldest first (the last 50). */
+  turns: AgentTurn[];
 }
 
 export interface WorkbenchApi {
@@ -717,5 +783,12 @@ export interface WorkbenchApi {
     interrupt: (sessionId: string) => void;
     terminate: (sessionId: string) => void;
     onEvent: (listener: (event: AgentSessionEvent) => void) => () => void;
+    /** One changed file of a turn of this window's sessions, before and after it. */
+    turnDiff: (turnId: string, path: string) => Promise<AgentTurnDiff>;
+    /**
+     * Puts the files a turn changed back as they were at its start. Files edited since the turn are left alone and
+     * listed, unless `force`; then nothing is restored unless every file can be.
+     */
+    revertTurn: (turnId: string, force: boolean) => Promise<AgentTurnRevert>;
   };
 }

@@ -7,8 +7,10 @@
 //   PERMISSION  a permission request with nothing on screen that reads as a question; any key answers it
 //   APPROVED    another PermissionRequest hook approves the tool: the spinner stays while it runs for 3 s, then Stop
 //   INTERRUPT   a spinner for 0.3 s, then working with none on screen, and no Stop after Esc (as Claude Code does)
+//   EDIT        runs Write on notes.txt (PreToolUse names the file): appends a line to it and creates made.txt, then Stop
 //   otherwise   a spinner for 0.7 s, then Stop
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout } from "node:timers";
 
@@ -76,6 +78,14 @@ process.stdin.on("data", (data) => {
       spin();
       void fire("PreToolUse", { tool_name: "Bash" }).then(() => fire("PermissionRequest", { tool_name: "Bash" }));
       setTimeout(() => { ready(); void fire("PostToolUse", { tool_name: "Bash" }).then(() => fire("Stop")); }, 3000);
+    }
+    else if (sent.includes("EDIT")) {
+      spin();
+      void fire("PreToolUse", { tool_name: "Write", tool_input: { file_path: join(process.cwd(), "notes.txt"), content: "…" } }).then(() => {
+        appendFileSync("notes.txt", "edited by the agent\n");
+        writeFileSync("made.txt", "made by the agent\n");
+        return fire("PostToolUse", { tool_name: "Write" });
+      }).then(() => setTimeout(() => { ready(); void fire("Stop"); }, 500));
     }
     else if (sent.includes("INTERRUPT")) { spin(); setTimeout(ready, 300); /* no Stop follows an interrupt */ }
     else { spin(); setTimeout(() => { ready(); void fire("Stop"); }, 700); }

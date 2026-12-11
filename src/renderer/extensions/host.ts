@@ -2,9 +2,16 @@ import { createElement, useCallback, type ComponentType } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type {
-  Disposable, ExtensionContext, ExtensionDefinition, ExtensionFiles, ExtensionInfo, ExtensionSecrets, ExtensionServices, ExtensionSourceControl, ExtensionTasks,
-  FileChanges, LocalPreviewProps, TaskRun, ViewComponentProps,
+  AgentActivity, AgentTurn, Disposable, EmbeddedViewProps, ExtensionAgents, ExtensionContext, ExtensionDefinition, ExtensionFiles, ExtensionInfo, ExtensionSecrets,
+  ExtensionServices, ExtensionSourceControl, ExtensionTasks, FileChanges, LocalPreviewProps, TaskRun, ViewComponentProps, ViewCreateOptions,
 } from "@dimsum/sdk";
+import { findAgentTurn, useAgentTurns } from "../core/agent-turns";
+import { useAgentRuntimes, type AgentRuntime } from "../core/agent-runtimes";
+import { useWorkbenchStore } from "../state/workbench-store";
+import { isFilesWorkspace } from "../../shared/files-workspace";
+import { EmbeddedView } from "../ui/EmbeddedView";
+import { Split } from "../ui/Split";
+import { revertAgentTurn } from "../features/agent/turn-actions";
 import { services } from "../core/services";
 import { errorMessage } from "../core/errors";
 import { showNotification } from "../core/notifications";
@@ -72,6 +79,7 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
   const tasks = root && info.workspaceId ? workspaceTasks(info.id, root, info.workspaceId) : undefined;
   const secrets = root ? workspaceSecrets(root) : undefined;
   const services_ = root ? workspaceServices(info.id, root, track) : undefined;
+  const agents = extensionAgents(scope);
   // Live statuses this extension's views published: they outlive the components, so they go with the view or the extension.
   const statuses = new Set<string>();
   if (!builtin) {
@@ -105,7 +113,7 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
   return {
     extension: info,
     subscriptions,
-    views: { register: (definition) => {
+    views: { create: (options) => createView(options, scope), register: (definition) => {
       owned(definition.id);
       const { confirmClose } = definition;
       return track(services.views.register({
@@ -131,7 +139,16 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
     commands: {
       register: (id, handler, options) => track(services.commands.register(owned(id), handler, scope, options, builtin ? "app" : "extension")),
       // The lookup uses the extension's own workspace whatever the arguments look like, so its commands are found.
-      execute: (id, args) => services.commands.execute(id, scope && args === undefined ? { workspaceId: scope } : args, scope, builtin ? "app" : "extension"),
+      execute: (id, args) => {
+        // A workspace extension drives only its own workspace's agent sessions: the id it passes, and the view it names.
+        if (scope && id.startsWith("agent.composer.")) {
+          const target = args as { workspaceId?: unknown; viewId?: unknown } | undefined;
+          if (target?.workspaceId !== scope) return Promise.reject(new Error(`${id} takes this workspace's own id (${scope}) as its workspaceId.`));
+          const own = useWorkbenchStore.getState().workspaces.find((workspace) => workspace.id === scope)?.views.some((view) => view.id === target.viewId);
+          if (!own) return Promise.reject(new Error(`${id} acts only on an agent session of this workspace.`));
+        }
+        return services.commands.execute(id, scope && args === undefined ? { workspaceId: scope } : args, scope, builtin ? "app" : "extension");
+      },
     },
     notifications,
     promptMenus: { register: (menu) => {
@@ -163,10 +180,12 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
       return once(() => added.forEach((guard) => guard.dispose()));
     },
     events: { on: (name, handler) => {
-      // A workspace extension hears about its own folder's task runs only.
+      // A workspace extension hears about its own folder's task runs and its own workspace's agent turns only.
       const scoped = root && name.startsWith("task.") ? ((event: Parameters<typeof handler>[0]) => {
         const where = "run" in event ? (event.run as TaskRun).root : (event as { root?: string }).root;
         if (where === root) handler(event);
+      }) as typeof handler : scope && name.startsWith("agent.turn.") ? ((event: Parameters<typeof handler>[0]) => {
+        if ((event as { workspaceId?: string }).workspaceId === scope) handler(event);
       }) as typeof handler : handler;
       const subscription = services.events.on(name, scoped);
       return track(() => subscription.dispose());
@@ -176,7 +195,61 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
     tasks,
     secrets,
     services: services_,
-    ui: { LocalPreview: Preview, TaskOutput: ({ runId }) => createElement(TaskOutput, { runId, workspaceId: info.workspaceId }), QrCode },
+    agents,
+    ui: {
+      LocalPreview: Preview, TaskOutput: ({ runId }) => createElement(TaskOutput, { runId, workspaceId: info.workspaceId }), QrCode,
+      EmbeddedView: (props: EmbeddedViewProps) => createElement(EmbeddedView, { ...props, workspaceId: scope }),
+      Split,
+    },
+  };
+}
+
+/**
+ * Opens a view for an extension: in its own workspace (a workspace extension), or the one named or shown. A child view
+ * of an agent session runs in the workspace's own folder, so its edits are the ones the extension's page shows.
+ */
+function createView({ type, title, state, parentViewId, workspaceId }: ViewCreateOptions, scope: string | undefined): string {
+  const store = useWorkbenchStore.getState();
+  const workspace = store.workspaces.find((item) => item.id === (scope ?? workspaceId ?? store.activeWorkspaceId));
+  if (!workspace || isFilesWorkspace(workspace)) throw new Error("There is no such workspace to open the view in.");
+  const definition = services.views.get(type, workspace.id);
+  if (!definition) throw new Error(`Unknown view type: ${type}`);
+  if (parentViewId && !workspace.views.some((view) => view.id === parentViewId)) throw new Error("The parent view isn't one of that workspace's.");
+  const initial = definition.createState?.();
+  const merged: Record<string, unknown> = { ...(initial && typeof initial === "object" ? initial : {}), ...state };
+  if (definition.id === "agent") {
+    if (title !== undefined) merged.autoTitle = false;
+    if (parentViewId) Object.assign(merged, { cwd: workspace.path, runIn: { kind: "checkout" }, pinned: true });
+  }
+  return store.createView(workspace.id, definition.id, title ?? definition.defaultTitle ?? definition.label, merged, parentViewId);
+}
+
+const NO_TURNS: AgentTurn[] = [];
+
+function activityOf(runtime: AgentRuntime | undefined): AgentActivity {
+  const status = runtime?.status;
+  if (!runtime) return "none";
+  if (!status || status.lifecycle === "starting") return "starting";
+  if (status.lifecycle === "exited" || status.lifecycle === "failed") return "stopped";
+  return status.activity === "working" ? "working" : status.activity === "waiting-for-input" ? "waiting" : status.activity === "ready" ? "ready" : "starting";
+}
+
+/** Agent sessions an extension can see: its own workspace's (a workspace extension), or every one. */
+function extensionAgents(scope: string | undefined): ExtensionAgents {
+  const visible = (viewId: string) => useWorkbenchStore.getState().workspaces.some((workspace) => (!scope || workspace.id === scope)
+    && workspace.views.some((view) => view.id === viewId && view.type === "agent"));
+  const session = (viewId: string) => { if (!visible(viewId)) throw new Error("There is no such agent session in this workspace."); return viewId; };
+  const turn = (turnId: string) => {
+    const found = findAgentTurn(turnId);
+    if (!found || !visible(found.viewId)) throw new Error("There is no such agent turn in this workspace.");
+    return found;
+  };
+  return {
+    turns: (viewId) => [...useAgentTurns.getState().views[session(viewId)] ?? NO_TURNS],
+    useTurns: (viewId) => useAgentTurns((state) => viewId && visible(viewId) ? state.views[viewId] ?? NO_TURNS : NO_TURNS),
+    useActivity: (viewId) => useAgentRuntimes((state) => viewId && visible(viewId) ? activityOf(state.sessions[viewId]) : "none"),
+    diff: async (turnId, path) => window.workbench.agent.turnDiff(turn(turnId).id, path),
+    revert: async (turnId) => revertAgentTurn(turn(turnId)),
   };
 }
 

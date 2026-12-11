@@ -39,7 +39,10 @@ interface WorkbenchStore extends PersistedState {
   allowWebLinks: (workspaceId: string) => void;
   /** An agent session has worked in this worktree, so closing it keeps its checkout. */
   markWorktreeUsed: (workspaceId: string) => void;
-  createView: (workspaceId: string, type: string, title: string, state?: unknown) => string;
+  /** With `parentViewId`, a child view drawn inside that one: not a tab, and not shown. */
+  createView: (workspaceId: string, type: string, title: string, state?: unknown, parentViewId?: string) => string;
+  /** A child view becomes a tab of its own (and stays one). */
+  promoteView: (workspaceId: string, viewId: string) => void;
   selectView: (workspaceId: string, viewId: string) => void;
   closeView: (workspaceId: string, viewId: string) => void;
   /** Moves a tab before another one (or to the end). */
@@ -78,6 +81,25 @@ function dropEmptyFiles(workspaces: Workspace[]): Workspace[] {
   return workspaces.filter((workspace) => !isFilesWorkspace(workspace) || workspace.views.length > 0);
 }
 
+/** The views shown as tabs: child views are drawn inside their parent instead. */
+export function tabsOf(workspace: Workspace | undefined): WorkbenchView[] {
+  return workspace?.views.filter((view) => !view.parentViewId) ?? [];
+}
+
+/** A child view whose parent is gone (its extension stopped drawing it long ago) becomes a tab again, so it can be found. */
+function adoptOrphans(workspaces: Workspace[]): Workspace[] {
+  return workspaces.map((workspace) => {
+    const ids = new Set(workspace.views.map((view) => view.id));
+    if (!workspace.views.some((view) => view.parentViewId && !ids.has(view.parentViewId))) return workspace;
+    return { ...workspace, views: workspace.views.map((view) => {
+      if (!view.parentViewId || ids.has(view.parentViewId)) return view;
+      const adopted = { ...view };
+      delete adopted.parentViewId;
+      return adopted;
+    }) };
+  });
+}
+
 function mapWorkspace(workspaces: Workspace[], workspaceId: string, update: (workspace: Workspace) => Workspace): Workspace[] {
   return workspaces.map((workspace) => (workspace.id === workspaceId ? update(workspace) : workspace));
 }
@@ -87,7 +109,7 @@ export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
   isHydrated: false,
   hydrate: async () => {
     const persisted = await window.workbench.persistence.load();
-    set({ ...persisted, isHydrated: true });
+    set({ ...persisted, workspaces: adoptOrphans(persisted.workspaces), isHydrated: true });
   },
   addWorkspace: (path, options = {}) => {
     const folders = get().workspaces.filter((workspace) => !isFilesWorkspace(workspace));
@@ -195,28 +217,39 @@ export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
       }),
     })),
   })),
-  createView: (workspaceId, type, title, viewState) => {
+  createView: (workspaceId, type, title, viewState, parentViewId) => {
     const viewId = createId("view");
     set((state) => ({
       workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => ({
         ...workspace,
-        views: [...workspace.views, { id: viewId, type, workspaceId, title, state: viewState }],
-        activeViewId: viewId,
+        views: [...workspace.views, { id: viewId, type, workspaceId, title, state: viewState, ...(parentViewId ? { parentViewId } : {}) }],
+        activeViewId: parentViewId ? workspace.activeViewId : viewId,
       })),
     }));
     return viewId;
   },
-  selectView: (workspaceId, viewId) =>
+  promoteView: (workspaceId, viewId) =>
+    set((state) => ({
+      workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => !workspace.views.some((view) => view.id === viewId && view.parentViewId) ? workspace : {
+        ...workspace, views: workspace.views.map((view) => { if (view.id !== viewId) return view; const tab = { ...view }; delete tab.parentViewId; return tab; }),
+      }),
+    })),
+  // A child view shown as the active view is a tab from then on.
+  selectView: (workspaceId, viewId) => {
+    get().promoteView(workspaceId, viewId);
     set((state) => ({
       activeWorkspaceId: workspaceId,
       workspaces: mapWorkspace(state.workspaces, workspaceId, (workspace) => ({ ...workspace, activeViewId: viewId })),
-    })),
+    }));
+  },
   closeView: (workspaceId, viewId) =>
     set((state) => {
       const workspaces = dropEmptyFiles(mapWorkspace(state.workspaces, workspaceId, (workspace) => {
-        const index = workspace.views.findIndex((view) => view.id === viewId);
+        const tabs = tabsOf(workspace);
+        const index = tabs.findIndex((view) => view.id === viewId);
         const views = workspace.views.filter((view) => view.id !== viewId);
-        const replacement = views[Math.min(Math.max(index, 0), views.length - 1)];
+        const rest = tabs.filter((view) => view.id !== viewId);
+        const replacement = rest[Math.min(Math.max(index, 0), rest.length - 1)];
         return {
           ...workspace,
           views,

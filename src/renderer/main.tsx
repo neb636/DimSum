@@ -11,6 +11,7 @@ import "./theme/composer.css";
 import "./theme/panels.css";
 import "./theme/code.css";
 import "./theme/settings.css";
+import "./theme/embedded.css";
 
 registerFirstPartyContributions();
 applyPreferences();

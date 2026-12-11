@@ -2,18 +2,20 @@
 // receive the same context, so anything a first-party feature can contribute, a workspace extension can as well.
 import type { ComponentType } from "react";
 import type {
-  CommandHandler, CommandOptions, LocalPreviewProps, MenuContribution, PanelDefinition, PromptContributor, PromptMenuDefinition,
-  SettingsSectionDefinition, ViewDefinition, WidgetDefinition,
+  CommandHandler, CommandOptions, EmbeddedViewProps, LocalPreviewProps, MenuContribution, PanelDefinition, PromptContributor, PromptMenuDefinition,
+  SettingsSectionDefinition, SplitProps, ViewDefinition, WidgetDefinition,
 } from "./contributions";
 import type { WorkbenchEventHandler, WorkbenchEventName } from "./events";
 import type { SendGuard } from "./guards";
-import type { FileBytes, FileContent, FileEntry, FileStat, FileWriteResult, SourceControlChange, SourceControlStatus } from "../shared/models";
+import type {
+  AgentTurn, AgentTurnDiff, CheckpointChange, FileBytes, FileContent, FileEntry, FileStat, FileWriteResult, SourceControlChange, SourceControlStatus,
+} from "../shared/models";
 import type {
   ServiceInfo, ServiceReady, ServiceState, ServiceStateName, TaskArgSpec, TaskArgValue, TaskConcurrency, TaskDefinitions, TaskInfo, TaskKind, TaskLayer,
   TaskNotify, TaskProgress, TaskRequester, TaskRun, TaskRunState,
 } from "../shared/task-types";
 
-export type { FileBytes, FileContent, FileEntry, FileStat, FileWriteResult, SourceControlChange, SourceControlStatus };
+export type { AgentTurn, AgentTurnDiff, CheckpointChange, FileBytes, FileContent, FileEntry, FileStat, FileWriteResult, SourceControlChange, SourceControlStatus };
 export type {
   ServiceInfo, ServiceReady, ServiceState, ServiceStateName, TaskArgSpec, TaskArgValue, TaskConcurrency, TaskDefinitions, TaskInfo, TaskKind, TaskLayer,
   TaskNotify, TaskProgress, TaskRequester, TaskRun, TaskRunState,
@@ -168,6 +170,48 @@ export interface ExtensionSecrets {
   delete(name: string): Promise<void>;
 }
 
+/** What an agent session is doing, as its status shows it. */
+export type AgentActivity = "none" | "starting" | "ready" | "working" | "waiting" | "stopped";
+
+/**
+ * Agent sessions of the extension's workspace (all of them, for a user extension): their turns, what each changed,
+ * and putting a turn's changes back. A session is a view of type "agent": make one with `views.create` (a child view
+ * runs in the workspace's own folder) and draw it with `ui.EmbeddedView`; fill in its composer with the
+ * `agent.composer.*` commands.
+ */
+export interface ExtensionAgents {
+  /** The session's turns so far, oldest first (the running session's; the last 50). */
+  turns(viewId: string): AgentTurn[];
+  /** A React hook: the session's turns, drawn again whenever one starts, waits or ends. */
+  useTurns(viewId: string | undefined): AgentTurn[];
+  /** A React hook: what the session is doing now; "none" before its CLI starts. */
+  useActivity(viewId: string | undefined): AgentActivity;
+  /** One file a finished turn changed, as it was at the turn's start and at its end. */
+  diff(turnId: string, path: string): Promise<AgentTurnDiff>;
+  /**
+   * Asks the person, in the app's own dialog, whether to put the files the turn changed back as they were at its
+   * start; a file edited since then is overwritten only when they say so. Resolves whether anything was put back.
+   */
+  revert(turnId: string): Promise<boolean>;
+}
+
+/** A view to open: `views.create`. */
+export interface ViewCreateOptions {
+  /** The view type: "agent", "terminal", or one an extension registered. */
+  type: string;
+  /** Defaults to the type's own title. */
+  title?: string;
+  /** The view's saved state to start from, merged over what the type starts with. */
+  state?: Record<string, unknown>;
+  /**
+   * Make it a child of this view (one of the same workspace): drawn inside it with `ui.EmbeddedView` instead of as a
+   * tab, until the person opens it in a tab, and closed with it. An agent child runs in the workspace's own folder.
+   */
+  parentViewId?: string;
+  /** Where to open it, for a user extension (default: the workspace shown). A workspace extension's open in its own. */
+  workspaceId?: string;
+}
+
 export interface NotificationAction {
   label: string;
   run: () => void;
@@ -203,7 +247,11 @@ export interface NotificationHandle extends Disposable {
 export interface ExtensionContext {
   readonly extension: ExtensionInfo;
   readonly subscriptions: Disposable[];
-  views: { register(definition: ViewDefinition): Disposable };
+  views: {
+    register(definition: ViewDefinition): Disposable;
+    /** Opens a view and resolves with its id: a tab that is shown, or, with `parentViewId`, a child view that isn't. */
+    create(options: ViewCreateOptions): string;
+  };
   panels: { register(definition: PanelDefinition): Disposable };
   widgets: { register(definition: WidgetDefinition): Disposable };
   /** A section of Settings with its own sidebar entry. */
@@ -231,6 +279,8 @@ export interface ExtensionContext {
   secrets?: ExtensionSecrets;
   /** Declared services (development servers), run in this workspace's folder. Undefined outside a workspace extension. */
   services?: ExtensionServices;
+  /** Agent sessions: their turns, what each changed, and undo. */
+  agents: ExtensionAgents;
   /** Components the app draws for an extension's own views and panels. */
   ui: {
     /** A page served on this machine (a development server, or a declared service), in a sandboxed frame. */
@@ -239,6 +289,10 @@ export interface ExtensionContext {
     QrCode: ComponentType<{ value: string; size?: number; label?: string }>;
     /** A run's output, read-only, as the task's tab shows it (colours and progress included). */
     TaskOutput: ComponentType<{ runId: string }>;
+    /** Another view of this workspace drawn here, such as an agent session the extension made as its child view. */
+    EmbeddedView: ComponentType<EmbeddedViewProps>;
+    /** Two panes and a handle to resize them. */
+    Split: ComponentType<SplitProps>;
   };
 }
 

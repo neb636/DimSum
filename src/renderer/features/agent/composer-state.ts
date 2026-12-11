@@ -17,6 +17,8 @@ import { confirmDestructive } from "../../ui/confirm";
 import { SendIcon } from "../../ui/icons";
 import { createElement } from "react";
 import { createWorktree } from "../worktrees/worktrees";
+import { z } from "zod";
+import { useComposerFocus } from "./send-selection";
 
 export interface ComposerTarget { workspaceId: string; viewId: string; }
 export interface PromptPreview extends AssembledPrompt { intent: AgentPromptRequest["intent"]; }
@@ -78,6 +80,13 @@ export function harnessOf(target: ComposerTarget): string | undefined {
 export function promptMenusFor(target: ComposerTarget) {
   const hidden = new Set(getPreferences().composer.hiddenMenus);
   return services.promptMenus.resolve({ ...target, providerId: harnessOf(target) }).filter(({ menu }) => !hidden.has(menu.id));
+}
+const targetArgs = { workspaceId: z.string().min(1), viewId: z.string().min(1) };
+/** The agent view a command names, which must be in the workspace it says. */
+function agentView(target: ComposerTarget): AgentViewState {
+  const view = useWorkbenchStore.getState().workspaces.find((w) => w.id === target.workspaceId)?.views.find((v) => v.id === target.viewId);
+  if (view?.type !== "agent") throw new Error("There is no such agent session in that workspace.");
+  return (view.state ?? {}) as AgentViewState;
 }
 function exists(target: ComposerTarget): boolean {
   const { workspaceId, viewId } = current(target);
@@ -272,7 +281,33 @@ export function registerComposerContributions(): void {
     return attachments.length ? [{ id: "attachments", kind: "attachment", enabled: true, content: attachmentsPrompt(attachments),
       source: attachments.length === 1 ? attachments[0].name : `${attachments.length} attachments` }] : [];
   } });
+  // Context set from elsewhere (an extension's lab): a chip each, sent before the prompt until removed.
+  services.promptContributors.register({ id: "composer-context", contributions: (target) =>
+    Object.entries(stateFor(target)?.context ?? {}).map(([key, { label, text }]) => ({ id: `context:${key}`, source: label, kind: "context", content: text, enabled: true })) });
   services.commands.register<ComposerTarget & { files: File[] }>("agent.composer.attach", ({ files, ...target }) => attachFiles(target, files));
+  const attachBytesArgs = z.object({ ...targetArgs, name: z.string().min(1).max(255), bytes: z.instanceof(Uint8Array) });
+  services.commands.register<z.infer<typeof attachBytesArgs>>("agent.composer.attachBytes", ({ name, bytes, ...target }) => {
+    agentView(target);
+    return attachFiles(target, [new File([bytes as Uint8Array<ArrayBuffer>], name)]);
+  }, undefined, { title: "Attach to the prompt", description: "Adds bytes (a screenshot, an export) to an agent session's prompt as an attachment.", args: attachBytesArgs });
+  const setDraftArgs = z.object({ ...targetArgs, text: z.string().max(500_000), mode: z.enum(["replace", "append"]).optional() });
+  services.commands.register<z.infer<typeof setDraftArgs>>("agent.composer.setDraft", ({ text, mode, ...target }) => {
+    agentView(target);
+    const draft = stateFor(target)?.draft?.replace(/\s+$/, "") ?? "";
+    patchComposer(target, { draft: mode === "append" && draft ? `${draft}\n\n${text}` : text });
+  }, undefined, { title: "Fill in the prompt", description: "Replaces an agent session's draft, or adds to it with mode \"append\".", args: setDraftArgs });
+  const setContextArgs = z.object({ ...targetArgs, key: z.string().min(1).max(100), label: z.string().min(1).max(80).optional(), text: z.string().max(100_000).optional() });
+  services.commands.register<z.infer<typeof setContextArgs>>("agent.composer.setContext", ({ key, label, text, ...target }) => {
+    const context = { ...agentView(target).context };
+    if (text === undefined) delete context[key];
+    else context[key] = { label: label ?? key, text };
+    patchView(target, { context });
+  }, undefined, { title: "Set prompt context", description: "Context that goes with every prompt of an agent session until removed (no text removes it), shown as a chip.", args: setContextArgs });
+  const focusArgs = z.object(targetArgs);
+  services.commands.register<z.infer<typeof focusArgs>>("agent.composer.focus", (target) => {
+    if (agentView(target).composerCollapsed) patchView(target, { composerCollapsed: false });
+    useComposerFocus.setState({ viewId: target.viewId });
+  }, undefined, { title: "Focus the prompt", args: focusArgs });
   services.commands.register<ComposerTarget & { entryId: string }>("agent.composer.recall", (target) => {
     const entry = useComposerState.getState().views[target.viewId]?.history.find((item) => item.id === target.entryId);
     if (!entry || !exists(target)) return;
@@ -288,6 +323,8 @@ export function registerComposerContributions(): void {
     // The first send of a session starting in a new worktree comes from the checkout it just left.
     const target = current(sent);
     const runtime = useAgentRuntimes.getState().sessions[target.viewId];
+    // No CLI yet: sending starts one with the harness shown, as the composer's Send does.
+    if (!runtime && stateFor(target)?.draft?.trim()) { await services.commands.execute("agent.session.launch", { ...target, providerId: harnessOf(target) }); return; }
     if (!runtime || !stateFor(target)?.draft?.trim() || useComposerState.getState().views[target.viewId]?.sending) return;
     // Model and effort are launch arguments. Nothing has gone to this conversation yet, so start it again with the
     // ones chosen in the composer, then send.

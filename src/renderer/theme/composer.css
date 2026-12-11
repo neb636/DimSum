@@ -437,3 +437,22 @@
 .base-footer-sync { margin-left: auto; }
 .prompt-option-title { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .prompt-option-tag { display: inline-flex; flex: none; color: var(--wb-text-muted); }
+
+/* Context an extension set for every prompt (agent.composer.setContext): a removable chip each. */
+.composer-context-chips { display: flex; flex: 1; flex-wrap: wrap; gap: var(--wb-space-1); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.composer-context-chip {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 220px; height: 22px; padding: 0 2px 0 var(--wb-space-2);
+  border-radius: 11px; background: var(--wb-accent-soft); color: var(--wb-accent-on-soft); font-size: var(--wb-font-size-sm); font-weight: 600;
+}
+.composer-context-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* What the last turn changed, and Undo. */
+.turn-changes-popover { width: min(420px, 90vw); }
+.turn-changes-popover h3 { margin-bottom: var(--wb-space-2); font-size: var(--wb-font-size-md); }
+.turn-changes-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; margin: 0 0 var(--wb-space-2); padding: 0; overflow: auto; list-style: none; }
+.turn-change { display: flex; align-items: center; gap: var(--wb-space-2); width: 100%; padding: var(--wb-space-1) var(--wb-space-2); border-radius: var(--wb-radius-xs); background: transparent; color: var(--wb-text-primary); text-align: start; }
+.turn-change[data-hovered] { background: var(--wb-bg-hover); }
+.turn-change-kind { flex: none; width: 56px; color: var(--wb-text-muted); font-size: var(--wb-font-size-sm); }
+.turn-change-kind.is-added { color: var(--wb-status-ready); }
+.turn-change-kind.is-deleted { color: var(--wb-status-error); }
+.turn-change-path { overflow: hidden; font-family: var(--wb-font-mono); font-size: var(--wb-font-size-sm); text-overflow: ellipsis; white-space: nowrap; }

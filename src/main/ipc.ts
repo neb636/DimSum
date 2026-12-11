@@ -15,6 +15,8 @@ import { IPC } from "../shared/ipc";
 import {
   agentPromptSchema,
   agentSessionActionSchema,
+  agentTurnDiffSchema,
+  agentTurnRevertSchema,
   agentSessionCreateOptionsSchema,
   attachmentLocationSchema,
   attachmentSaveSchema,
@@ -550,6 +552,14 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   });
   listen(IPC.agentTerminate, (event, input: unknown) => {
     void agentSessionManager.terminate(agentSessionActionSchema.parse(input).sessionId, event.sender);
+  });
+  handle(IPC.agentTurnDiff, (event, input: unknown) => {
+    const { turnId, path: file } = agentTurnDiffSchema.parse(input);
+    return agentSessionManager.turnDiff(turnId, file, event.sender);
+  });
+  handle(IPC.agentTurnRevert, (event, input: unknown) => {
+    const { turnId, force } = agentTurnRevertSchema.parse(input);
+    return agentSessionManager.revertTurn(turnId, force, event.sender);
   });
 }
 

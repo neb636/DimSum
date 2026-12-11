@@ -18,7 +18,7 @@ import { services } from "../../core/services";
 import type { ViewStatus } from "../../core/view-status";
 import { Button, IconButton } from "../../ui/controls";
 import { useGuardedTooltip } from "../../ui/use-guarded-tooltip";
-import { ArrowUpIcon, ChevronDownIcon, FilesIcon, HistoryIcon, PlusIcon, StopIcon } from "../../ui/icons";
+import { ArrowUpIcon, ChevronDownIcon, CloseIcon, FilesIcon, HistoryIcon, PlusIcon, StopIcon } from "../../ui/icons";
 import { errorMessage } from "../../core/errors";
 import { MAX_ATTACHMENTS } from "../../../shared/prompt-attachments";
 import { isUnusedConversation, useAgentRuntimes } from "../../core/agent-runtimes";
@@ -28,6 +28,7 @@ import { clearComposerResult, emptyComposerRuntime, patchComposer, pendingSettin
 import { ComposerAttachments } from "./ComposerAttachments";
 import { PromptMenuBar } from "./prompt-menus/PromptMenuBar";
 import { useComposerFocus } from "./send-selection";
+import { TurnChanges } from "./TurnChanges";
 
 export interface ComposerSession {
   status?: AgentSessionStatus;
@@ -35,9 +36,11 @@ export interface ComposerSession {
   interrupt: () => void;
 }
 
-export function AgentComposer({ workspaceId, viewId, agentLabel, state, session, canLaunch, planning, onCollapse }: {
+export function AgentComposer({ workspaceId, viewId, root, agentLabel, state, session, canLaunch, planning, onCollapse }: {
   workspaceId: string;
   viewId: string;
+  /** The folder the session runs in: where its turns' changed files are. */
+  root: string;
   agentLabel: string;
   state: AgentViewState;
   /** Present once the CLI is running; before that, sending launches it. */
@@ -148,6 +151,7 @@ export function AgentComposer({ workspaceId, viewId, agentLabel, state, session,
         {status?.activity === "working" && <Button className="strip-button" onPress={session.interrupt}><StopIcon size={13} />Interrupt</Button>}
       </div>
       <div className="session-strip-end">
+        <TurnChanges workspaceId={workspaceId} viewId={viewId} root={root} />
         <DialogTrigger>
           <Button className="strip-button" isDisabled={!runtime.history.length} aria-label="Activity"><HistoryIcon size={13} />Activity{runtime.history.length > 0 && <span className="strip-count">{runtime.history.length}</span>}</Button>
           <Popover className="wb-popover composer-history" placement="top end">
@@ -178,6 +182,12 @@ export function AgentComposer({ workspaceId, viewId, agentLabel, state, session,
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false); }}>
       {dropping && <div className="composer-drop-hint"><FilesIcon size={16} />Drop to attach</div>}
       <div className="composer-box-top">
+        {Object.keys(state.context ?? {}).length > 0 && <ul className="composer-context-chips" aria-label="Context sent with the prompt">
+          {Object.entries(state.context ?? {}).map(([key, item]) => <li key={key} className="composer-context-chip" title={item.text}>
+            <span>{item.label}</span>
+            <IconButton label={`Remove ${item.label}`} onPress={() => void services.commands.execute("agent.composer.setContext", { ...target, key })}><CloseIcon size={11} /></IconButton>
+          </li>)}
+        </ul>}
         {(attachments.length > 0 || runtime.attaching > 0) && <div className="composer-context">
           <ComposerAttachments viewId={viewId} attachments={attachments} pending={runtime.attaching}
             onRemove={(id) => patch({ attachments: attachments.filter((item) => item.id !== id) })} />

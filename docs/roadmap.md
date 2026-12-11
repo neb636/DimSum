@@ -43,6 +43,7 @@ What we do differently:
 2. **Port the Kaylee Gamepack views into `.dimsum/extensions`.** The game pane, lab, image generator and ship panel. Each needs a host capability added as a narrow, typed seam, not a generic escape hatch:
    - managed long-lived local dev servers: done as services in `tasks.json` (`ctx.services`, `LocalPreview service`), one per worktree;
    - iframe embedding of an origin the extension owns: done as `LocalPreview` with the page bridge (JSON-RPC over a `MessagePort`) and per-origin frame permissions;
+   - the agent beside the lab: done as child views (`ctx.views.create({ parentViewId })`, `EmbeddedView`, `Split`), composer commands and context chips, turn events with checkpointed changed files, and Undo;
    - purpose-specific AI through `InternalAiService`, for example the lab's "propose bounded numeric changes". The renderer still never gets a generic run-a-prompt channel;
    - running a fixed command in a named terminal view.
 3. **A `dimsum` CLI** that talks to the running app over a local socket, like `rex api list` / `describe` / `call`. Commands and their argument schemas would be listable and callable by agents.

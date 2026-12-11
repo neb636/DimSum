@@ -63,6 +63,10 @@ export interface LifecycleReport {
   submitted?: boolean;
   /** A few words for the status reason, such as the tool it runs. */
   detail?: string;
+  /** A tool the CLI is about to run in its current turn, and the files it names (as the CLI gave them). */
+  tool?: { name: string; paths?: string[] };
+  /** With `activity` "waiting-for-input": what the person is asked. */
+  waiting?: "question" | "permission";
   /**
    * Another part of the CLI can still overrule it (another hook blocking the prompt or the stop): the screen decides
    * until it has shown this activity once.

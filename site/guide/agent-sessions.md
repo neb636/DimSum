@@ -38,6 +38,18 @@ When the CLI accepts the first composer prompt in a new session, DimSum shows an
 
 Add files with the + button, by dragging them onto the composer, or by pasting a screenshot. A prompt can carry up to 10 files of up to 25 MB each. Attachments are copied into your DimSum profile and the agent is given access to them. Remove the copies for closed views from [Settings](/configure/settings).
 
+## Context chips
+
+An extension can add context to every prompt of a session, such as the tab a lab shows or the values you changed. Each piece shows as a chip above the prompt, and goes with each prompt until you remove it with its ×.
+
+## What a turn changed, and Undo
+
+A turn runs from the agent starting to work on a prompt until it is ready again. When the session's folder is under Git, DimSum snapshots it just before a prompt goes and again when the turn ends, so it knows which files the turn changed. The status strip under the terminal then shows **N files changed**. Click it to see the files (click one to open it), and **Undo turn** to put them back as they were before the turn. Files the turn created are deleted, and nothing else in the folder changes.
+
+If you or someone else edited one of those files after the turn, DimSum asks again before overwriting that edit. Cancel leaves every file as it is.
+
+The snapshots count every change in the folder during the turn, whoever made it. Ignored files aren't included. They don't touch your branch, what you've staged or your files: they are kept under `refs/dimsum/checkpoints/` in the repository, the last hundred for each checkout.
+
 ## Sending while the agent works
 
 You can draft while the agent is busy. When you send, DimSum delivers the prompt through the CLI's own queue or steering, the same way typing it into the terminal would. Each send ends one of three ways:

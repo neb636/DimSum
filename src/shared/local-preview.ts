@@ -50,10 +50,12 @@ export const BRIDGE_ERRORS = {
 } as const;
 
 /** The app's methods an extension can offer its page, by name; the ones marked take a `:<glob>` limit on task ids. */
-export const BRIDGE_HOST_METHODS = ["tasks.run", "tasks.get", "tasks.cancel", "clipboard.writeText", "files.saveAs", "notify", "preview.capture"] as const;
+export const BRIDGE_HOST_METHODS = ["tasks.run", "tasks.get", "tasks.cancel", "clipboard.writeText", "files.saveAs", "notify", "preview.capture",
+  "composer.setDraft", "composer.setContext", "composer.attach", "composer.focus"] as const;
 export const BRIDGE_LIMITED_METHODS: readonly string[] = ["tasks.run", "tasks.cancel"];
 /** Events an extension can forward to its page; `files.changed` takes `:<glob>` limits on the paths watched. */
-export const BRIDGE_EVENTS = ["task.started", "task.progress", "task.output", "task.finished", "service.state", "files.changed"] as const;
+export const BRIDGE_EVENTS = ["task.started", "task.progress", "task.output", "task.finished", "service.state", "files.changed",
+  "agent.turn.started", "agent.turn.waiting", "agent.turn.finished"] as const;
 
 /** A console error a previewed page logged (an uncaught exception included). */
 export interface ConsoleEntry {

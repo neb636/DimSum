@@ -75,6 +75,12 @@ const clipboardParams = z.object({ text: z.string().max(1024 * 1024) }).strict()
 const saveParams = z.object({ name: z.string().min(1).max(255), data: z.union([z.string().max(25 * 1024 * 1024), z.instanceof(Uint8Array)]) }).strict();
 const notifyParams = z.object({ title: z.string().min(1).max(200), body: z.string().max(2000).optional(), tone: z.enum(["info", "success", "warning", "error"]).optional() }).strict();
 const subscribeParams = z.object({ names: z.array(z.string().min(1).max(200)).min(1).max(32) }).strict();
+const draftParams = z.object({ text: z.string().max(500_000), mode: z.enum(["replace", "append"]).optional() }).strict();
+const contextParams = z.object({ key: z.string().min(1).max(100), label: z.string().min(1).max(80).optional(), text: z.string().max(100_000).optional() }).strict();
+const attachParams = z.union([
+  z.object({ name: z.string().min(1).max(255), data: z.union([z.string().max(25 * 1024 * 1024), z.instanceof(Uint8Array)]) }).strict(),
+  z.object({ capture: z.literal(true), name: z.string().min(1).max(255).optional() }).strict(),
+]);
 
 function parse<T>(schema: z.ZodType<T>, params: unknown): T {
   const result = schema.safeParse(params ?? {});
@@ -269,10 +275,14 @@ export class BridgeHost {
       if (!this.scope.watch) throw new BridgeFailure(BRIDGE_ERRORS.failed, "Only a workspace extension's page can hear about files.");
       return this.scope.watch(globs, (changes) => this.event(event, changes));
     }
+    if (event === "agent.turn.started" || event === "agent.turn.waiting" || event === "agent.turn.finished") {
+      // The bridge's agent is read for each event, so it follows the extension changing it.
+      return services.events.on(event, ({ turn }) => { if (turn.viewId === this.agentTarget(false)?.viewId) this.event(event, turn); });
+    }
     if (!root) return { dispose: () => undefined };
     if (event === "service.state") return services.events.on(event, ({ service }) => { if (service.root === root) this.event(event, service); });
     if (event === "task.output") return services.events.on(event, (output) => { if (output.root === root) this.event(event, output); });
-    return services.events.on(event, ({ run }) => { if (run.root === root) this.event(event, run); });
+    return services.events.on(event as "task.started" | "task.progress" | "task.finished", ({ run }) => { if (run.root === root) this.event(event, run); });
   }
 
   /** After the answer to the subscription: each of this folder's services, or its runs going, as they are now. */
@@ -284,6 +294,20 @@ export class BridgeHost {
     } else if (event === "task.progress") {
       setTimeout(() => { for (const run of Object.values(useTaskRuns.getState().runs)) if (run.root === root && run.state === "running") this.event(event, run); }, 0);
     }
+  }
+
+  /** The agent session the extension named for this page (`bridge.agent`): an agent view of its own workspace. */
+  private agentTarget(required: true): { workspaceId: string; viewId: string };
+  private agentTarget(required: false): { workspaceId: string; viewId: string } | undefined;
+  private agentTarget(required: boolean): { workspaceId: string; viewId: string } | undefined {
+    const viewId = this.definition()?.agent;
+    const owner = viewId ? useWorkbenchStore.getState().workspaces.find((workspace) => workspace.views.some((view) => view.id === viewId && view.type === "agent")) : undefined;
+    const allowed = owner && (!this.scope.workspaceId || owner.id === this.scope.workspaceId);
+    if (!allowed || !viewId) {
+      if (required) throw new BridgeFailure(BRIDGE_ERRORS.failed, "This page has no agent session to work with.");
+      return undefined;
+    }
+    return { workspaceId: owner.id, viewId };
   }
 
   private async host(method: string, params: unknown, limits: RegExp[] | undefined): Promise<unknown> {
@@ -323,6 +347,27 @@ export class BridgeHost {
         const frame = this.frame();
         if (!frame) throw new BridgeFailure(BRIDGE_ERRORS.failed, "The preview isn't showing.");
         return { png: await frame.capture() };
+      }
+      // The page fills in the agent's composer; only the person (or the extension) sends it.
+      case "composer.setDraft": await services.commands.execute("agent.composer.setDraft", { ...this.agentTarget(true), ...parse(draftParams, params) }); return null;
+      case "composer.setContext": await services.commands.execute("agent.composer.setContext", { ...this.agentTarget(true), ...parse(contextParams, params) }); return null;
+      case "composer.focus": await services.commands.execute("agent.composer.focus", this.agentTarget(true)); return null;
+      case "composer.attach": {
+        const attach = parse(attachParams, params);
+        const target = this.agentTarget(true);
+        let name: string;
+        let bytes: Uint8Array;
+        if ("capture" in attach) {
+          const frame = this.frame();
+          if (!frame) throw new BridgeFailure(BRIDGE_ERRORS.failed, "The preview isn't showing.");
+          bytes = await frame.capture();
+          name = attach.name ?? "preview.png";
+        } else {
+          name = attach.name;
+          bytes = typeof attach.data === "string" ? new TextEncoder().encode(attach.data) : attach.data;
+        }
+        await services.commands.execute("agent.composer.attachBytes", { ...target, name, bytes });
+        return null;
       }
       default: throw new BridgeFailure(BRIDGE_ERRORS.methodNotFound, `${method} isn't available to this page.`);
     }

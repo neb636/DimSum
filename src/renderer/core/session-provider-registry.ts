@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { Registry } from "./registry";
-import type { AgentDeliveryResult, AgentModelSettings, AgentPromptRequest, AgentResume, AgentSessionStatus, AgentSessionSnapshot, PtySnapshot } from "../../shared/models";
+import type { AgentDeliveryResult, AgentModelSettings, AgentPromptRequest, AgentResume, AgentSessionStatus, AgentSessionSnapshot, PtySnapshot, AgentTurn } from "../../shared/models";
 
 export interface SessionCreateContext {
   workspacePath: string;
@@ -39,6 +39,8 @@ export interface AgentSessionController extends SessionController {
   sendPrompt: (request: AgentPromptRequest) => Promise<AgentDeliveryResult>;
   interrupt: () => void;
   onStatus: (listener: (status: AgentSessionStatus) => void) => () => void;
+  /** Calls `listener` with each turn the session has had so far, then with each change to one. */
+  onTurn: (listener: (turn: AgentTurn) => void) => () => void;
 }
 
 interface SessionProviderBase {
