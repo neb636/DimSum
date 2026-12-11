@@ -16,7 +16,7 @@ The first time DimSum writes a local file, it makes sure `.dimsum/.gitignore` ke
 
 Workspace files must be ordinary files inside the workspace. If `.dimsum`, or anything inside it, is a symbolic link, DimSum won't read from it or write to it.
 
-There are two layered configuration files: `instructions` and `settings`. A third, `quick-commands.json`, is yours alone and lives only in `~/.dimsum/`. The extensions folders `~/.dimsum/extensions/` and `<workspace>/.dimsum/extensions/` follow the same split. See [Extensions](/extend/).
+There are three layered configuration files: `instructions`, `settings` and `tasks`. A third, `quick-commands.json`, is yours alone and lives only in `~/.dimsum/`. The extensions folders `~/.dimsum/extensions/` and `<workspace>/.dimsum/extensions/` follow the same split. See [Extensions](/extend/).
 
 DimSum watches these files. Edits you make in an editor, or that come in with `git pull`, show up straight away. A file that isn't valid JSON, or doesn't match the format, is reported in the app and isn't used until it is fixed.
 
@@ -113,6 +113,41 @@ Small switches that layer the same way.
 - **Your own extension** (`user:<name>`) runs in every workspace, so only `~/.dimsum/settings.json` turns it off. Listing it in a workspace's file has no effect.
 
 The Extensions panel writes the right file for you.
+
+## tasks.json
+
+The [tasks](/guide/tasks) a workspace's extensions may run. A task in a later layer replaces one with the same id. DimSum runs a task only in a trusted workspace, and asks you to allow each new or changed task, whichever file it is in.
+
+```json
+{
+  "version": 1,
+  "tasks": {
+    "voice.record": {
+      "label": "Record voice lines",
+      "command": ["node", "scripts/generate-voice.mjs", "--only=${place}"],
+      "args": { "place": { "type": "string", "pattern": "[a-z-]+" } },
+      "secrets": ["OPENAI_API_KEY"],
+      "confirm": { "reason": "Spends money (OpenAI)." },
+      "outputs": ["public/audio/**/*.mp3"]
+    }
+  }
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `command` | yes | The program and its arguments as a list, never run through a shell. `${name}` fills in an argument. |
+| `label`, `description` | no | What you see. The label defaults to the task's id. |
+| `args` | no | Each argument's type and limits: `string` (with `pattern`, `enum`, lengths), `number`, `integer`, `boolean` or `array` of strings, plus `default`, `optional` and `description`. |
+| `cwd` | no | A folder inside the workspace to run in. |
+| `secrets` | no | Names of [secrets](/guide/tasks#secrets) the task gets as environment variables. |
+| `confirm` | no | `{ "reason": "…" }`: ask before every run, with this reason. |
+| `before` | no | Ids of tasks to run first. |
+| `outputs` | no | Globs of the files the task writes; a finished run lists the ones it changed. |
+| `concurrency` | no | `single` (the default), `queue` or `parallel`. |
+| `notify` | no | `when-unseen` (the default), `always` or `never`. |
+
+A field DimSum doesn't know makes the file invalid, so a misspelled `confirm` can't be silently ignored. The full format is in the [SDK guide](/extend/sdk#tasks-and-secrets).
 
 ## quick-commands.json
 

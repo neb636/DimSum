@@ -54,6 +54,7 @@ const sidebar: DefaultTheme.SidebarItem[] = [
     page("Source control", "/guide/source-control"),
     page("AI usage and resources", "/guide/ai-usage-resources"),
     page("Menu bar and quick commands", "/guide/quick-commands"),
+    page("Tasks and secrets", "/guide/tasks"),
     page("Workspace trust", "/guide/trust"),
   ] },
   { text: "Configure", items: [

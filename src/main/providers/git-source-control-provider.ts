@@ -663,6 +663,12 @@ export class GitSourceControlProvider implements SourceControlProvider {
     });
   }
 
+  /** The main checkout's folder, from the common git dir every worktree shares (a bare repository's is the dir itself). */
+  async repository(root: string): Promise<string> {
+    const common = await realpath(path.resolve(root, (await this.git(root, ["rev-parse", "--git-common-dir"])).trim()));
+    return path.basename(common) === ".git" ? path.dirname(common) : common;
+  }
+
   async head(root: string): Promise<CheckoutHead> {
     const [branch, commit] = await Promise.all([
       this.git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]).then((output) => output.trim(), () => ""),

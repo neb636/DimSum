@@ -86,6 +86,23 @@ export async function endProcessTree(pid: number, fallback: () => void, graceMs 
   for (const item of tree) signal(item, "SIGKILL");
 }
 
+/**
+ * Ends processes found earlier (`subtree` before a signal) that are still alive: SIGHUP, then SIGKILL after the grace.
+ * For descendants that left the leader's group and were re-parented once it exited, where a walk from it finds nothing.
+ */
+export async function endProcesses(pids: number[], graceMs = KILL_GRACE_MS): Promise<void> {
+  if (process.platform === "win32") return;
+  const alive = () => pids.filter((pid) => pid > 0 && signal(pid, 0));
+  if (!alive().length) return;
+  for (const pid of alive()) signal(pid, "SIGHUP");
+  const deadline = Date.now() + graceMs;
+  while (Date.now() < deadline) {
+    await sleep(100);
+    if (!alive().length) return;
+  }
+  for (const pid of alive()) signal(pid, "SIGKILL");
+}
+
 /** Background CLI helpers run in their own groups so wrapper processes cannot strand children. */
 export function killBackgroundProcess(child: ChildProcess): void {
   if (!child.pid) return;

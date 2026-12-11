@@ -174,7 +174,8 @@ export function handle(channel: string, listener: (event: Electron.IpcMainInvoke
   });
 }
 
-export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSessionManager, workspace: WorkspaceServices, attachments: PromptAttachments, resources: ResourceMonitor, agentProviders: readonly AgentProviderAdapter[], internalAi: InternalAiService): void {
+/** `folderRuntimes`: other things running in workspace folders (task runs), ended with the folder's worktree. */
+export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSessionManager, workspace: WorkspaceServices, attachments: PromptAttachments, resources: ResourceMonitor, agentProviders: readonly AgentProviderAdapter[], internalAi: InternalAiService, folderRuntimes: { terminateIn: (folder: string) => Promise<void> }[] = []): void {
   resolveExecutionRoot = (root) => workspace.roots.resolve(root);
   handle(IPC.revokeExecutionTrust, () => revokeExecutionTrust());
   handle(IPC.appSetTheme, (_event, input) => {
@@ -467,7 +468,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     // Nothing may still be running there, or writing into it, as the folder goes: the renderer has already closed its
     // tabs, and this waits until their processes are gone.
     const folder = await fs.realpath(match.path);
-    await Promise.all([ptyManager.terminateIn(folder), agentSessionManager.terminateIn(folder), ptyManager.terminateIn(match.path), agentSessionManager.terminateIn(match.path)]);
+    await Promise.all([ptyManager, agentSessionManager, ...folderRuntimes].flatMap((owner) => [owner.terminateIn(folder), owner.terminateIn(match.path)]));
     await workspace.sourceControl.removeWorktree(allowed, match.path, Boolean(force));
   });
   handle(IPC.sourceControlRemoveUnusedWorktree, async (_event, input: unknown) => {
@@ -478,7 +479,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     if (!isWorkspaceTrusted(allowed)) return false;
     const match = await listedWorktree(allowed, requested);
     const folder = await fs.realpath(match.path);
-    await Promise.all([ptyManager.terminateIn(folder), agentSessionManager.terminateIn(folder), ptyManager.terminateIn(match.path), agentSessionManager.terminateIn(match.path)]);
+    await Promise.all([ptyManager, agentSessionManager, ...folderRuntimes].flatMap((owner) => [owner.terminateIn(folder), owner.terminateIn(match.path)]));
     // An agent conversation there, even one from before the app last started, is work worth keeping the checkout for.
     if (await hasConversations(agentProviders, [...new Set([match.path, folder])])) return false;
     return workspace.sourceControl.removeUnusedWorktree(allowed, match.path);

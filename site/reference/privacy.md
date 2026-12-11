@@ -15,6 +15,9 @@ DimSum itself connects to the network only to read your [plan usage](/guide/ai-u
 | Workspaces you trusted | `execution-trust.json` in your profile |
 | Your instructions, settings, quick commands and extensions | `~/.dimsum/` |
 | The output of each quick command's last run | `quick-commands/<id>.log` in your profile |
+| Secrets for tasks, encrypted with the system's key store | `secrets.json` in your profile |
+| Task commands you allowed, per repository | `task-approvals.json` in your profile |
+| The output of recent task runs (secret values replaced) | `tasks/<run>.log` in your profile; the newest 200 are kept |
 | A workspace's shared and local configuration | `<workspace>/.dimsum/` |
 | Agent conversations | Wherever each CLI keeps them, managed by the CLI |
 

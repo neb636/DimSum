@@ -1,7 +1,9 @@
 import { createElement, useCallback, type ComponentType } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type {
-  Disposable, ExtensionContext, ExtensionDefinition, ExtensionFiles, ExtensionInfo, ExtensionSourceControl, FileChanges, ViewComponentProps,
+  Disposable, ExtensionContext, ExtensionDefinition, ExtensionFiles, ExtensionInfo, ExtensionSecrets, ExtensionSourceControl, ExtensionTasks, FileChanges,
+  TaskRun, ViewComponentProps,
 } from "@dimsum/sdk";
 import { services } from "../core/services";
 import { errorMessage } from "../core/errors";
@@ -11,6 +13,11 @@ import { watchWorkspace } from "../core/workspace-watch";
 import { globMatcher } from "../../shared/glob";
 import { guarded, guardedIcon, guardedNode } from "./ExtensionBoundary";
 import { LocalPreview } from "../ui/LocalPreview";
+import { SECRET_NAME_PATTERN } from "../../shared/tasks";
+import { rememberTaskRun, useTaskRuns, waitForTaskRun } from "../features/tasks/task-store";
+import { openTaskRun } from "../features/tasks/task-views";
+import { TaskOutput } from "../features/tasks/TaskOutput";
+import { requestSecret } from "../features/secrets/secret-requests";
 
 /** One extension as the host knows it: running, or failed with the reason. */
 export interface ExtensionRecord {
@@ -59,6 +66,8 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
     status: () => window.workbench.sourceControl.status(root),
     original: (path, base = "head") => window.workbench.sourceControl.fileAt(root, path, base),
   } : undefined;
+  const tasks = root && info.workspaceId ? workspaceTasks(info.id, root, info.workspaceId) : undefined;
+  const secrets = root ? workspaceSecrets(root) : undefined;
   // Live statuses this extension's views published: they outlive the components, so they go with the view or the extension.
   const statuses = new Set<string>();
   if (!builtin) {
@@ -141,10 +150,62 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
       const added = (Array.isArray(guards) ? guards : [guards]).map((guard) => track(services.sendGuards.register({ ...guard, id: owned(guard.id) }, scope)));
       return once(() => added.forEach((guard) => guard.dispose()));
     },
-    events: { on: (name, handler) => { const subscription = services.events.on(name, handler); return track(() => subscription.dispose()); } },
+    events: { on: (name, handler) => {
+      // A workspace extension hears about its own folder's task runs only.
+      const scoped = root && name.startsWith("task.") ? ((event: Parameters<typeof handler>[0]) => {
+        const where = "run" in event ? (event.run as TaskRun).root : (event as { root?: string }).root;
+        if (where === root) handler(event);
+      }) as typeof handler : handler;
+      const subscription = services.events.on(name, scoped);
+      return track(() => subscription.dispose());
+    } },
     files,
     sourceControl,
-    ui: { LocalPreview },
+    tasks,
+    secrets,
+    ui: { LocalPreview, TaskOutput: ({ runId }) => createElement(TaskOutput, { runId, workspaceId: info.workspaceId }) },
+  };
+}
+
+/** A workspace extension's tasks: the ones its folder declares, run there, and only that folder's runs. */
+function workspaceTasks(extensionId: string, root: string, workspaceId: string): ExtensionTasks {
+  const mine = (run: TaskRun | undefined) => run?.root === root ? run : undefined;
+  const runsOf = (runs: Record<string, TaskRun>, taskId?: string) =>
+    Object.values(runs).filter((run) => run.root === root && (!taskId || run.taskId === taskId)).sort((a, b) => a.createdAt - b.createdAt);
+  const own = (runId: string) => {
+    const run = mine(useTaskRuns.getState().runs[runId]);
+    if (!run) throw new Error("That run isn't one of this workspace's.");
+    return run;
+  };
+  return {
+    definitions: () => window.workbench.tasks.definitions(root),
+    run: async (taskId, args = {}, options) => {
+      const run = await window.workbench.tasks.run(root, taskId, args, { kind: "extension", id: extensionId });
+      rememberTaskRun(run);
+      if (options?.show) openTaskRun(workspaceId, run);
+      return run;
+    },
+    get: (runId) => mine(useTaskRuns.getState().runs[runId]),
+    list: (taskId) => runsOf(useTaskRuns.getState().runs, taskId),
+    wait: async (runId) => { own(runId); return waitForTaskRun(runId); },
+    cancel: async (runId) => { own(runId); await window.workbench.tasks.cancel(runId); },
+    open: (runId) => openTaskRun(workspaceId, own(runId)),
+    useRun: (runId) => useTaskRuns((state) => runId ? mine(state.runs[runId]) : undefined),
+    useRuns: (taskId) => useTaskRuns(useShallow((state) => runsOf(state.runs, taskId))),
+  };
+}
+
+/** A workspace extension's secrets: names and whether each is set, the app's own field to set one, and delete. */
+function workspaceSecrets(root: string): ExtensionSecrets {
+  const checked = (name: string) => { if (!SECRET_NAME_PATTERN.test(name)) throw new Error(`${name} isn't a secret name: use letters, digits and underscores.`); return name; };
+  return {
+    status: async (names) => {
+      const { secrets } = await window.workbench.secrets.status(root);
+      if (!names) return secrets.filter((secret) => secret.tasks.length).map(({ name, set }) => ({ name, set }));
+      return names.map((name) => ({ name, set: secrets.some((secret) => secret.name === name && secret.set) }));
+    },
+    set: async (name) => requestSecret(root, checked(name)),
+    delete: (name) => window.workbench.secrets.delete(root, checked(name)),
   };
 }
 

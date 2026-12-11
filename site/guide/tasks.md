@@ -1,0 +1,28 @@
+# Tasks and secrets
+
+A **task** is a program a workspace declares that DimSum may run for you: a script that records audio, renders a video, or runs the checks. Workspace extensions put tasks behind their buttons; the task runs in its own terminal, with live output and progress, and you can cancel it. Tasks are declared in [`tasks.json`](/configure/config-files#tasks-json); extension authors read [Tasks and secrets](/extend/sdk#tasks-and-secrets) in the SDK guide.
+
+## Running a task
+
+When an extension starts a task, DimSum checks it first:
+
+- The workspace must be [trusted](/guide/trust).
+- The first time a task runs, DimSum shows you the exact command, the folder it runs in, the names of the secrets it gets and which `tasks.json` it comes from, and asks you to allow it. It asks again only when the task's command, folder or secrets change, for example after a pull or an agent's edit, and shows what the command was before. Your answer is remembered for the repository and all its worktrees. This holds for your own files too (`~/.dimsum/tasks.json` and `.dimsum/tasks.local.json`), since an agent can edit those as easily as the checked-in one.
+- A task marked with a reason, such as one that spends money, asks every time it runs, with that reason.
+
+These questions are system dialogs. Extensions, pages and agents can't answer them for you.
+
+A run shows in its own tab: the command, a progress bar when the task reports one, its output with colours, and the files it changed. **Cancel** stops it (it gets Ctrl+C first, then everything it started is ended); **Run again** starts it once more with the same arguments; the file button opens its full log. Runs carry on while you switch tabs, close the run's tab, or reload the window, and DimSum shows a notification when one you asked for finishes while you weren't watching. Quitting DimSum stops every run.
+
+Each worktree runs tasks in its own folder, so two worktrees of the same repository can each run one at the same time.
+
+## Secrets
+
+Many scripts need API keys. Rather than keep them in a `.env` file in every worktree, set them once per repository in **Settings ▸ Secrets**:
+
+- The section lists the secret names the workspace's tasks use, whether each is set, and which tasks use it.
+- **Set** (the pencil) opens a masked field. **Add secret** stores one under a name you choose.
+- **Import from .env…** reads a `.env` file you pick and stores the values of the names the tasks use. Nothing else in the file is kept. As in the `dotenv` package, `#` starts a comment unless the value is in quotes, so quote a value that contains one.
+- Delete a secret with the bin.
+
+Secrets are shared by the repository's own checkout and all its worktrees. They are encrypted with your system's key store (the macOS Keychain) and can't be shown again, only replaced. A task gets only the secrets it lists, as environment variables, and their values are replaced with `••••NAME` in its output and log. Extensions and agents never see a value. A task that needs a secret that isn't set stops before it starts and says which one is missing.
