@@ -1,12 +1,12 @@
 import { app, BrowserWindow, dialog, Notification, shell } from "electron";
 import path from "node:path";
 import { mergeTaskLayers, TASKS_IPC, taskDefinitionsRequestSchema, taskResizeSchema, taskRunIdSchema, taskRunRequestSchema, type TasksFile } from "../../shared/tasks";
-import type { TaskDefinitions, TaskEvent, TaskLayer, TaskRequester, TaskRun } from "../../shared/task-types";
+import type { TaskDefinitions, TaskEvent, TaskInfo, TaskLayer, TaskRequester, TaskRun } from "../../shared/task-types";
 import { readLayers } from "../config-layers";
 import { handle } from "../ipc";
 import type { WorkspaceRoots } from "../workspace-files";
 import { authorizeWorkspaceExecution } from "../workspace-trust";
-import { TaskApprovals } from "./approvals";
+import { TaskApprovals, type ApprovedCommand } from "./approvals";
 import { pruneTaskLogs, TaskService, type TaskConfirmation } from "./task-service";
 
 export interface TasksHost {
@@ -37,6 +37,16 @@ const LAYER_FILES: Record<TaskLayer, string> = { user: "~/.dimsum/tasks.json", w
 const shown = (token: string) => /^[\w@%+=:,./-]+$/.test(token) ? token : `'${token.replace(/'/g, "'\\''")}'`;
 const requester = (by: TaskRequester) => by.kind === "person" ? "you" : `the extension ${by.id}`;
 
+/** What changed in a task since the person allowed it, with what it was. */
+function changes(task: TaskInfo, previous: ApprovedCommand, folder: (cwd: string | undefined) => string): string {
+  const was = [
+    task.command.join("\0") !== previous.command.join("\0") ? `the command was ${previous.command.map(shown).join(" ")}` : "",
+    (task.cwd ?? "") !== (previous.cwd ?? "") ? `it ran in ${folder(previous.cwd)}` : "",
+    [...task.secrets].sort().join() !== previous.secrets.join() ? `its secrets were ${previous.secrets.join(", ") || "none"}` : "",
+  ].filter(Boolean);
+  return `Changed since you allowed it: ${was.join("; ")}.`;
+}
+
 /**
  * The shell's question before a task runs, in a system dialog the window can't draw over or answer for the person.
  * It shows every program the run will start, each with its folder and the secrets it gets, says which commands are
@@ -46,17 +56,21 @@ async function confirmRun({ run, steps }: TaskConfirmation): Promise<boolean> {
   const main = steps.at(-1)!;
   const changed = steps.filter((step) => step.approval);
   const reasons = steps.flatMap((step) => step.task.confirm ? [step.task.confirm.reason] : []);
+  const folder = (cwd: string | undefined) => path.join(run.root, cwd ?? "");
+  // One folder line for the run when every step shares it; otherwise each step says where it runs.
+  const oneFolder = steps.every((step) => folder(step.task.cwd) === folder(main.task.cwd));
   const lines = steps.map((step) => {
     const notes = [
-      step.approval ? (step.approval.previous ? `Changed since you allowed it; it was: ${step.approval.previous.command.map(shown).join(" ")}` : `New in ${LAYER_FILES[step.task.layer]}.`) : "",
+      step.approval ? (step.approval.previous ? changes(step.task, step.approval.previous, folder) : `New in ${LAYER_FILES[step.task.layer]}.`) : "",
       step.task.secrets.length ? `Secrets: ${step.task.secrets.join(", ")}` : "",
+      oneFolder ? "" : `In ${folder(step.task.cwd)}`,
     ].filter(Boolean);
     return [`${step.task.label}${steps.length > 1 ? ` (${step === main ? "asked for" : "runs first"})` : ""}:`, `  ${step.command.map(shown).join(" ")}`, ...notes.map((note) => `  ${note}`)].join("\n");
   });
   const detail = [
     ...reasons,
     lines.join("\n\n"),
-    `In ${path.join(run.root, main.task.cwd ?? "")}`,
+    oneFolder ? `In ${folder(main.task.cwd)}` : "",
     `Asked by ${requester(run.startedBy)}.`,
     changed.length ? "Allowed commands are remembered for this repository until they change." : "",
   ].filter(Boolean).join("\n\n");

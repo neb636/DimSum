@@ -236,7 +236,7 @@ try {
   const where = await finished((await ctxRun("qa.where")).id);
   assert.equal(where.state, "succeeded");
   asked = await taskDialogs();
-  assert.match(asked.at(-1).detail, /Changed since you allowed it; it was: node -e .*v1/);
+  assert.match(asked.at(-1).detail, /Changed since you allowed it: the command was node -e .*v1/);
   assert.match(await output(where.id), /v2/);
 
   // confirm: asked every time with its `before` task; declined, nothing runs.
@@ -280,6 +280,8 @@ try {
     "qa.use-b": { command: ["node", "-e", "console.log('b')"], before: ["qa.build"], notify: "never" },
     "qa.broken": { label: "Broken", command: ["node", "-e", "0"], cwd: "no-such-folder", notify: "never" },
     "qa.after-broken": { command: ["node", "-e", "0"], before: ["qa.broken"], notify: "never" },
+    "qa.in-scripts": { label: "In scripts", command: ["node", "-e", "0"], cwd: "scripts", notify: "never" },
+    "qa.after-scripts": { label: "After scripts", command: ["node", "-e", "0"], before: ["qa.in-scripts"], notify: "never" },
     "qa.here": { command: ["node", "-e", "console.log('here=' + process.cwd())"], cwd: ".", notify: "never" },
     "qa.stamp": {
       command: ["node", "-e", "setTimeout(() => { require('fs').mkdirSync('stamps', { recursive: true }); require('fs').writeFileSync('stamps/' + process.argv[1] + '.txt', 'x'); }, 300)", "${name}"],
@@ -289,6 +291,11 @@ try {
   const local = await finished((await ctxRun("qa.mine")).id);
   assert.equal(local.state, "succeeded");
   assert.match((await taskDialogs()).at(-1).detail, /New in your \.dimsum\/tasks\.local\.json/);
+
+  // A `before` task with its own folder: the question shows where each step runs.
+  assert.equal((await finished((await ctxRun("qa.after-scripts")).id)).state, "succeeded");
+  const steps = (await taskDialogs()).at(-1).detail;
+  assert.ok(steps.includes(`In ${join(repo, "scripts")}`) && steps.includes(`In ${repo}`), steps);
 
   // cwd "." is the workspace folder itself.
   const here = await finished((await ctxRun("qa.here")).id);
