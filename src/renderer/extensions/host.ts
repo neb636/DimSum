@@ -148,6 +148,11 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
   };
 }
 
+/** The most paths `files.exists` takes at once (`fileExistsSchema`). */
+const EXISTS_BATCH = 200;
+/** Above this many matching paths in one batch, a watch reports `unknown` instead of naming them. */
+const WATCH_DETAIL_LIMIT = 2_000;
+
 /** A workspace extension's files: everything relative to its own workspace folder (a worktree's own, in a worktree). */
 function workspaceFiles(extensionId: string, root: string, track: (dispose: () => void) => Disposable): ExtensionFiles {
   const api = window.workbench.files;
@@ -181,11 +186,15 @@ function workspaceFiles(extensionId: string, root: string, track: (dispose: () =
       let stopped = false;
       // Batches are sorted out one after another, so a listener never hears about a later change before an earlier one.
       let queue = Promise.resolve();
+      const unknown: FileChanges = { changed: [], deleted: [], unknown: true };
       const sort = async (paths: string[]): Promise<FileChanges | undefined> => {
-        if (paths.includes("")) return { changed: [], deleted: [], unknown: true };
+        if (paths.includes("")) return unknown;
         const relevant = paths.filter((path) => path !== ".git" && matches(path));
         if (!relevant.length) return undefined;
-        const existing = new Set(await api.exists(root, relevant));
+        // A checkout or an install changes files by the thousand: say so rather than look at each.
+        if (relevant.length > WATCH_DETAIL_LIMIT) return unknown;
+        const batches = Array.from({ length: Math.ceil(relevant.length / EXISTS_BATCH) }, (_, index) => relevant.slice(index * EXISTS_BATCH, (index + 1) * EXISTS_BATCH));
+        const existing = new Set((await Promise.all(batches.map((batch) => api.exists(root, batch)))).flat());
         const others = relevant.filter((path) => !existing.has(path));
         // `exists` answers for files only: anything else still there is a folder the system named.
         const found = await Promise.all(others.map((path) => stat(path).catch(() => null)));
@@ -194,7 +203,11 @@ function workspaceFiles(extensionId: string, root: string, track: (dispose: () =
       };
       const stop = watchWorkspace(root, (event) => {
         queue = queue.then(async () => {
-          const changes = await sort(event.paths);
+          // When the changes can't be sorted out, the listener still hears that something changed.
+          const changes = await sort(event.paths).catch((error: unknown) => {
+            console.warn(`Extension ${extensionId}: couldn't sort out a file change:`, error);
+            return unknown;
+          });
           if (changes && !stopped) listener(changes);
         }).catch((error: unknown) => console.error(`Extension ${extensionId}: a file watch listener failed:`, error));
       });

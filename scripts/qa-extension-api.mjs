@@ -55,9 +55,14 @@ export default defineExtension({
         <button type="button" onClick={() => setStatus({ label: "Probing", tone: "working" })}>Work</button>
         <button type="button" onClick={() => {
           const handle = ctx.notifications.show({ title: "Recording lines", body: "0 of 4", progress: 0, actions: [{ label: "Stop recording", run: () => record("stopped", true) }] });
-          record("notified", true);
+          (window as unknown as { probeHandle?: unknown }).probeHandle = handle;
           setTimeout(() => handle.update({ body: "2 of 4", progress: 0.5 }), 100);
         }}>Notify</button>
+        <button type="button" onClick={() => {
+          // A lasting notification that finishes: given a timeout now, it goes by itself.
+          const handle = (window as unknown as { probeHandle: { update: (patch: object) => void } }).probeHandle;
+          handle.update({ body: "All 4 recorded", tone: "success", progress: undefined, actions: [], timeout: 5000 });
+        }}>Finish</button>
       </div>;
     }
     ctx.views.register({ id: "probe.view", label: "Probe", description: "QA view.", icon: Icon, component: ProbeView, listInSidebar: true });
@@ -158,6 +163,10 @@ try {
   const batches = await probe("batches");
   assert.ok(batches.every((batch) => [...batch.changed, ...batch.deleted].every((path) => path === "assets/model.bin")), JSON.stringify(batches));
   assert.ok(batches.some((batch) => batch.changed.includes("assets/model.bin")));
+  // More files at once than one existence check takes: every one is still reported.
+  await page.evaluate(() => { window.probe.batches = []; });
+  await Promise.all(Array.from({ length: 250 }, (_, index) => writeFile(join(repo, "assets", `bulk-${index}.bin`), "x")));
+  await until(async () => new Set((await probe("batches")).flatMap((batch) => batch.changed)).size === 250, "250 created files");
 
   // View state, title and status.
   await page.locator(".qa-probe").getByRole("button", { name: "Add one", exact: true }).click();
@@ -179,6 +188,13 @@ try {
   await toast.getByRole("button", { name: "Stop recording" }).click();
   await toast.waitFor({ state: "detached" });
   assert.equal(await probe("stopped"), true);
+  await page.locator(".qa-probe").getByRole("button", { name: "Notify", exact: true }).click();
+  await toast.getByText("2 of 4").waitFor();
+  await page.locator(".qa-probe").getByRole("button", { name: "Finish", exact: true }).click();
+  await toast.getByText("All 4 recorded").waitFor();
+  // Move the pointer off it: React Aria pauses a toast's clock while it is hovered.
+  await page.mouse.move(5, 5);
+  await toast.waitFor({ state: "detached", timeout: 12_000 });
 
   // A reload keeps the saved state and drops the status the old version published.
   await page.evaluate(() => { window.probe.ready = false; });

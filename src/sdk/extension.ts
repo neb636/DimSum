@@ -107,7 +107,7 @@ export interface NotificationOptions {
   system?: boolean;
 }
 
-/** A notification already shown: change it as work moves on, or close it. */
+/** A notification already shown: change it as work moves on (a new `timeout` starts its clock again), or close it. */
 export interface NotificationHandle extends Disposable {
   update(patch: Partial<Omit<NotificationOptions, "system">>): void;
   close(): void;

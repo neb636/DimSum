@@ -21,18 +21,28 @@ export function showNotification(options: NotificationOptions, onClosed?: () => 
   const { system, ...shown } = options;
   useNotifications.setState({ [id]: shown });
   const lasting = options.progress !== undefined || Boolean(options.actions?.length);
-  const timeout = options.timeout ?? (lasting ? 0 : 6000);
   let closed = false;
+  let requeueing = false;
   const forget = () => {
+    if (requeueing) return;
     closed = true;
     useNotifications.setState((state) => { const rest = { ...state }; delete rest[id]; return rest; }, true);
     onClosed?.();
   };
-  const key = notificationQueue.add(id, { ...(timeout > 0 ? { timeout } : {}), onClose: forget });
+  // The queue sets a toast's clock once, when it is added: a new timeout means adding it again.
+  const enqueue = (timeout: number) => notificationQueue.add(id, { ...(timeout > 0 ? { timeout } : {}), onClose: forget });
+  let key = enqueue(options.timeout ?? (lasting ? 0 : 6000));
   if (system && !document.hasFocus()) window.workbench.app.notify({ title: options.title, body: options.body });
   const close = () => { if (!closed) notificationQueue.close(key); };
   return {
-    update: (patch) => { if (!closed) useNotifications.setState((state) => ({ [id]: { ...state[id]!, ...patch } })); },
+    update: (patch) => {
+      if (closed) return;
+      useNotifications.setState((state) => ({ [id]: { ...state[id]!, ...patch } }));
+      if (patch.timeout === undefined) return;
+      requeueing = true;
+      try { notificationQueue.close(key); } finally { requeueing = false; }
+      key = enqueue(patch.timeout);
+    },
     close,
     dispose: close,
   };
