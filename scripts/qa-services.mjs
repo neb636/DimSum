@@ -316,6 +316,19 @@ try {
     await tab.getByRole("button", { name: "Share on network…" }).waitFor();
     await page.getByRole("tab", { name: "Lab", exact: true }).click();
     await until(async () => (await inPage(() => document.getElementById("mode").textContent)) === "bridge Services QA", "the lab again");
+    // Shared, then tasks.json stops allowing it: the next start is on this computer only.
+    await page.evaluate(() => window.qa.qa.services.setLan("web", true));
+    await until(async () => (await serviceIn(repo, "web"))?.lan === true && (await serviceIn(repo, "web")).state === "ready", "sharing again");
+    const declared = await readFile(join(repo, ".dimsum", "tasks.json"), "utf8");
+    const withoutLan = JSON.parse(declared);
+    delete withoutLan.tasks.web.lan;
+    await writeFile(join(repo, ".dimsum", "tasks.json"), JSON.stringify(withoutLan));
+    const unshared = await page.evaluate(() => window.qa.qa.services.restart("web"));
+    assert.equal(unshared.lan, false);
+    assert.equal(unshared.lanAllowed, false);
+    await until(async () => (await serviceIn(repo, "web"))?.state === "ready", "the server back on this computer");
+    assert.equal((await health((await serviceIn(repo, "web")).url)).host, "127.0.0.1");
+    await writeFile(join(repo, ".dimsum", "tasks.json"), declared);
   } else {
     assert.match(await failure(page.evaluate(() => window.qa.qa.services.setLan("web", true))), /isn't on a local network/);
   }

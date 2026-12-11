@@ -54,6 +54,11 @@ export class ServiceManager {
   private readonly entries = new Map<string, Entry>();
   /** Entries being created, so two acquires at once share one. */
   private readonly creating = new Map<string, Promise<Entry>>();
+  /**
+   * Goes up each time a window's leases are released (a reload keeps its webContents id), so an acquire that was still
+   * reading tasks.json for the page that went takes no lease.
+   */
+  private readonly epochs = new Map<number, number>();
 
   constructor(private readonly host: ServiceManagerHost) {}
 
@@ -63,7 +68,9 @@ export class ServiceManager {
 
   /** Holds the service for a window, starting it when it isn't starting or ready. */
   async acquire(root: string, serviceId: string, owner: number, startedBy: TaskRequester): Promise<{ leaseId: string; service: ServiceState }> {
+    const epoch = this.epochs.get(owner) ?? 0;
     const entry = await this.entry(root, serviceId);
+    if ((this.epochs.get(owner) ?? 0) !== epoch) throw new Error("The page that asked for the service has gone.");
     clearTimeout(entry.grace);
     entry.grace = undefined;
     const leaseId = randomUUID();
@@ -85,6 +92,7 @@ export class ServiceManager {
 
   /** A window reloaded or closed: its leases end. */
   releaseOwner(owner: number): void {
+    this.epochs.set(owner, (this.epochs.get(owner) ?? 0) + 1);
     for (const entry of this.entries.values()) {
       const before = entry.leases.size;
       for (const [leaseId, holder] of entry.leases) if (holder === owner) entry.leases.delete(leaseId);
@@ -195,6 +203,11 @@ export class ServiceManager {
     try {
       // Read again: tasks.json may have changed since the service was last started.
       entry.task = await this.service(entry.state.root, entry.state.serviceId);
+      // tasks.json may no longer allow sharing: then it goes back to this computer only.
+      if (!entry.task.service?.lan && (entry.state.lan || entry.host !== LOOPBACK)) {
+        entry.host = LOOPBACK;
+        entry.state.lan = false;
+      }
       const port = (entry.state.port && await freePort(entry.host, entry.state.port)) || await freePort(entry.host, 0);
       if (!port) throw new Error("No free port was found.");
       const url = serviceUrl(entry.task.service!.url, port);
