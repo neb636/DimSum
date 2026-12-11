@@ -62,9 +62,13 @@ interface Entry {
   end: () => void;
   /** The `before` run going on for this one. */
   childId?: string;
+  /** Its place among `queue` runs of the task in the folder, taken when it was asked for. */
+  turn?: Turn;
   log?: WriteStream;
   logBytes: number;
 }
+
+interface Turn { ready: Promise<void>; release: () => void }
 
 const COLS = 120;
 const ROWS = 30;
@@ -110,7 +114,11 @@ export class TaskService {
     }
     if ([...this.entries.values()].filter((entry) => isTaskRunActive(entry.run)).length >= ACTIVE_LIMIT) throw new Error("Too many tasks are running. Wait for some to finish.");
     const entry = this.create(steps.at(-1)!, root, startedBy, "awaiting-approval");
-    void this.execute(entry, steps).catch((error: unknown) => this.finish(entry, "failed", { error: error instanceof Error ? error.message : String(error) }));
+    // Queued runs go in the order they were asked for, whichever is approved first.
+    if (task.concurrency === "queue") entry.turn = this.takeTurn(root, task.id);
+    void this.execute(entry, steps)
+      .catch((error: unknown) => this.finish(entry, "failed", { error: error instanceof Error ? error.message : String(error) }))
+      .finally(() => entry.turn?.release());
     return { ...entry.run };
   }
 
@@ -225,6 +233,10 @@ export class TaskService {
     }
     if (entry.cancelled) return;
     this.setState(entry, "queued");
+    // A `queue` run waits for its turn before anything else, so its baseline and changed files leave out earlier runs'.
+    // The turn is let go when `execute` ends (see `request`).
+    if (entry.turn) await this.awaitTurn(entry, entry.turn);
+    if (entry.cancelled) return;
     const baseline = await snapshotOutputs(root, entry.task.outputs);
     for (const step of steps.slice(0, -1)) {
       // Cancelled meanwhile: `cancel` has finished this run, so nothing more starts for it.
@@ -236,11 +248,8 @@ export class TaskService {
         return;
       }
     }
-    const release = entry.task.concurrency === "queue" ? await this.waitTurn(entry) : undefined;
-    try {
-      if (entry.cancelled) return;
-      await this.spawn(entry, values, baseline);
-    } finally { release?.(); }
+    if (entry.cancelled) return;
+    await this.spawn(entry, values, baseline);
   }
 
   /** The active run of a task in a folder, whether asked for or run first for another: what `single` allows one of. */
@@ -262,31 +271,38 @@ export class TaskService {
     }
     const child = this.create(step, root, entry.run.startedBy, "queued", entry.run.id);
     entry.childId = child.run.id;
+    const turn = step.task.concurrency === "queue" ? this.takeTurn(root, step.task.id) : undefined;
     try {
-      const release = step.task.concurrency === "queue" ? await this.waitTurn(child) : undefined;
-      try { await this.spawn(child, values); } finally { release?.(); }
+      if (turn) await this.awaitTurn(child, turn);
+      await this.spawn(child, values);
     } catch (error) {
       this.finish(child, "failed", { error: error instanceof Error ? error.message : String(error) });
     } finally {
+      turn?.release();
       entry.childId = undefined;
     }
     return child.run.state === "succeeded";
   }
 
-  /** Waits until earlier `queue` runs of the same task in the same folder are done; returns what lets the next go. */
-  private async waitTurn(entry: Entry): Promise<() => void> {
-    const key = `${entry.run.root}\0${entry.run.taskId}`;
+  /** Takes the next place after earlier `queue` runs of a task in a folder: `ready` once they are done, `release` lets the next go. */
+  private takeTurn(root: string, taskId: string): Turn {
+    const key = `${root}\0${taskId}`;
     const previous = this.turns.get(key) ?? Promise.resolve();
     let release!: () => void;
     const mine = new Promise<void>((resolve) => { release = resolve; });
     const turn = previous.then(() => mine);
     this.turns.set(key, turn);
     void turn.then(() => { if (this.turns.get(key) === turn) this.turns.delete(key); });
+    return { ready: previous, release };
+  }
+
+  /** Waits for the turn, or until the run is cancelled. */
+  private async awaitTurn(entry: Entry, turn: Turn): Promise<void> {
+    if (entry.cancelled) return;
     await new Promise<void>((resolve) => {
       entry.wake.add(resolve);
-      void previous.then(resolve);
+      void turn.ready.then(resolve);
     });
-    return release;
   }
 
   /** Starts the task's program in a PTY and resolves when it has exited and the run is finished. */
@@ -362,7 +378,7 @@ export class TaskService {
   private async folder(root: string, relative: string): Promise<string> {
     const base = await fs.realpath(root);
     const folder = await fs.realpath(path.join(base, relative)).catch(() => { throw new Error(`The task's folder ${relative} doesn't exist.`); });
-    if (!isInside(folder, base) || !(await fs.stat(folder)).isDirectory()) throw new Error(`The task's folder ${relative} isn't a folder inside the workspace.`);
+    if ((folder !== base && !isInside(folder, base)) || !(await fs.stat(folder)).isDirectory()) throw new Error(`The task's folder ${relative} isn't a folder inside the workspace.`);
     return folder;
   }
 

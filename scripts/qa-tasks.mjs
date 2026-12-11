@@ -13,6 +13,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // - Approval: a new task asks once per repository and not again, whichever layer declares it; a changed command asks
 //   again; a task with `confirm` asks every time, listing its `before` task, and declining cancels the run.
 // - `before` tasks keep their own concurrency (a shared `single` one runs once), and one that can't start fails both.
+// - cwd "." runs in the workspace folder; a queued run's changed files leave out the earlier run's.
 // - Secrets: a missing one fails the run; set through Settings' masked field (asked for by an extension) and imported
 //   from a .env file; stored encrypted; injected into the task; its value replaced in the output, the log and events.
 // - Runs: progress (OSC 9;4) and its label (the window title), changed `outputs`, `before` runs, single and queue
@@ -279,10 +280,24 @@ try {
     "qa.use-b": { command: ["node", "-e", "console.log('b')"], before: ["qa.build"], notify: "never" },
     "qa.broken": { label: "Broken", command: ["node", "-e", "0"], cwd: "no-such-folder", notify: "never" },
     "qa.after-broken": { command: ["node", "-e", "0"], before: ["qa.broken"], notify: "never" },
+    "qa.here": { command: ["node", "-e", "console.log('here=' + process.cwd())"], cwd: ".", notify: "never" },
+    "qa.stamp": {
+      command: ["node", "-e", "setTimeout(() => { require('fs').mkdirSync('stamps', { recursive: true }); require('fs').writeFileSync('stamps/' + process.argv[1] + '.txt', 'x'); }, 300)", "${name}"],
+      args: { name: { type: "string", pattern: "[a-z]+" } }, outputs: ["stamps/*.txt"], concurrency: "queue", notify: "never",
+    },
   } }));
   const local = await finished((await ctxRun("qa.mine")).id);
   assert.equal(local.state, "succeeded");
   assert.match((await taskDialogs()).at(-1).detail, /New in your \.dimsum\/tasks\.local\.json/);
+
+  // cwd "." is the workspace folder itself.
+  const here = await finished((await ctxRun("qa.here")).id);
+  assert.equal(here.state, "succeeded", here.error);
+
+  // A queued run's changed files are its own, not those of the run it waited for.
+  const [stampOne, stampTwo] = [await ctxRun("qa.stamp", { name: "one" }), await ctxRun("qa.stamp", { name: "two" })];
+  assert.deepEqual((await finished(stampOne.id)).changedFiles, ["stamps/one.txt"]);
+  assert.deepEqual((await finished(stampTwo.id)).changedFiles, ["stamps/two.txt"]);
 
   // A `single` task run first for two others runs once: the second waits for the first's.
   const [useA, useB] = await Promise.all([ctxRun("qa.use-a"), ctxRun("qa.use-b")]);
