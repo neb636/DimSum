@@ -7,7 +7,7 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import { checkTaskArgs, resolveTaskCommand } from "../../shared/tasks";
 import { isTaskRunActive, type TaskArgValue, type TaskDefinitions, type TaskEvent, type TaskInfo, type TaskProgress, type TaskRequester, type TaskRun, type TaskRunSnapshot, type TaskRunState } from "../../shared/task-types";
 import { spawnTerminal } from "../pty-manager";
-import { endProcessTree } from "../processes";
+import { endProcesses, endProcessTree, sampleProcesses, subtree } from "../processes";
 import { isInside } from "../workspace-files";
 import type { ApprovedCommand, TaskApprovals } from "./approvals";
 import { changedOutputs, snapshotOutputs, type OutputSnapshot } from "./outputs";
@@ -163,10 +163,14 @@ export class TaskService {
     if (entry.childId) await this.cancel(entry.childId);
     if (!entry.process) { this.finish(entry, "cancelled", { error: "Cancelled." }); return; }
     const { pid } = entry.process;
+    // Taken first: a worker that left the task's process group misses Ctrl+C, and once the task exits it can't be
+    // found from it any more.
+    const tree = process.platform === "win32" ? [] : subtree(await sampleProcesses(), pid, new Set()).map((item) => item.pid);
     try { process.kill(process.platform === "win32" ? pid : -pid, "SIGINT"); } catch { /* Already gone. */ }
     const stopped = await Promise.race([entry.ended.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), INTERRUPT_GRACE_MS))]);
     if (!stopped && entry.process) await endProcessTree(pid, () => entry.process?.kill());
     await entry.ended;
+    await endProcesses(tree.filter((item) => item !== pid));
   }
 
   /** Ends every run in `folder` (or below it), and resolves once they are gone: the folder is about to be removed. */

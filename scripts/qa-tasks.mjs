@@ -1,6 +1,7 @@
 /* global window */
 import { _electron as electron } from "playwright";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -282,6 +283,10 @@ try {
     "qa.after-broken": { command: ["node", "-e", "0"], before: ["qa.broken"], notify: "never" },
     "qa.in-scripts": { label: "In scripts", command: ["node", "-e", "0"], cwd: "scripts", notify: "never" },
     "qa.after-scripts": { label: "After scripts", command: ["node", "-e", "0"], before: ["qa.in-scripts"], notify: "never" },
+    "qa.detach": {
+      command: ["node", "-e", "const w = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' }); w.unref(); require('fs').writeFileSync('detached.pid', String(w.pid)); process.on('SIGINT', () => process.exit(130)); setInterval(() => {}, 1000);"],
+      notify: "never",
+    },
     "qa.here": { command: ["node", "-e", "console.log('here=' + process.cwd())"], cwd: ".", notify: "never" },
     "qa.stamp": {
       command: ["node", "-e", "setTimeout(() => { require('fs').mkdirSync('stamps', { recursive: true }); require('fs').writeFileSync('stamps/' + process.argv[1] + '.txt', 'x'); }, 300)", "${name}"],
@@ -296,6 +301,15 @@ try {
   assert.equal((await finished((await ctxRun("qa.after-scripts")).id)).state, "succeeded");
   const steps = (await taskDialogs()).at(-1).detail;
   assert.ok(steps.includes(`In ${join(repo, "scripts")}`) && steps.includes(`In ${repo}`), steps);
+
+  // Cancel also ends a worker the task started outside its process group, though the task itself exits on Ctrl+C.
+  const detach = await ctxRun("qa.detach");
+  await until(async () => existsSync(join(repo, "detached.pid")), "the detached worker to start");
+  const worker = Number(await readFile(join(repo, "detached.pid"), "utf8"));
+  await page.evaluate((id) => window.qa.qa.tasks.cancel(id), detach.id);
+  assert.equal((await finished(detach.id)).state, "cancelled");
+  const alive = () => { try { process.kill(worker, 0); return true; } catch { return false; } };
+  await until(async () => !alive(), "the detached worker to be ended", 60);
 
   // cwd "." is the workspace folder itself.
   const here = await finished((await ctxRun("qa.here")).id);
