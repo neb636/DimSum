@@ -215,10 +215,21 @@ function workspaceServices(extensionId: string, root: string, track: (dispose: (
   const remember = (service: Awaited<ReturnType<typeof window.workbench.services.restart>>) => { updateService(service); return service; };
   return {
     acquire: async (serviceId) => {
-      const { leaseId, service } = await window.workbench.services.acquire(root, serviceId, startedBy);
-      updateService(service);
-      const lease = track(() => { void window.workbench.services.release(leaseId).catch(() => undefined); });
-      return { service, dispose: () => lease.dispose() };
+      // Tracked before asking, so an extension that stops while the lease is on its way still lets it go.
+      let leaseId: string | undefined;
+      let released = false;
+      const release = (id: string) => { void window.workbench.services.release(id).catch(() => undefined); };
+      const lease = track(() => { released = true; if (leaseId) release(leaseId); });
+      try {
+        const acquired = await window.workbench.services.acquire(root, serviceId, startedBy);
+        leaseId = acquired.leaseId;
+        if (released) { release(acquired.leaseId); throw new Error(`${extensionId} stopped before ${serviceId} was held.`); }
+        updateService(acquired.service);
+        return { service: acquired.service, dispose: () => lease.dispose() };
+      } catch (error) {
+        lease.dispose();
+        throw error;
+      }
     },
     use: (serviceId) => useHeldService(root, serviceId, startedBy).service,
     get,
