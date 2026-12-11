@@ -11,8 +11,8 @@ mkdirSync("dist-electron/sdk", { recursive: true });
 copyFileSync("src/sdk/GUIDE.md", "dist-electron/sdk/GUIDE.md");
 // The page bridge's client, for a page an extension shows: beside the guide, and in the types a workspace's
 // `.dimsum/.sdk/` is scaffolded from, so an agent can copy it into the page's own source.
-copyFileSync("src/sdk/page-bridge.ts", "dist-electron/sdk/page-bridge.ts");
-copyFileSync("src/sdk/page-bridge.ts", "dist-electron/sdk/types/page-bridge.ts");
+copyFileSync("src/page-bridge/page-bridge.ts", "dist-electron/sdk/page-bridge.ts");
+copyFileSync("src/page-bridge/page-bridge.ts", "dist-electron/sdk/types/page-bridge.ts");
 // The reference every agent session DimSum starts is pointed at (see src/main/agent-briefing.ts).
 mkdirSync("dist-electron/sdk/reference", { recursive: true });
 for (const file of readdirSync("src/agent-reference").filter((name) => name.endsWith(".md"))) {

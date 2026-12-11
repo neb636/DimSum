@@ -292,7 +292,7 @@ loopback origins.
   the app's `host` methods it lists (`tasks.run|cancel:<glob>` limit task ids; `tasks.run` is attributed
   `{ kind: "extension", page: true }`, which the run question names), and the `events` it lists (`task.*`,
   `service.state`, `files.changed:<glob>` through the extension's own file watch). State streams send their current value
-  on subscribe; every event carries a per-connection `seq`. The page's client is `src/sdk/page-bridge.ts`, shipped beside
+  on subscribe; every event carries a per-connection `seq`. The page's client is `src/page-bridge/page-bridge.ts` (a runtime file, so not in the SDK; it imports nothing), shipped beside
   the guide and in `.dimsum/.sdk/` (`scripts/build-sdk.mjs`) for pages to copy.
 - **Frame permissions** (`main/previews.ts`). `allow` becomes the iframe's `allow` attribute, scoped to the page's
   origin, and a grant the window registers for that origin. The session's permission handlers give a subframe

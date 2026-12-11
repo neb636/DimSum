@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import http from "node:http";
+import https from "node:https";
 import net, { type AddressInfo } from "node:net";
 import os from "node:os";
 import { serviceUrl } from "../../shared/tasks";
@@ -236,7 +237,7 @@ export class ServiceManager {
     const hostname = url.hostname;
     const port = entry.state.port;
     while (generation === entry.generation && entry.state.state === "starting") {
-      const answered = "http" in ready ? await answersHttp(hostname, port, ready.http) : await acceptsConnections(hostname, port);
+      const answered = "http" in ready ? await answersHttp(url.protocol === "https:", hostname, port, ready.http) : await acceptsConnections(hostname, port);
       if (generation !== entry.generation || entry.state.state !== "starting") return;
       if (answered) { this.update(entry, { state: "ready" }); return; }
       await new Promise((resolve) => setTimeout(resolve, PROBE_INTERVAL_MS));
@@ -291,13 +292,18 @@ function acceptsConnections(host: string, port: number): Promise<boolean> {
   });
 }
 
-/** Any answer counts, an error page included: the server is up. */
-function answersHttp(host: string, port: number, path: string): Promise<boolean> {
+/**
+ * Any answer counts, an error page included: the server is up. Over https the certificate isn't checked: a development
+ * server on loopback usually has a self-signed one, and the probe sends nothing and reads nothing but that it answered.
+ */
+function answersHttp(secure: boolean, host: string, port: number, path: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const request = http.get({ host, port, path, timeout: PROBE_TIMEOUT_MS, headers: { "User-Agent": "DimSum service probe" } }, (response) => {
+    const options = { host, port, path, timeout: PROBE_TIMEOUT_MS, headers: { "User-Agent": "DimSum service probe" } };
+    const done = (response: http.IncomingMessage) => {
       response.resume();
       resolve(true);
-    });
+    };
+    const request = secure ? https.get({ ...options, rejectUnauthorized: false }, done) : http.get(options, done);
     request.once("error", () => resolve(false));
     request.once("timeout", () => { request.destroy(); resolve(false); });
   });

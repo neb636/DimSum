@@ -57,7 +57,7 @@ setTimeout(() => http.createServer((request, response) => {
 }).listen(port, host, () => console.log("Listening on " + port)), Number(arg("delay") ?? 0));
 `);
 // The shipped client, compiled the way a page's own build (Vite, say) would.
-const client = await transform(await readFile("src/sdk/page-bridge.ts", "utf8"), { loader: "ts", format: "esm", target: "es2022" });
+const client = await transform(await readFile("src/page-bridge/page-bridge.ts", "utf8"), { loader: "ts", format: "esm", target: "es2022" });
 await writeFile(join(repo, "page-bridge.js"), client.code);
 await writeFile(join(repo, "lab.html"), `<!doctype html><meta charset="utf-8"><title>Lab</title>
 <body style="font: 14px sans-serif"><h1>Lab</h1><p id="mode">connecting</p><button id="fs">Fullscreen</button><p id="fs-result"></p>
@@ -69,7 +69,8 @@ window.bridge = bridge;
 document.getElementById("mode").textContent = bridge ? "bridge " + bridge.context.workspace.name : "standalone";
 if (bridge) {
   bridge.handle("page.echo", (params) => ({ echoed: params }));
-  for (const name of ["task.*", "service.state", "files.changed"]) bridge.on(name, (data) => window.qaEvents.push({ name, data }));
+  // task.finished overlaps task.*: each listener still hears each event once.
+  for (const name of ["task.*", "task.finished", "service.state", "files.changed"]) bridge.on(name, (data) => window.qaEvents.push({ name, data }));
 }
 window.callBridge = async (method, params) => {
   try { return { result: await bridge.call(method, params) }; }
@@ -230,6 +231,10 @@ try {
   assert.match((await dialogs()).at(-1).detail, /Asked by the page shown by the extension workspace:lab/);
   await until(async () => (await pageEvents()).some((event) => event.name === "task.*" && event.data.id === echo.id && event.data.state === "succeeded"), "task.finished in the page");
   assert.equal((await call("tasks.get", { runId: echo.id })).result.state, "succeeded");
+  await until(async () => (await pageEvents()).some((event) => event.name === "task.finished" && event.data.id === echo.id), "task.finished in the page");
+  await page.waitForTimeout(300);
+  const finishedHeard = (await pageEvents()).filter((event) => event.data?.id === echo.id && event.data.state === "succeeded").map((event) => event.name).sort();
+  assert.deepEqual(finishedHeard, ["task.*", "task.finished"], "overlapping subscriptions deliver each event once per listener");
 
   // Files the page may hear about, and not others.
   await writeFile(join(repo, "knobs", "feel.json"), "{}");

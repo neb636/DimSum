@@ -94,7 +94,13 @@ export class BridgeHost {
   /** What the extension sent before `initialize`: sent once it is answered. */
   private readonly waiting: Record<string, unknown>[] = [];
   private readonly pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
-  private readonly subscriptions = new Map<string, Disposable>();
+  /** The page's subscriptions, by the name it asked for: the events each covers. */
+  private readonly subscriptions = new Map<string, string[]>();
+  /**
+   * One forwarder per event, however many subscriptions cover it (`task.*` and `task.finished`), so the page hears each
+   * event once; it goes when the last of them is dropped.
+   */
+  private readonly forwarders = new Map<string, { count: number; forwarder: Disposable }>();
   private next = 0;
   private seq = 0;
   private readonly theme = matchMedia("(prefers-color-scheme: dark)");
@@ -127,7 +133,8 @@ export class BridgeHost {
     this.closed = true;
     this.theme.removeEventListener("change", this.onTheme);
     this.port.close();
-    for (const subscription of this.subscriptions.values()) subscription.dispose();
+    for (const { forwarder } of this.forwarders.values()) forwarder.dispose();
+    this.forwarders.clear();
     this.subscriptions.clear();
     for (const { reject, timer } of this.pending.values()) { clearTimeout(timer); reject(new Error("The page has gone.")); }
     this.pending.clear();
@@ -182,7 +189,13 @@ export class BridgeHost {
     const bridge = this.definition() ?? {};
     if (method === "events.subscribe") return this.subscribe(parse(subscribeParams, params).names, bridge);
     if (method === "events.unsubscribe") {
-      for (const name of parse(subscribeParams, params).names) { this.subscriptions.get(name)?.dispose(); this.subscriptions.delete(name); }
+      for (const name of parse(subscribeParams, params).names) {
+        for (const event of this.subscriptions.get(name) ?? []) {
+          const entry = this.forwarders.get(event);
+          if (entry && --entry.count === 0) { entry.forwarder.dispose(); this.forwarders.delete(event); }
+        }
+        this.subscriptions.delete(name);
+      }
       return { names: [] };
     }
     const own = !RESERVED.has(method) ? bridge.methods?.[method] : undefined;
@@ -233,8 +246,14 @@ export class BridgeHost {
       const events = BRIDGE_EVENTS.filter((event) => pattern.test(event) && (event === "files.changed" ? policy.files.length > 0 : policy.patterns.some((allowed) => allowed.test(event))));
       if (!events.length) throw new BridgeFailure(BRIDGE_ERRORS.methodNotFound, `${name} isn't an event this page may hear.`);
       if (this.subscriptions.has(name)) { accepted.push(name); continue; }
-      const disposables = events.map((event) => this.forward(event, policy.files));
-      this.subscriptions.set(name, { dispose: () => disposables.forEach((disposable) => disposable.dispose()) });
+      for (const event of events) {
+        const entry = this.forwarders.get(event);
+        if (entry) entry.count++;
+        else this.forwarders.set(event, { count: 1, forwarder: this.forward(event, policy.files) });
+      }
+      this.subscriptions.set(name, events);
+      // A state stream sends what it is now for each new subscription, so its listeners start from the current value.
+      for (const event of events) this.snapshot(event);
       accepted.push(name);
     }
     return { names: accepted };
@@ -251,16 +270,20 @@ export class BridgeHost {
       return this.scope.watch(globs, (changes) => this.event(event, changes));
     }
     if (!root) return { dispose: () => undefined };
-    if (event === "service.state") {
-      // After the answer to the subscription: each of this folder's services as it is now.
-      setTimeout(() => { for (const service of Object.values(useServices.getState().services)) if (service.root === root) this.event(event, service); }, 0);
-      return services.events.on(event, ({ service }) => { if (service.root === root) this.event(event, service); });
-    }
+    if (event === "service.state") return services.events.on(event, ({ service }) => { if (service.root === root) this.event(event, service); });
     if (event === "task.output") return services.events.on(event, (output) => { if (output.root === root) this.event(event, output); });
-    if (event === "task.progress") {
+    return services.events.on(event, ({ run }) => { if (run.root === root) this.event(event, run); });
+  }
+
+  /** After the answer to the subscription: each of this folder's services, or its runs going, as they are now. */
+  private snapshot(event: string): void {
+    const { root } = this.scope;
+    if (!root) return;
+    if (event === "service.state") {
+      setTimeout(() => { for (const service of Object.values(useServices.getState().services)) if (service.root === root) this.event(event, service); }, 0);
+    } else if (event === "task.progress") {
       setTimeout(() => { for (const run of Object.values(useTaskRuns.getState().runs)) if (run.root === root && run.state === "running") this.event(event, run); }, 0);
     }
-    return services.events.on(event, ({ run }) => { if (run.root === root) this.event(event, run); });
   }
 
   private async host(method: string, params: unknown, limits: RegExp[] | undefined): Promise<unknown> {
