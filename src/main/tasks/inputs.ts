@@ -63,7 +63,8 @@ export async function taskFiles(root: string, task: Pick<TaskInfo, "command" | "
     if (files.size <= FILE_LIMIT) files.set(relative, path.join(base, relative));
   }, { strict: true });
   if (files.size > FILE_LIMIT) throw new Error(`The task's inputs match more than ${FILE_LIMIT} files. Narrow them in tasks.json.`);
-  const hashes: Record<string, string> = {};
+  // No prototype: every file name, `__proto__` included, is an own key (JSON keeps them so in the approvals file).
+  const hashes: Record<string, string> = Object.create(null) as Record<string, string>;
   let total = 0;
   for (const relative of [...files.keys()].sort()) {
     const { hash, size } = await hashFile(files.get(relative)!);
