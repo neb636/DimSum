@@ -123,7 +123,8 @@ export function parseDotenv(text: string): Map<string, string> {
       const escapes: Record<string, string> = { n: "\n", r: "\r", t: "\t", '"': '"', "\\": "\\" };
       if (quote === '"') value = value.replace(/\\([nrt"\\])/g, (_, next: string) => escapes[next]!);
     } else {
-      value = value.replace(/\s+#.*$/, "").trim();
+      // As the dotenv package reads it: an unquoted value ends at `#`. A value with `#` in it is quoted.
+      value = value.replace(/#.*$/, "").trim();
     }
     values.set(match[1]!, value);
   }

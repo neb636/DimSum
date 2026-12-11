@@ -22,7 +22,7 @@ Many scripts need API keys. Rather than keep them in a `.env` file in every work
 
 - The section lists the secret names the workspace's tasks use, whether each is set, and which tasks use it.
 - **Set** (the pencil) opens a masked field. **Add secret** stores one under a name you choose.
-- **Import from .env…** reads a `.env` file you pick and stores the values of the names the tasks use. Nothing else in the file is kept.
+- **Import from .env…** reads a `.env` file you pick and stores the values of the names the tasks use. Nothing else in the file is kept. As in the `dotenv` package, `#` starts a comment unless the value is in quotes, so quote a value that contains one.
 - Delete a secret with the bin.
 
 Secrets are shared by the repository's own checkout and all its worktrees. They are encrypted with your system's key store (the macOS Keychain) and can't be shown again, only replaced. A task gets only the secrets it lists, as environment variables, and their values are replaced with `••••NAME` in its output and log. Extensions and agents never see a value. A task that needs a secret that isn't set stops before it starts and says which one is missing.
