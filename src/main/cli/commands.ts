@@ -35,6 +35,8 @@ export class AgentCommandsBridge {
   /** The window's answer: the result as JSON (undefined when the command returned nothing), or an error. */
   async ask(owner: WebContents, viewId: string, body: Body, signal: AbortSignal): Promise<string | undefined> {
     if (owner.isDestroyed()) throw new Error("The window that owns this session has closed.");
+    // Stopped before it was asked (while its workspace was looked up): the command never runs.
+    if (signal.aborted) throw new Error("Stopped.");
     const requestId = randomUUID();
     const reply = await new Promise<Omit<AgentCommandReply, "requestId">>((resolve) => {
       const gone = () => this.settle(requestId, { error: "The window that owns this session reloaded or closed." });

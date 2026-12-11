@@ -109,6 +109,11 @@ export class TaskService {
    * `service` is the port and address a service's run gets (only the service manager starts services).
    */
   async request(root: string, taskId: string, given: Record<string, unknown>, startedBy: TaskRequester, service?: { port: number; host: string }): Promise<TaskRun> {
+    return (await this.start(root, taskId, given, startedBy, service)).run;
+  }
+
+  /** `request`, saying whether this call made the run (`created`) or gave back a `single` task's run already going. */
+  async start(root: string, taskId: string, given: Record<string, unknown>, startedBy: TaskRequester, service?: { port: number; host: string }): Promise<{ run: TaskRun; created: boolean }> {
     const { tasks } = await this.host.definitions(root);
     const byId = new Map(tasks.map((task) => [task.id, task]));
     const task = byId.get(taskId);
@@ -123,7 +128,7 @@ export class TaskService {
     });
     if (task.concurrency === "single") {
       const existing = this.going(root, task.id);
-      if (existing) return { ...existing.run };
+      if (existing) return { run: { ...existing.run }, created: false };
     }
     if ([...this.entries.values()].filter((entry) => isTaskRunActive(entry.run)).length >= ACTIVE_LIMIT) throw new Error("Too many tasks are running. Wait for some to finish.");
     const entry = this.create(steps.at(-1)!, root, startedBy, "awaiting-approval");
@@ -132,7 +137,7 @@ export class TaskService {
     void this.execute(entry, steps)
       .catch((error: unknown) => this.finish(entry, "failed", { error: error instanceof Error ? error.message : String(error) }))
       .finally(() => entry.turn?.release());
-    return { ...entry.run };
+    return { run: { ...entry.run }, created: true };
   }
 
   get(runId: string): TaskRun | undefined {

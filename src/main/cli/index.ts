@@ -279,12 +279,12 @@ export class AgentCli {
     // Listening before asking, so nothing the run prints is missed.
     const buffered: TaskEvent[] = [];
     const stop = this.host.onTaskEvent((event) => buffered.push(event));
-    const asked = Date.now();
     let run: TaskRun;
-    try { run = await this.host.tasks.request(root, task.id, args, startedBy); }
+    let created: boolean;
+    try { ({ run, created } = await this.host.tasks.start(root, task.id, args, startedBy)); }
     catch (error) { stop(); throw error; }
     // A `single` task already going gives back that run, which isn't this call's to cancel.
-    const existing = run.createdAt < asked;
+    const existing = !created;
     if (!wait) {
       stop();
       out.write(asJson ? json(run) : `${run.label}: run ${run.id} ${isTaskRunActive(run) ? "started" : run.state}. dimsum task wait ${run.id} follows it.\n`);
