@@ -1,6 +1,6 @@
 import path from "node:path";
 import type {
-  BaseBranches, DiffBase, SearchOptions, SearchResult, SourceControlAction, SourceControlBranchAction, SourceControlCommitFile, SourceControlCommitFileContents,
+  BaseBranches, CheckpointChange, DiffBase, SearchOptions, SearchResult, SourceControlAction, SourceControlBranchAction, SourceControlCommitFile, SourceControlCommitFileContents,
   SourceControlCommitOptions, SourceControlFeature, SourceControlHistory, SourceControlStash, SourceControlStashAction, SourceControlStatus, WorktreeResult, ExistingWorktree, WorktreeDetails,
 } from "../../shared/models";
 import { promises as fs } from "node:fs";
@@ -89,6 +89,20 @@ export interface SourceControlProvider {
   repository?: (root: string) => Promise<string>;
   /** Text search inside the files the system knows about (tracked and untracked, not ignored). */
   search?: (root: string, query: string, options: SearchOptions) => Promise<SearchResult>;
+  /**
+   * Snapshots the folder's files as they are now (tracked and untracked, not ignored) without touching them, what is
+   * staged or the branch, and resolves with the snapshot's id. The provider keeps the latest ones of each folder.
+   */
+  checkpoint?: (root: string) => Promise<string>;
+  /** Files with other contents in snapshot `to` than in `from`, within `root` and relative to it. */
+  checkpointChanges?: (root: string, from: string, to: string) => Promise<CheckpointChange[]>;
+  /** A file's text in a snapshot; null when it isn't there, or isn't text under 2 MB. */
+  checkpointFile?: (root: string, id: string, path: string) => Promise<string | null>;
+  /**
+   * Puts `paths` back as they were in snapshot `from` (deleting the ones it didn't have). A file that isn't as
+   * snapshot `to` left it was changed since: unless `force`, nothing is restored when any is, and they are listed.
+   */
+  restoreCheckpoint?: (root: string, from: string, to: string, paths: string[], force: boolean) => Promise<{ restored: string[]; conflicts: string[] }>;
 }
 
 const unsupported = (provider: SourceControlProvider) => new Error(`${provider.label} doesn't support that here.`);
@@ -247,6 +261,30 @@ export class SourceControlService {
     const provider = await this.providerFor(root);
     if (!provider?.search) throw new Error("Find in Files isn't available for this folder.");
     return provider.search(root, query, options);
+  }
+
+  /** A snapshot of the folder's files (see `SourceControlProvider.checkpoint`); undefined where there is no provider that takes one. */
+  async checkpoint(root: string): Promise<string | undefined> {
+    const provider = await this.providerFor(root);
+    return provider?.checkpoint?.(root);
+  }
+
+  async checkpointChanges(root: string, from: string, to: string): Promise<CheckpointChange[]> {
+    const provider = await this.require(root);
+    if (!provider.checkpointChanges) throw unsupported(provider);
+    return provider.checkpointChanges(root, from, to);
+  }
+
+  async checkpointFile(root: string, id: string, file: string): Promise<string | null> {
+    const provider = await this.require(root);
+    if (!provider.checkpointFile) throw unsupported(provider);
+    return provider.checkpointFile(root, id, file);
+  }
+
+  async restoreCheckpoint(root: string, from: string, to: string, paths: string[], force: boolean): Promise<{ restored: string[]; conflicts: string[] }> {
+    const provider = await this.require(root);
+    if (!provider.restoreCheckpoint) throw unsupported(provider);
+    return provider.restoreCheckpoint(root, from, to, paths, force);
   }
 
   async createWorktree(root: string, branch: string, base?: string): Promise<WorktreeResult> {

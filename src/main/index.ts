@@ -7,6 +7,7 @@ import { AgentModelCatalogue } from "./agent-model-catalogue";
 import { AgentLifecycleChannel } from "./agent-lifecycle-channel";
 import { agentBriefing } from "./agent-briefing";
 import { AgentSessionManager } from "./agent-session-manager";
+import { AgentTurns } from "./agent-turns";
 import { CommitMessages } from "./internal-ai/commit-message";
 import { InternalAiService } from "./internal-ai/internal-ai-service";
 import { isWorkspaceTrusted, loadExecutionTrust } from "./workspace-trust";
@@ -55,12 +56,19 @@ const agentProviders = [new ClaudeAgentProvider(), new CodexAgentProvider(), new
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);
 const lifecycleChannel = new AgentLifecycleChannel();
+const sourceControl = new SourceControlService([new GitSourceControlProvider(() => executablePath("git"), isWorkspaceTrusted)]);
+// Turns snapshot the session's folder at their start and end (checkpoints), so each knows what it changed.
+const agentTurns = new AgentTurns({
+  take: (root) => sourceControl.checkpoint(root),
+  changes: (root, from, to) => sourceControl.checkpointChanges(root, from, to),
+  file: (root, id, file) => sourceControl.checkpointFile(root, id, file),
+  restore: (root, from, to, paths, force) => sourceControl.restoreCheckpoint(root, from, to, paths, force),
+});
 const agentSessionManager = new AgentSessionManager(agentProviders, undefined, (viewId) => attachments.folderFor(viewId), agentModels, [aiUsage.launchArgs, agentBriefing(agentProviders)], isWorkspaceTrusted,
-  lifecycleChannel);
+  lifecycleChannel, agentTurns);
 const internalAi = new InternalAiService(agentProviders, () => path.join(app.getPath("userData"), "internal-ai"));
 const resources = new ResourceMonitor([ptyManager, agentSessionManager]);
 const roots = new WorkspaceRoots();
-const sourceControl = new SourceControlService([new GitSourceControlProvider(() => executablePath("git"), isWorkspaceTrusted)]);
 const files = new WorkspaceFiles(roots, (target) => shell.trashItem(target));
 const secretStore = new SecretStore(() => path.join(app.getPath("userData"), "secrets.json"));
 /**

@@ -7,7 +7,7 @@ import { useDirtyViews } from "../core/dirty-views";
 import { services } from "../core/services";
 import { useContributions } from "../core/registry";
 import { useViewStatuses, viewStatus } from "../core/view-status";
-import { useWorkbenchStore } from "../state/workbench-store";
+import { tabsOf, useWorkbenchStore } from "../state/workbench-store";
 import { IconButton } from "../ui/controls";
 import { ChevronDownIcon, CloseIcon, PlusIcon, SidebarLeftIcon, SidebarRightIcon } from "../ui/icons";
 import { isFilesWorkspace } from "../../shared/files-workspace";
@@ -47,7 +47,7 @@ export function ViewTabs({ workspace, showLeftToggle, showRightToggle, onShowLef
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const views = workspace?.views ?? [];
+  const views = tabsOf(workspace);
   const { visible, hidden } = splitTabs(views, workspace?.activeViewId, capacity);
   // A click, unlike arrowing through the tabs, also wakes the view; it counts on the tab that is already selected too.
   const activate = (viewId: string) => { if (workspace) void services.commands.execute("view.activate", { workspaceId: workspace.id, viewId }); };

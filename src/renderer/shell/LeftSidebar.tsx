@@ -23,7 +23,7 @@ type ContextMenuController = ReturnType<typeof useContextMenu>;
 const LOCAL = "local:";
 
 function sidebarViews(workspace: Workspace) {
-  return workspace.views.filter((view) => services.views.of(view)?.listInSidebar);
+  return workspace.views.filter((view) => !view.parentViewId && services.views.of(view)?.listInSidebar);
 }
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;

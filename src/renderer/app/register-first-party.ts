@@ -1,6 +1,6 @@
 import { copyPath, terminalAt, revealFile, registerFileActionContributions } from "../features/files/file-actions";
 import { services } from "../core/services";
-import { useWorkbenchStore } from "../state/workbench-store";
+import { tabsOf, useWorkbenchStore } from "../state/workbench-store";
 import type { FileViewState } from "../../shared/models";
 import { isFilesWorkspace } from "../../shared/files-workspace";
 import { AgentView } from "../features/agent/AgentView";
@@ -230,7 +230,7 @@ const workbench = defineExtension({
       const view = workspace?.views.find((item) => item.id === viewId);
       const confirmation = !confirmed && view ? services.views.of(view)?.confirmClose?.(view) : undefined;
       // The last tab of a worktree: the question also offers to close the worktree, which would be left empty.
-      const last = workspace?.parentId && workspace.views.length === 1 ? workspace : undefined;
+      const last = workspace?.parentId && tabsOf(workspace).length === 1 && !view?.parentViewId ? workspace : undefined;
       let closeWorktree = false;
       if (confirmation && last) {
         const answer = await confirmDestructiveWithOption(confirmation, {
@@ -242,6 +242,10 @@ const workbench = defineExtension({
         closeWorktree = closeEmptiedWorktree = answer;
       } else if (confirmation && !await confirmDestructive(confirmation)) return false;
       if (isViewDirty(viewId) && !window.confirm(`${view?.title ?? "This tab"} has unsaved changes. Close it and lose them?`)) return false;
+      // Its child views go with it; each still asks about what closing it loses (a running agent, say).
+      for (const child of workspace?.views.filter((item) => item.parentViewId === viewId) ?? []) {
+        if (!await services.commands.execute<boolean>("view.close", { workspaceId, viewId: child.id, confirmed })) return false;
+      }
       setViewDirty(viewId, false);
       fileBuffers.delete(viewId);
       closeAgentRuntime(viewId);

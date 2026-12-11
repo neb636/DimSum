@@ -94,25 +94,29 @@ Rules:
 | Member | What it does |
 | --- | --- |
 | `ctx.views.register(def)` | A view type. It shows in the new-view (+) menu unless `creatable: false`. A view is saved UI state (`view.state`) and doesn't need a running process. |
+| `ctx.views.create(options)` | Opens a view and returns its id: `{ type, title?, state?, parentViewId?, workspaceId? }`. With `parentViewId` it is a child view, drawn inside your view with `ctx.ui.EmbeddedView` instead of as a tab. See [Agent sessions](#agent-sessions). |
 | `ctx.panels.register(def)` | A right-sidebar panel. |
 | `ctx.widgets.register(def)` | A component in a slot: `statusbar.start`, `statusbar.end`, `sidebar.footer`, `sidebar.workspace.meta`, `settings.general` or `agent.composer.toolbar`. |
 | `ctx.settings.register(def)` | A section of Settings with its own sidebar entry: `id`, `label`, `description`, `icon`, `order` and a `component` given the active `workspaceId`. The app's own sections are ordered General 10, Appearance 20, Prompt composer 40, Personas 50, Instructions 60. |
-| `ctx.commands.register(id, fn, options?)` / `ctx.commands.execute(id, args)` | Commands. `options` gives a `title`, a `description` and an `args` schema (any [Standard Schema](https://standardschema.dev): zod, valibot, ...); arguments that fail it are refused before your handler runs. You can run your own commands, other extensions' commands and the app's public ones: `settings.open` (`{ section }`, opens Settings on that section), `view.create`, `view.activate`, `view.close`, `file.open`, `agent.composer.attach`, `worktree.new` (`{ workspaceId }`, opens the New worktree dialog) and `worktree.manage` (`{ workspaceId }`, opens the Manage worktrees dialog). The app's other commands are its internal wiring and are refused. |
+| `ctx.commands.register(id, fn, options?)` / `ctx.commands.execute(id, args)` | Commands. `options` gives a `title`, a `description` and an `args` schema (any [Standard Schema](https://standardschema.dev): zod, valibot, ...); arguments that fail it are refused before your handler runs. You can run your own commands, other extensions' commands and the app's public ones: `settings.open` (`{ section }`, opens Settings on that section), `view.create`, `view.activate`, `view.close`, `file.open`, `worktree.new` (`{ workspaceId }`, opens the New worktree dialog), `worktree.manage` (`{ workspaceId }`, opens the Manage worktrees dialog) and the composer's `agent.composer.*` (see [Agent sessions](#agent-sessions)). The app's other commands are its internal wiring and are refused. |
 | `ctx.notifications.show(options)` | A notification in the corner of the window: `title`, `body`, `tone` (`info`, `success`, `warning`, `error`), `progress` (0 to 1, or `"indeterminate"`), `actions` (buttons) and `timeout`. With `system: true` it also reaches the system's notifications when the window isn't in front, for long work that finishes while the person looks elsewhere. Returns a handle: `update(patch)` as work moves on, `close()`. |
 | `ctx.promptMenus.register(menu)` | A composer menu whose options add text before or after the prompt. Build one with `promptMenu`, `group`, `toggle`, `select`, `multiSelect`, `textInput` and `choice`. Show an option only sometimes with `when` and the conditions `allOf`, `anyOf`, `not`, `isOn`, `isChoice` and `harness`. |
 | `ctx.promptContributors.register(c)` | Adds text to every prompt (context, attachments). |
 | `ctx.contextMenus.register(c)` | Items for the menus of workspaces, views, files and selected text. A workspace menu opened from a repository's Local row has `local: true`: it is for that checkout, so leave out what acts on the whole workspace and its worktrees. |
 | `ctx.beforeSend(guards)` | Checks before a prompt is sent. Build one with `guard(id, detector, { onMatch: "block" \| "warn" })`. The detectors are `maxLength(n)`, `pattern(re, message)`, `secrets()` and `nativeCommand()`, or any `(input) => string \| undefined`. |
-| `ctx.events.on(name, fn)` | Notifications: `workspace.opened`, `workspace.closed`, `view.opened`, `view.closed`, `view.activated`, `view.status`, `prompt.sent`, `task.started`, `task.progress`, `task.output`, `task.finished`, `service.state`, `extension.activated` and `extension.failed`. A workspace extension hears only its own folder's `task.*` and `service.state` events. A handler can't stop what happened. Only guards can refuse a send. |
+| `ctx.events.on(name, fn)` | Notifications: `workspace.opened`, `workspace.closed`, `view.opened`, `view.closed`, `view.activated`, `view.status`, `prompt.sent`, `task.started`, `task.progress`, `task.output`, `task.finished`, `service.state`, `agent.turn.started`, `agent.turn.waiting`, `agent.turn.finished`, `extension.activated` and `extension.failed`. A workspace extension hears only its own folder's `task.*` and `service.state` events and its own workspace's `agent.turn.*`. A handler can't stop what happened. Only guards can refuse a send. |
 | `ctx.files` | Files of this workspace (workspace extensions only). See [Files](#files). |
 | `ctx.tasks` | Run the tasks this workspace declares in `.dimsum/tasks.json`, follow their runs and cancel them (workspace extensions only). See [Tasks and secrets](#tasks-and-secrets). |
 | `ctx.secrets` | This repository's secrets, write-only: whether each is set, the app's own field to set one, delete (workspace extensions only). |
 | `ctx.services` | The development servers this workspace declares as services in `tasks.json`: hold one so it runs, restart it, share it on the local network (workspace extensions only). See [Services](#services). |
+| `ctx.agents` | Agent sessions of this workspace (every workspace, for a user extension): their turns, what each changed, and undoing one. See [Agent sessions](#agent-sessions). |
 | `ctx.sourceControl` | Read-only source control of this workspace (workspace extensions only): `status()` (branch and changed files) and `original(path, "head" \| "default")`, a file's text at the last commit or where the branch left the default branch. |
 | `ctx.extension` | Who you are: `id`, `name`, `layer` and, for a workspace extension, `workspaceId` and `root`. |
 | `ctx.ui.LocalPreview` | A component that shows a page served on this machine (a development server, or a declared service) inside your view, and talks to it over the page bridge. See [Showing a local page](#showing-a-local-page). |
 | `ctx.ui.TaskOutput` | A component that shows a task run's output, read-only: `<ctx.ui.TaskOutput runId={run.id} />`. |
 | `ctx.ui.QrCode` | A QR code: `<ctx.ui.QrCode value={service.lanUrl} />`, so a phone or a tablet can open a shared service. |
+| `ctx.ui.EmbeddedView` | Another view of this workspace drawn inside yours: `<ctx.ui.EmbeddedView viewId={agentId} />`. `variant: "compact"` (the default) adds a header with its title, status and Open in tab. |
+| `ctx.ui.Split` | Two panes and a handle between them: `<ctx.ui.Split size={state.split} onResize={(split) => setState({ split })}>{left}{right}</ctx.ui.Split>`. `orientation` is `"horizontal"` (the default) or `"vertical"`; `size` is the first pane's share in percent. |
 
 A view's component gets `view`, `workspace` and three ways to change the view itself:
 
@@ -123,6 +127,8 @@ A view's component gets `view`, `workspace` and three ways to change the view it
   "attention" | "error", detail?, unseen? }`. It outlives the component (a background job keeps showing "working"
   after the person switches tabs), so set `undefined` when the work is over. It goes when the view closes or your
   extension stops.
+
+`embedded` is set when the view is drawn inside another one with `ctx.ui.EmbeddedView`: `"compact"` or `"full"`.
 
 `window.workbench` is the app's internal API, not part of the SDK: in an extension it throws. Everything an extension
 may do is on `ctx`.
@@ -314,6 +320,63 @@ function Phone() {
 }
 ```
 
+## Agent sessions
+
+An extension can put a real agent session in its own view, beside the page it shows: the person types in its composer
+and answers its questions in its terminal, as in any agent tab. There is no hidden prompt API: the session is visible,
+can be stopped, and every send passes the composer's checks.
+
+**A child view.** Make the session once, as a child of your view, and keep its id in your view's state. A child view
+isn't a tab. It runs in this workspace's own folder (the worktree, or the repository's checkout), so the files the
+agent edits are the ones your page shows. Its header has **Open in tab**, which turns it into an ordinary tab for good.
+It closes when your view closes (asking first if it is working).
+
+```tsx
+function Lab({ view, setState }: ViewComponentProps) {
+  const { agent, split } = (view.state ?? {}) as { agent?: string; split?: number };
+  useEffect(() => {
+    if (!agent) setState({ agent: ctx.views.create({ type: "agent", title: "Lab agent", parentViewId: view.id }) });
+  }, [agent]);
+  return <ctx.ui.Split size={split ?? 55} onResize={(next) => setState({ split: next })} label="Lab and agent">
+    <ctx.ui.LocalPreview service="dev" path="/#/feel" title="Lab" bridge={{ agent, host: ["composer.setDraft", "composer.attach"], events: ["agent.turn.*"] }} />
+    {agent ? <ctx.ui.EmbeddedView viewId={agent} /> : null}
+  </ctx.ui.Split>;
+}
+```
+
+**The composer.** These commands act on an agent view's composer (`ctx.commands.execute(id, { workspaceId, viewId, ... })`).
+A workspace extension passes its own `workspaceId` (`ctx.extension.workspaceId`) and reaches only its workspace's sessions.
+
+| Command | Arguments | What it does |
+| --- | --- | --- |
+| `agent.composer.setDraft` | `text`, `mode?: "replace" \| "append"` | Fills in the prompt (append adds a blank line first). |
+| `agent.composer.setContext` | `key`, `label?`, `text?` | Context sent before every prompt until removed, shown as a chip the person can remove. The same `key` replaces it; no `text` removes it. Use it for what rides along: the tab the lab shows, a selection, the knobs changed. |
+| `agent.composer.attachBytes` | `name`, `bytes` | Attaches a file to the prompt: a screenshot (`frame.capture()`), an export. |
+| `agent.composer.attach` | `files` (`File[]`) | The same, with files. |
+| `agent.composer.focus` | | Shows the composer and puts the cursor in it. |
+| `agent.composer.send` | | Sends the draft, starting the CLI first if it isn't running (with the harness and model chosen in the composer). It passes every send guard, as the Send button does. |
+
+An "Ask the agent" button usually fills the draft and focuses the composer, so the person reads it and sends it.
+`ctx.promptContributors.register` still works for context the person doesn't need to see.
+
+**Turns.** A turn runs from the CLI starting to work on a prompt (sent from the composer or typed in its terminal)
+until it is ready again. Every harness has turns. Claude Code also says which tools ran and the files they named.
+
+| Member | What it does |
+| --- | --- |
+| `ctx.agents.turns(viewId)` / `useTurns(viewId)` | The session's turns, oldest first (the last 50 of the running session): `{ id, index, startedAt, endedAt?, outcome?, waiting?, tools, changedFiles?, reverted? }`. `outcome` is `"completed"`, `"interrupted"` or `"failed"` (the CLI stopped), unset while the turn runs. `waiting` is set while it asks the person something: `{ kind: "question" \| "permission", detail? }`. |
+| `ctx.agents.useActivity(viewId)` | What the session does now: `"none"` (no CLI yet), `"starting"`, `"ready"`, `"working"`, `"waiting"` or `"stopped"`. |
+| `ctx.agents.diff(turnId, path)` | One file a finished turn changed: `{ path, before, after }`, each `null` where the file didn't exist (or isn't text under 2 MB). |
+| `ctx.agents.revert(turnId)` | Undo: asks the person in the app's dialog, then puts the files the turn changed back as they were at its start (deleting the ones it created). A file edited since the turn is overwritten only if they agree. Resolves whether anything was put back. |
+
+`changedFiles` (`{ path, kind: "added" | "modified" | "deleted" }`, relative to the session's folder) is known when the
+folder is under Git. The app snapshots the folder just before a prompt goes and again when the turn ends, without
+touching the branch, what is staged or the files (`refs/dimsum/checkpoints/`, the last hundred per checkout). It counts
+every change in that time, whoever made it, and ignored files aren't seen. The events `agent.turn.started`,
+`agent.turn.waiting` and `agent.turn.finished` carry `{ workspaceId, turn }`; `finished` comes once `changedFiles` is known.
+
+The agent tab itself shows the last turn's changed files, and Undo, in its status strip.
+
 ## Showing a local page
 
 `ctx.ui.LocalPreview` shows a page from a server on this machine, such as a game's or a site's development server,
@@ -386,12 +449,22 @@ The extension sets the policy with `bridge`:
   | `files.saveAs` | `{ name, data }` (text or a `Uint8Array`, up to 25 MB) → `{ saved }`. The person picks where, in the system's save dialog. Use it instead of a download, which the frame can't do. |
   | `notify` | `{ title, body?, tone? }`: a notification in your extension's name. |
   | `preview.capture` | → `{ png }`: a picture of the frame. |
+  | `composer.setDraft` | `{ text, mode? }`: fills in the prompt of the bridge's `agent`. |
+  | `composer.setContext` | `{ key, label?, text? }`: a context chip on that prompt (no `text` removes it). |
+  | `composer.attach` | `{ name, data }` (text or a `Uint8Array`), or `{ capture: true, name? }` for a picture of the frame: an attachment on that prompt. |
+  | `composer.focus` | `{}`: shows that composer with the cursor in it. |
+
+  The page can fill in the composer but never send it: the person sends, or your extension does with
+  `agent.composer.send`.
 
 - **`events`**: what the page may subscribe to with `bridge.on(name)`: `task.started`, `task.progress`, `task.output`,
-  `task.finished` (`task.*` for all), `service.state` and `files.changed:<glob>`. Only this workspace's are sent. A state
+  `task.finished` (`task.*` for all), `service.state`, `files.changed:<glob>`, and `agent.turn.started`,
+  `agent.turn.waiting` and `agent.turn.finished` (`agent.turn.*`) for the bridge's `agent`. Only this workspace's are sent. A state
   (`service.state`, and `task.progress` for the runs going) arrives at once when subscribed, so a reloaded page never
   misses where things are. Each event carries a `seq` that goes up by one.
 - **`context`**: anything else the page should know when it connects (`context.extension`).
+- **`agent`**: the agent view (usually your child view) whose composer the `composer.*` methods fill in and whose turns
+  the page hears. Without it they are refused.
 
 The protocol, for a page that doesn't use the client:
 
@@ -433,7 +506,8 @@ the person to trust a workspace on someone else's behalf.
 Build only on `ctx`: the app's internal API and commands are refused, and keeping to `ctx` keeps an extension working
 as the app changes. Treat what a local page sends and what an agent writes as untrusted input. Check it before acting
 on it. A page reaches only the methods and events your `bridge` lists, with schemas on your own methods, and the app's
-own checks still apply to everything it asks for.
+own checks still apply to everything it asks for. A page can fill in an agent's composer but not send it, and Undo
+always asks the person.
 
 What can run is declared as data, not code: programs only through `.dimsum/tasks.json`, where the person approves each
 checked-in command and confirms the costly ones in the app's own dialog. Secrets stay in the app and reach only the

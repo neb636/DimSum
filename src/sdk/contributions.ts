@@ -28,6 +28,11 @@ export interface ViewComponentProps {
    * definition's `idleStatus` shows again. It outlives the component, so publish undefined when the work is over.
    */
   setStatus(status: ViewStatus | undefined): void;
+  /**
+   * Set when the view is drawn inside another view (`ui.EmbeddedView`) rather than as its own tab: "compact" asks
+   * for the smallest useful form (an agent session: its terminal, composer and status, without the launcher's extras).
+   */
+  embedded?: "compact" | "full";
 }
 
 export interface ViewStatus {
@@ -249,17 +254,25 @@ export interface LocalPreviewBridge {
   methods?: Record<string, BridgeMethod>;
   /**
    * The app's methods the page may call: `tasks.run`, `tasks.get`, `tasks.cancel`, `clipboard.writeText`,
-   * `files.saveAs`, `notify` and `preview.capture`. `tasks.run:<glob>` and `tasks.cancel:<glob>` limit which task ids
-   * (`tasks.run:voice.*`). Each call still passes every check the app makes: a task the person must confirm still asks.
+   * `files.saveAs`, `notify`, `preview.capture`, and `composer.setDraft`, `composer.setContext`, `composer.attach` and
+   * `composer.focus` (on the `agent` session's composer; the page can fill it in, never send it).
+   * `tasks.run:<glob>` and `tasks.cancel:<glob>` limit which task ids (`tasks.run:voice.*`). Each call still passes
+   * every check the app makes: a task the person must confirm still asks.
    */
   host?: string[];
   /**
    * Events the page may subscribe to: `task.started`, `task.progress`, `task.output`, `task.finished`,
-   * `service.state` and `files.changed:<glob>`; `task.*` names several. Only this workspace's are sent.
+   * `service.state`, `files.changed:<glob>`, and the `agent` session's `agent.turn.started`, `agent.turn.waiting` and
+   * `agent.turn.finished`; `task.*` names several. Only this workspace's are sent.
    */
   events?: string[];
   /** Anything else the page should know when it connects (the tab it should open, saved knobs): `context.extension`. */
   context?: () => unknown;
+  /**
+   * The agent session (an agent view of this workspace, usually the extension's own child view) that the page's
+   * `composer.*` methods fill in and whose `agent.turn.*` events it hears. Without one, those are refused.
+   */
+  agent?: string;
 }
 
 /**
@@ -286,6 +299,36 @@ export interface LocalPreviewProps {
   onMessage?: (data: unknown) => void;
   /** The frame, once it is shown; undefined when it goes (the service stopped, the URL was refused). */
   onFrame?: (frame: LocalPreviewFrame | undefined) => void;
+  className?: string;
+  style?: CSSProperties;
+}
+
+// Layout -----------------------------------------------------------------------------------------------------------
+
+/** Another view drawn inside an extension's view: `ctx.ui.EmbeddedView`. */
+export interface EmbeddedViewProps {
+  /** A view of the same workspace; usually a child view the extension made with `views.create({ parentViewId })`. */
+  viewId: string;
+  /** "compact" (the default): the view's smallest useful form, with a header to open it in its own tab. */
+  variant?: "compact" | "full";
+  className?: string;
+  style?: CSSProperties;
+}
+
+/** Two panes with a handle between them that the person drags: `ctx.ui.Split`. */
+export interface SplitProps {
+  /** "horizontal" (the default) puts the panes side by side; "vertical" one above the other. */
+  orientation?: "horizontal" | "vertical";
+  /** The first pane's share, in percent (default 50). Keep it in view state to have it come back. */
+  size?: number;
+  /** The smallest share either pane can have, in percent (default 15). */
+  minSize?: number;
+  /** The person finished resizing: the first pane's new share, in percent. */
+  onResize?: (size: number) => void;
+  /** Exactly two panes. */
+  children: [ReactNode, ReactNode];
+  /** Its accessible name: what the handle resizes. */
+  label?: string;
   className?: string;
   style?: CSSProperties;
 }

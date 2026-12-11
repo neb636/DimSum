@@ -56,7 +56,8 @@ export async function sendSelection(workspaceId: string, selection: TextSelectio
 }
 
 function sessionsFor(workspace: Workspace): WorkbenchView[] {
-  const sessions = workspace.views.filter((view) => view.type === "agent");
+  // An extension's own agent (a child view) is left to it.
+  const sessions = workspace.views.filter((view) => view.type === "agent" && !view.parentViewId);
   const last = sessions.findIndex((view) => view.id === lastTarget);
   return last > 0 ? [sessions[last], ...sessions.slice(0, last), ...sessions.slice(last + 1)] : sessions;
 }

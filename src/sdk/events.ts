@@ -2,6 +2,7 @@
 // change what already happened. The few places that may refuse something are explicit (see `beforeSend`).
 import type { ViewStatus } from "./contributions";
 import type { ServiceState, TaskRun } from "../shared/task-types";
+import type { AgentTurn } from "../shared/models";
 
 export interface WorkbenchEvents {
   "workspace.opened": { workspaceId: string; root: string };
@@ -24,6 +25,12 @@ export interface WorkbenchEvents {
   "task.finished": { run: TaskRun };
   /** A service started, became ready, failed or stopped, or its leases or network sharing changed. */
   "service.state": { service: ServiceState };
+  /** An agent session started working on a prompt (sent from its composer or typed in its terminal). */
+  "agent.turn.started": { workspaceId: string; turn: AgentTurn };
+  /** The turn waits for the person: a question, or permission for a tool, in the session's terminal. */
+  "agent.turn.waiting": { workspaceId: string; turn: AgentTurn };
+  /** The turn is over (completed, interrupted, or the CLI stopped); `turn.changedFiles` lists what it changed. */
+  "agent.turn.finished": { workspaceId: string; turn: AgentTurn };
   "extension.activated": { extensionId: string; workspaceId?: string };
   "extension.failed": { extensionId: string; workspaceId?: string; error: string };
 }

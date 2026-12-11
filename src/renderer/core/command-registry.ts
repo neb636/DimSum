@@ -9,7 +9,8 @@ export type { CommandHandler } from "@dimsum/sdk";
  * be made public here, with its arguments documented.
  */
 export const PUBLIC_APP_COMMANDS = new Set([
-  "settings.open", "view.create", "view.activate", "view.close", "file.open", "agent.composer.attach", "worktree.new", "worktree.manage",
+  "settings.open", "view.create", "view.activate", "view.close", "file.open", "worktree.new", "worktree.manage",
+  "agent.composer.attach", "agent.composer.attachBytes", "agent.composer.setDraft", "agent.composer.setContext", "agent.composer.focus", "agent.composer.send",
 ]);
 
 /** Who registered a command: the app (its own features and built-in extensions) or a user or workspace extension. */
