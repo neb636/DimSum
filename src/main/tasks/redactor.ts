@@ -9,6 +9,8 @@ const MINIMUM = 4;
 export class Redactor {
   private readonly secrets: [string, string][];
   private held = "";
+  /** How many of the held characters were already shown, masked: they are never shown again, raw or masked. */
+  private shown = 0;
   /** The most output held back for a match that runs on: a chain of overlapping secrets past it is shown masked. */
   private readonly holdLimit: number;
 
@@ -24,29 +26,38 @@ export class Redactor {
   push(chunk: string): string {
     if (!this.secrets.length) return chunk;
     const text = this.held + chunk;
-    const matches = this.matches(text);
+    const spans = this.spans(text);
     // Hold back the raw end that may begin a secret the next chunk completes: judged before anything is replaced, so
-    // a shorter secret inside a longer one can't give the longer one away. A match the cut would split is held whole,
-    // unless that would hold more than the limit (overlapping matches that keep going): then it is shown, masked.
+    // a shorter secret inside a longer one can't give the longer one away. A span the cut would split is held whole,
+    // unless that would hold more than the limit (overlapping matches that keep going): then it is shown masked up to
+    // the cut, and the rest of it stays held, raw so a longer secret can still be recognised, but marked as shown.
     let cut = text.length - this.partialTail(text);
-    for (const [start, end] of matches) if (start < cut && cut < end) cut = text.length - start > this.holdLimit ? end : start;
+    let shownTo = 0;
+    const split = spans.find(([start, end]) => start < cut && cut < end);
+    if (split && text.length - split[0] <= this.holdLimit) cut = split[0];
+    else if (split) shownTo = split[1];
+    if (cut === 0) shownTo = Math.max(shownTo, this.shown);
     this.held = text.slice(cut);
-    return this.render(text, matches, cut);
+    this.shown = Math.max(0, shownTo - cut);
+    return this.render(text, spans, cut);
   }
 
   /** Whatever is held back, at the end of the output. */
   flush(): string {
     const text = this.held;
+    const spans = this.spans(text);
     this.held = "";
-    return this.render(text, this.matches(text), text.length);
+    this.shown = 0;
+    return this.render(text, spans, text.length);
   }
 
   /**
-   * Where secrets appear in `text`, as [start, end, mask], in order. Overlapping appearances (one secret inside or across
-   * another) make one span, masked with the longest one's name, so no character of any of them shows.
+   * Where secrets appear in `text`, as [start, end, mask], in order, with the held characters already shown masked as
+   * a span of their own. Overlapping spans (one secret inside or across another) merge into one, masked with the
+   * longest secret's name, so no character of any of them shows.
    */
-  private matches(text: string): [number, number, string][] {
-    const found: [number, number, string][] = [];
+  private spans(text: string): [number, number, string][] {
+    const found: [number, number, string][] = this.shown ? [[0, this.shown, ""]] : [];
     for (const [value, mask] of this.secrets) {
       for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) found.push([at, at + value.length, mask]);
     }
@@ -54,20 +65,19 @@ export class Redactor {
     const spans: [number, number, string][] = [];
     for (const [start, end, mask] of found) {
       const last = spans.at(-1);
-      if (last && start < last[1]) last[1] = Math.max(last[1], end);
-      else spans.push([start, end, mask]);
+      if (last && start < last[1]) { last[1] = Math.max(last[1], end); last[2] ||= mask; } else spans.push([start, end, mask]);
     }
     return spans;
   }
 
-  /** `text` up to `cut`, with its secrets masked. */
-  private render(text: string, matches: [number, number, string][], cut: number): string {
+  /** `text` up to `cut`, with its secrets masked; a span the cut runs through is masked too. */
+  private render(text: string, spans: [number, number, string][], cut: number): string {
     let result = "";
     let from = 0;
-    for (const [start, end, mask] of matches) {
-      if (end > cut) break;
+    for (const [start, end, mask] of spans) {
+      if (start >= cut) break;
       result += text.slice(from, start) + mask;
-      from = end;
+      from = Math.min(end, cut);
     }
     return result + text.slice(from, cut);
   }
