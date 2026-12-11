@@ -12,6 +12,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // - tasks.json: arguments checked against their declarations, an unknown task refused, a misspelled field reported.
 // - Approval: a new task asks once per repository and not again, whichever layer declares it; a changed command asks
 //   again; a task with `confirm` asks every time, listing its `before` task, and declining cancels the run.
+// - `before` tasks keep their own concurrency (a shared `single` one runs once), and one that can't start fails both.
 // - Secrets: a missing one fails the run; set through Settings' masked field (asked for by an extension) and imported
 //   from a .env file; stored encrypted; injected into the task; its value replaced in the output, the log and events.
 // - Runs: progress (OSC 9;4) and its label (the window title), changed `outputs`, `before` runs, single and queue
@@ -271,10 +272,34 @@ try {
   assert.ok(ended[1].startedAt >= ended[0].endedAt && ended[2].startedAt >= ended[1].endedAt, JSON.stringify(ended));
 
   // The person's own layer asks too: an agent can write it as easily as the checked-in file.
-  await writeFile(join(repo, ".dimsum", "tasks.local.json"), JSON.stringify({ version: 1, tasks: { "qa.mine": { command: ["node", "-e", "console.log('mine')"], notify: "never" } } }));
+  await writeFile(join(repo, ".dimsum", "tasks.local.json"), JSON.stringify({ version: 1, tasks: {
+    "qa.mine": { command: ["node", "-e", "console.log('mine')"], notify: "never" },
+    "qa.build": { label: "Build", command: ["node", "-e", "setTimeout(() => console.log('built'), 800)"], notify: "never" },
+    "qa.use-a": { command: ["node", "-e", "console.log('a')"], before: ["qa.build"], notify: "never" },
+    "qa.use-b": { command: ["node", "-e", "console.log('b')"], before: ["qa.build"], notify: "never" },
+    "qa.broken": { label: "Broken", command: ["node", "-e", "0"], cwd: "no-such-folder", notify: "never" },
+    "qa.after-broken": { command: ["node", "-e", "0"], before: ["qa.broken"], notify: "never" },
+  } }));
   const local = await finished((await ctxRun("qa.mine")).id);
   assert.equal(local.state, "succeeded");
   assert.match((await taskDialogs()).at(-1).detail, /New in your \.dimsum\/tasks\.local\.json/);
+
+  // A `single` task run first for two others runs once: the second waits for the first's.
+  const [useA, useB] = await Promise.all([ctxRun("qa.use-a"), ctxRun("qa.use-b")]);
+  const [doneA, doneB] = [await finished(useA.id), await finished(useB.id)];
+  assert.equal(doneA.state, "succeeded");
+  assert.equal(doneB.state, "succeeded");
+  const builds = (await runs()).filter((item) => item.taskId === "qa.build");
+  assert.equal(builds.length, 1, JSON.stringify(builds));
+  assert.equal(builds[0].state, "succeeded");
+
+  // A task run first that can't start (its folder is missing) ends failed, and so does the one that needed it.
+  const afterBroken = await finished((await ctxRun("qa.after-broken")).id);
+  assert.equal(afterBroken.state, "failed");
+  assert.match(afterBroken.error, /Broken failed, so this didn't run/);
+  const broken = (await runs()).find((item) => item.parentRunId === afterBroken.id);
+  assert.equal(broken?.state, "failed", JSON.stringify(broken));
+  assert.ok(broken.error);
 
   // A failure: a notification in the window and, since the window isn't in front, one from the system.
   const failed = await finished((await apiRun(repo, "qa.fail")).id);

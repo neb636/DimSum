@@ -105,7 +105,7 @@ export class TaskService {
       return { task: step, args: stepArgs, command: resolveTaskCommand(step.command, stepArgs) };
     });
     if (task.concurrency === "single") {
-      const existing = [...this.entries.values()].find((entry) => !entry.run.parentRunId && entry.run.taskId === task.id && entry.run.root === root && isTaskRunActive(entry.run));
+      const existing = this.going(root, task.id);
       if (existing) return { ...existing.run };
     }
     if ([...this.entries.values()].filter((entry) => isTaskRunActive(entry.run)).length >= ACTIVE_LIMIT) throw new Error("Too many tasks are running. Wait for some to finish.");
@@ -227,12 +227,11 @@ export class TaskService {
     this.setState(entry, "queued");
     const baseline = await snapshotOutputs(root, entry.task.outputs);
     for (const step of steps.slice(0, -1)) {
-      const child = this.create(step, root, entry.run.startedBy, "queued", entry.run.id);
-      entry.childId = child.run.id;
-      await this.spawn(child, values);
-      entry.childId = undefined;
+      // Cancelled meanwhile: `cancel` has finished this run, so nothing more starts for it.
       if (entry.cancelled) return;
-      if (child.run.state !== "succeeded") {
+      const succeeded = await this.prerequisite(entry, step, values);
+      if (entry.cancelled) return;
+      if (!succeeded) {
         this.finish(entry, "failed", { error: `${step.task.label} failed, so this didn't run.` });
         return;
       }
@@ -242,6 +241,36 @@ export class TaskService {
       if (entry.cancelled) return;
       await this.spawn(entry, values, baseline);
     } finally { release?.(); }
+  }
+
+  /** The active run of a task in a folder, whether asked for or run first for another: what `single` allows one of. */
+  private going(root: string, taskId: string): Entry | undefined {
+    return [...this.entries.values()].find((entry) => entry.run.taskId === taskId && entry.run.root === root && isTaskRunActive(entry.run));
+  }
+
+  /**
+   * Runs a `before` task for `entry` under its own concurrency: with `single`, a run of it already going in the folder
+   * is waited for instead of starting another; with `queue`, it takes its turn. True when it succeeded.
+   */
+  private async prerequisite(entry: Entry, step: TaskStep, values: Record<string, string>): Promise<boolean> {
+    const { root } = entry.run;
+    const existing = step.task.concurrency === "single" ? this.going(root, step.task.id) : undefined;
+    if (existing) {
+      // Someone else's run: cancelling this one stops waiting for it, not the run itself.
+      await new Promise<void>((resolve) => { entry.wake.add(resolve); void existing.ended.then(resolve); });
+      return existing.run.state === "succeeded";
+    }
+    const child = this.create(step, root, entry.run.startedBy, "queued", entry.run.id);
+    entry.childId = child.run.id;
+    try {
+      const release = step.task.concurrency === "queue" ? await this.waitTurn(child) : undefined;
+      try { await this.spawn(child, values); } finally { release?.(); }
+    } catch (error) {
+      this.finish(child, "failed", { error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      entry.childId = undefined;
+    }
+    return child.run.state === "succeeded";
   }
 
   /** Waits until earlier `queue` runs of the same task in the same folder are done; returns what lets the next go. */
