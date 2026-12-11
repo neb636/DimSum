@@ -56,10 +56,6 @@ export class CommitMessages {
     return result;
   }
 
-  async preview(root: string, stagedOnly = false): Promise<string> {
-    return commitMessagePrompt(await this.sourceControl.pendingChanges(root, stagedOnly));
-  }
-
   private async create(root: string, providerId: string | undefined, stagedOnly: boolean): Promise<string> {
     const changes = await this.sourceControl.pendingChanges(root, stagedOnly);
     if (!changes.summary.trim()) throw new Error("There are no changes to describe.");

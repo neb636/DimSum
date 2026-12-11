@@ -150,7 +150,6 @@ const api: WorkbenchApi = {
     checkout: (root, branch) => ipcRenderer.invoke(IPC.sourceControlCheckout, { root, branch }),
     fileAt: (root, path, base) => ipcRenderer.invoke(IPC.sourceControlFileAt, { root, path, base }),
     ignored: (root) => ipcRenderer.invoke(IPC.sourceControlIgnored, { root }),
-    previewCommitMessage: (root, stagedOnly) => ipcRenderer.invoke(IPC.sourceControlPreviewCommitMessage, { root, stagedOnly }),
     generateCommitMessage: (root, providerId, stagedOnly) => ipcRenderer.invoke(IPC.sourceControlGenerateCommitMessage, { root, providerId, stagedOnly }),
   },
   resources: {

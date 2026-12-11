@@ -162,7 +162,7 @@ export function handle(channel: string, listener: (event: Electron.IpcMainInvoke
   ipcMain.handle(channel, (event, input: unknown) => {
     assertAppSender(event);
     assertInputBudget(input);
-    const executing = new Set<string>([IPC.sourceControlCommit, IPC.sourceControlRunAction, IPC.sourceControlStage, IPC.sourceControlUnstage, IPC.sourceControlDiscard, IPC.sourceControlBranchAction, IPC.sourceControlRevert, IPC.sourceControlStashAction, IPC.sourceControlCreateWorktree, IPC.sourceControlOpenWorktree, IPC.sourceControlRemoveWorktree, IPC.sourceControlCheckout, IPC.sourceControlGenerateCommitMessage, IPC.sourceControlPreviewCommitMessage]);
+    const executing = new Set<string>([IPC.sourceControlCommit, IPC.sourceControlRunAction, IPC.sourceControlStage, IPC.sourceControlUnstage, IPC.sourceControlDiscard, IPC.sourceControlBranchAction, IPC.sourceControlRevert, IPC.sourceControlStashAction, IPC.sourceControlCreateWorktree, IPC.sourceControlOpenWorktree, IPC.sourceControlRemoveWorktree, IPC.sourceControlCheckout, IPC.sourceControlGenerateCommitMessage]);
     if (executing.has(channel) || (channel === IPC.sourceControlBaseBranches && baseBranchesSchema.parse(input).refresh)) {
       const { root } = workspaceRootSchema.parse(input);
       if (!resolveExecutionRoot) throw new Error("Workspace authorization is unavailable.");
@@ -469,10 +469,6 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   });
   handle(IPC.sourceControlIgnored, async (_event, input: unknown) =>
     workspace.sourceControl.ignored(await allowedRoot(workspaceRootSchema.parse(input).root)));
-  handle(IPC.sourceControlPreviewCommitMessage, async (_event, input) => {
-    const { root, stagedOnly } = generateCommitMessageSchema.parse(input);
-    return workspace.commitMessages.preview(await allowedRoot(root), stagedOnly);
-  });
   handle(IPC.sourceControlGenerateCommitMessage, async (_event, input: unknown) => {
     const { root, providerId, stagedOnly } = generateCommitMessageSchema.parse(input);
     return workspace.commitMessages.generate(await allowedRoot(root), providerId, stagedOnly);
