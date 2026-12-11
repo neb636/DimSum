@@ -9,6 +9,8 @@ const MINIMUM = 4;
 export class Redactor {
   private readonly secrets: [string, string][];
   private held = "";
+  /** The most output held back for a match that runs on: a chain of overlapping secrets past it is shown masked. */
+  private readonly holdLimit: number;
 
   constructor(values: Record<string, string>) {
     // Longest first, so where two start at the same place the span takes the longer one's name.
@@ -16,6 +18,7 @@ export class Redactor {
     this.secrets = Object.entries(values).filter(([, value]) => value.length >= MINIMUM)
       .flatMap(([name, value]) => [...new Set([value, value.replace(/\r?\n/g, "\r\n")])].map((variant): [string, string] => [variant, `••••${name}`]))
       .sort((a, b) => b[0].length - a[0].length);
+    this.holdLimit = Math.max(4096, 2 * (this.secrets[0]?.[0].length ?? 0));
   }
 
   push(chunk: string): string {
@@ -23,9 +26,10 @@ export class Redactor {
     const text = this.held + chunk;
     const matches = this.matches(text);
     // Hold back the raw end that may begin a secret the next chunk completes: judged before anything is replaced, so
-    // a shorter secret inside a longer one can't give the longer one away. A match the cut would split is held whole.
+    // a shorter secret inside a longer one can't give the longer one away. A match the cut would split is held whole,
+    // unless that would hold more than the limit (overlapping matches that keep going): then it is shown, masked.
     let cut = text.length - this.partialTail(text);
-    for (const [start, end] of matches) if (start < cut && cut < end) cut = start;
+    for (const [start, end] of matches) if (start < cut && cut < end) cut = text.length - start > this.holdLimit ? end : start;
     this.held = text.slice(cut);
     return this.render(text, matches, cut);
   }

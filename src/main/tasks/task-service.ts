@@ -93,6 +93,8 @@ export class TaskService {
   private readonly entries = new Map<string, Entry>();
   /** Per task and folder, the turn the next `queue` run waits for. */
   private readonly turns = new Map<string, Promise<void>>();
+  /** Survivors of cancelled runs being ended, by the run's folder: removing the folder or quitting waits for them. */
+  private readonly cleanups = new Set<{ root: string; done: Promise<void> }>();
 
   constructor(private readonly host: TaskServiceHost) {}
 
@@ -170,13 +172,17 @@ export class TaskService {
     const stopped = await Promise.race([entry.ended.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), INTERRUPT_GRACE_MS))]);
     if (!stopped && entry.process) await endProcessTree(pid, () => entry.process?.kill());
     await entry.ended;
-    await endProcesses(tree.filter((item) => item !== pid));
+    const cleanup = { root: entry.run.root, done: endProcesses(tree.filter((item) => item !== pid)) };
+    this.cleanups.add(cleanup);
+    try { await cleanup.done; } finally { this.cleanups.delete(cleanup); }
   }
 
   /** Ends every run in `folder` (or below it), and resolves once they are gone: the folder is about to be removed. */
   async terminateIn(folder: string): Promise<void> {
     const inside = (root: string) => root === folder || isInside(root, folder);
     await Promise.allSettled([...this.entries.values()].filter((entry) => isTaskRunActive(entry.run) && inside(entry.run.root)).map((entry) => this.cancel(entry.run.id)));
+    // A run cancelled earlier may have ended while processes it left are still being ended.
+    await Promise.allSettled([...this.cleanups].filter((cleanup) => inside(cleanup.root)).map((cleanup) => cleanup.done));
   }
 
   /** At quit: every run ends, with a short grace for its processes. */
@@ -187,6 +193,7 @@ export class TaskService {
       if (entry.process) await endProcessTree(entry.process.pid, () => entry.process?.kill(), graceMs);
       else this.finish(entry, "cancelled", { error: "The app quit." });
     }));
+    await Promise.allSettled([...this.cleanups].map((cleanup) => cleanup.done));
   }
 
   /** The tasks `before` names, depth first, each once; a cycle is an error. */
