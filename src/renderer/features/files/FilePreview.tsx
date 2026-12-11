@@ -65,7 +65,8 @@ function slug(text: string, used: Map<string, number>): string {
 function MarkdownPreview({ workspaceId, root, text, url }: PreviewProps & { url: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const html = useMemo(() => {
-    const clean = DOMPurify.sanitize(marked.parse(text, { gfm: true, async: false }), { RETURN_DOM_FRAGMENT: true });
+    const clean = DOMPurify.sanitize(marked.parse(text, { gfm: true, async: false }), { RETURN_DOM_FRAGMENT: true })
+      ?? document.createDocumentFragment();
     const used = new Map<string, number>();
     for (const heading of clean.querySelectorAll("h1, h2, h3, h4, h5, h6")) heading.id = slug(heading.textContent ?? "", used);
     for (const image of clean.querySelectorAll("img")) {
