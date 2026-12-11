@@ -1,7 +1,7 @@
 /* global window */
 import { _electron as electron } from "playwright";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -77,6 +77,8 @@ export default defineExtension({
 
       const files = ctx.files!;
       await files.mkdir("out/deep/er");
+      // Folders sharing a parent that doesn't exist yet, made at the same time.
+      record("siblings", await Promise.all(Array.from({ length: 10 }, (_, index) => files.mkdir(\`together/shared/folder-\${index}\`))).then(() => "made", failure));
       const bytes = new Uint8Array([0, 1, 2, 250, 251, 252]);
       const saved = await files.writeBytes("out/deep/er/blob.bin", bytes, null);
       const back = await files.readBytes("out/deep/er/blob.bin");
@@ -143,6 +145,8 @@ try {
   // Files and source control.
   assert.deepEqual(await probe("bytes"), { saved: true, same: true, hash: true });
   assert.equal(await probe("stale"), false, "a write over a version that isn't on disk is refused");
+  assert.equal(await probe("siblings"), "made");
+  assert.equal((await readdir(join(repo, "together", "shared"))).length, 10);
   assert.deepEqual(await probe("stat"), { kind: "file", size: 6, hash: true, missing: null });
   assert.deepEqual(await probe("update"), { attempts: 2, changed: true, text: "jump: 7\nother: agent\n" });
   assert.equal(await probe("unchanged"), false);

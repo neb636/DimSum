@@ -336,16 +336,20 @@ export class WorkspaceFiles {
     const parts = toPortable(relative).split("/").filter((part) => part && part !== ".");
     if (!parts.length) throw new Error("Name the folder to create.");
     let current = "";
+    // A folder that is there already, or that another call made meanwhile, is fine if it is a folder inside the root.
+    const keep = async (folder: string) => {
+      if (!(await fs.stat(path.join(base, folder))).isDirectory()) throw new Error(`${folder} is a file, not a folder.`);
+      // Resolving it checks that a symlinked folder still leads somewhere inside the root.
+      await resolveInside(base, folder);
+    };
     for (const part of parts) {
       current = current ? `${current}/${part}` : part;
-      const existing = await fs.stat(path.join(base, current)).catch(() => undefined);
-      if (existing) {
-        // Resolving it checks that a symlinked folder still leads somewhere inside the root.
-        if (!existing.isDirectory()) throw new Error(`${current} is a file, not a folder.`);
-        await resolveInside(base, current);
-        continue;
+      if (await fs.stat(path.join(base, current)).then(() => true, () => false)) { await keep(current); continue; }
+      try { await fs.mkdir(await resolveNew(base, current)); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        await keep(current);
       }
-      await fs.mkdir(await resolveNew(base, current));
     }
     this.indexes.delete(base);
   }
