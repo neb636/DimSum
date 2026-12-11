@@ -116,7 +116,7 @@ The Extensions panel writes the right file for you.
 
 ## tasks.json
 
-The [tasks](/guide/tasks) a workspace's extensions may run. A task in a later layer replaces one with the same id. DimSum runs a task only in a trusted workspace, and asks you to allow each new or changed task, whichever file it is in.
+The [tasks](/guide/tasks) a workspace's extensions, and agents with `"agents": true`, may run. A task in a later layer replaces one with the same id. DimSum runs a task only in a trusted workspace, and asks you to allow each new or changed task, whichever file it is in. For a task that gets secrets, that covers the scripts it runs: list what its command doesn't name in `inputs`.
 
 ```json
 {
@@ -128,7 +128,9 @@ The [tasks](/guide/tasks) a workspace's extensions may run. A task in a later la
       "args": { "place": { "type": "string", "pattern": "[a-z-]+" } },
       "secrets": ["OPENAI_API_KEY"],
       "confirm": { "reason": "Spends money (OpenAI)." },
-      "outputs": ["public/audio/**/*.mp3"]
+      "inputs": ["scripts/voice/**"],
+      "outputs": ["public/audio/**/*.mp3"],
+      "agents": true
     }
   }
 }

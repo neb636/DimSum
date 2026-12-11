@@ -344,4 +344,11 @@ export interface CommandOptions<TArgs = unknown> {
   description?: string;
   /** A Standard Schema (zod, valibot, arktype, ...) for the arguments; a call whose arguments fail it is refused. */
   args?: StandardSchemaV1<unknown, TArgs>;
+  /**
+   * Agent sessions in this workspace may run it with `dimsum command call <id> '<json>'`. Give it `args`: agents
+   * are told the arguments as JSON Schema when the schema can say (zod 4 can), and whatever they send is checked. The
+   * handler's result is sent back as JSON. Treat what an agent sends as untrusted, and ask the person before anything
+   * that costs money or can't be undone.
+   */
+  agents?: boolean;
 }

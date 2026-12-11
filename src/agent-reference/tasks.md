@@ -1,6 +1,6 @@
 # tasks.json and secrets
 
-Tasks are the programs DimSum may run in a workspace: from an extension's buttons, and later from agents. They are declared as data in `tasks.json`, in the usual three layers (see `README.md`): `$DIMSUM_HOME/tasks.json` (the person's own), `<workspace>/.dimsum/tasks.json` (checked in; commit it with the change) and `<workspace>/.dimsum/tasks.local.json` (the person's own for this repository). A later layer replaces a task with the same id.
+Tasks are the programs DimSum may run in a workspace: from an extension's buttons, and from agent sessions with the `dimsum` command (see [Running tasks yourself](#running-tasks-yourself-the-dimsum-command)). They are declared as data in `tasks.json`, in the usual three layers (see `README.md`): `$DIMSUM_HOME/tasks.json` (the person's own), `<workspace>/.dimsum/tasks.json` (checked in; commit it with the change) and `<workspace>/.dimsum/tasks.local.json` (the person's own for this repository). A later layer replaces a task with the same id.
 
 ```json
 {
@@ -24,7 +24,7 @@ Tasks are the programs DimSum may run in a workspace: from an extension's button
 - Task ids: letters, digits, `.`, `-`, `_`, up to 64 characters.
 - `command` is an argv array, never a shell line: no pipes, `&&`, globbing or `$VAR`. Wrap anything more complex in a script in the repository and run that. `${name}` fills in a declared argument; a list argument must be a whole token; a token naming an optional argument that wasn't given is dropped. The program (first token) can't come from an argument.
 - `args`: `{ "type": "string" | "number" | "integer" | "boolean" | "array", ... }` with `pattern` (matches the whole value), `enum`, `minLength`, `maxLength`, `minimum`, `maximum`, `items` (for arrays: a string spec), `minItems`, `maxItems`, `default`, `optional`, `description`. Arguments without `default` or `optional: true` are required. `port` and `host` are reserved.
-- `cwd`: a folder inside the workspace, relative to it. `secrets`: environment variable names. `confirm`: `{ "reason" }`, asked before every run; add it to anything that spends money or publishes. `before`: task ids run first. `outputs`: globs of files the task writes. `concurrency`: `single` (default), `queue` or `parallel`. `notify`: `when-unseen` (default), `always` or `never`. `label`, `description`. `agents` is reserved.
+- `cwd`: a folder inside the workspace, relative to it. `secrets`: environment variable names. `confirm`: `{ "reason" }`, asked before every run; add it to anything that spends money or publishes. `before`: task ids run first. `outputs`: globs of files the task writes. `inputs`: globs of files the task runs besides those its command names, such as the modules a script imports or `package.json` for `npm run` (see below). `agents: true`: agent sessions may run it with `dimsum`. `concurrency`: `single` (default), `queue` or `parallel`. `notify`: `when-unseen` (default), `always` or `never`. `label`, `description`.
 - Unknown fields make the file invalid, so DimSum reports the file and runs none of its tasks until it is fixed. Keep `"version": 1`.
 
 ## Services
@@ -49,8 +49,32 @@ A development server is a **service**: `"kind": "service"`. DimSum picks a free 
 
 What happens when a task runs:
 
-- Only in a trusted workspace. The person approves each task's command the first time and again whenever its `command`, `cwd` or `secrets` change, in any layer; editing a task's command means they will be asked again. Say so when you change one.
-- The task runs in a terminal in the workspace folder (a worktree's own folder in a worktree), with the login shell's `PATH`. It takes no input. Progress: print `ESC ] 9 ; 4 ; 1 ; <percent> BEL` (`3` for indeterminate, `0` to clear); the terminal title (`ESC ] 2 ; <text> BEL`) is its label.
+- Only in a trusted workspace. The person approves each task's command the first time and again whenever its `command`, `cwd`, `secrets` or `agents` change, in any layer; editing a task's command means they will be asked again. Say so when you change one.
+- A task that gets secrets is approved together with the contents of the files it runs: each token of its command that names a file in the workspace (`scripts/voice.mjs`, `--config=voice.json`) and every file its `inputs` match. Editing one of those files asks the person again before the next run, showing which file changed. Without `inputs`, only the files the command names are covered: `npm run voice` covers none, and a script's imports aren't covered. So give a task with secrets `inputs` for the rest (`"inputs": ["scripts/voice/**", "package.json"]`).
+- The task runs in a terminal in the workspace folder (a worktree's own folder in a worktree), with the login shell's `PATH` plus `dimsum`. It takes no input. Progress: `dimsum task progress 3/10 "Encoding"` (or `40%`, `done`, `error`, or just a label), or print `ESC ] 9 ; 4 ; 1 ; <percent> BEL` yourself (`3` for indeterminate, `0` to clear); the terminal title (`ESC ] 2 ; <text> BEL`) is its label.
+
+## Running tasks yourself: the `dimsum` command
+
+In a session DimSum started (macOS and Linux), `dimsum` is on your `PATH`. It acts only in this session's workspace folder, and only on what the workspace offers to agents: tasks and services with `"agents": true`, and commands extensions register for agents. Don't add `"agents": true` to a task yourself to get round that; ask the person (they are asked to allow it anyway).
+
+```sh
+dimsum task list                    # the tasks you may run; --json for details
+dimsum task describe voice.record   # its arguments as JSON Schema, secrets, and whether it asks every time
+dimsum task run voice.record --place thailand   # prints its output, exits with its exit status
+dimsum task run voice.record --args '{"place":"thailand"}' --no-wait   # prints the run id at once
+dimsum task wait <run-id>           # follow a run you started; also: cancel <run-id>, log <run-id>
+dimsum service start dev            # starts this folder's dev server (or holds the running one), prints its URL
+dimsum service url dev              # the URL of a running service; service stop dev lets it go
+dimsum command list                 # commands extensions offer to agents, with their arguments
+dimsum command call lab.saveKnobs '{"jump": 3}'   # prints the JSON result
+```
+
+- `task run` waits until the run ends and prints what it prints (without colours when piped), then the files it changed. The exit status is the task's own; 1 when it was refused, cancelled or couldn't start; 2 for a mistake in how `dimsum` was called. Errors go to standard error.
+- Arguments: `--name value` or `--name=value`, a bare `--flag` for a boolean, repeat `--name` for a list, or `--args '<json>'`. `--json` prints the run's record instead of its output.
+- The person may be asked to allow the run (a new or changed task, or one with `confirm`). `dimsum` waits and says so; if they decline, it fails with "Not allowed to run". Don't retry a declined run in a loop.
+- Stopping `dimsum` (Ctrl+C, a tool's time limit) cancels the run it started. For a long task, use `--no-wait` and `dimsum task wait`.
+- A service you start keeps running while you hold it, until `dimsum service stop` or your session ends. Use its URL (`dimsum service url dev`) to open the worktree's own server, for example with a browser automation tool.
+- You never see a secret's value: tasks get them, and their output shows `••••NAME` instead.
 
 ## Secrets
 

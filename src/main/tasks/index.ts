@@ -20,6 +20,8 @@ export interface TasksHost {
   secrets: (repository: string, names: string[]) => Promise<Record<string, string>>;
   /** Brings a window forward, opening one when there is none. */
   showWindow: () => void;
+  /** Extra environment for every run (`dimsum` on its `PATH`). */
+  environment: () => Record<string, string>;
 }
 
 /** A workspace's tasks from `~/.dimsum/tasks.json`, `.dimsum/tasks.json` and `.dimsum/tasks.local.json` (its repository's, in a worktree). */
@@ -39,14 +41,27 @@ const LAYER_FILES: Record<TaskLayer, string> = { user: "~/.dimsum/tasks.json", w
 
 /** An argument as a person would type it: quoted only when it needs to be. */
 const shown = (token: string) => /^[\w@%+=:,./-]+$/.test(token) ? token : `'${token.replace(/'/g, "'\\''")}'`;
-const requester = (by: TaskRequester) => by.kind === "person" ? "you" : by.page ? `the page shown by the extension ${by.id}` : `the extension ${by.id}`;
+const requester = (by: TaskRequester) => by.kind === "person" ? "you"
+  : by.kind === "agent" ? "an agent session, with the dimsum command"
+  : by.page ? `the page shown by the extension ${by.id}` : `the extension ${by.id}`;
+
+/** Up to a few names, then how many more. */
+const some = (names: string[]) => names.length > 4 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ");
+
+/** The covered files that were added, changed or removed since the person allowed the task. */
+function changedFiles(files: Record<string, string>, previous: Record<string, string> = {}): string[] {
+  return [...new Set([...Object.keys(files), ...Object.keys(previous)])].filter((file) => files[file] !== previous[file]).sort();
+}
 
 /** What changed in a task since the person allowed it, with what it was. */
-function changes(task: TaskInfo, previous: ApprovedCommand, folder: (cwd: string | undefined) => string): string {
+function changes(task: TaskInfo, files: Record<string, string>, previous: ApprovedCommand, folder: (cwd: string | undefined) => string): string {
+  const edited = changedFiles(files, previous.files);
   const was = [
     task.command.join("\0") !== previous.command.join("\0") ? `the command was ${previous.command.map(shown).join(" ")}` : "",
     (task.cwd ?? "") !== (previous.cwd ?? "") ? `it ran in ${folder(previous.cwd)}` : "",
     [...task.secrets].sort().join() !== previous.secrets.join() ? `its secrets were ${previous.secrets.join(", ") || "none"}` : "",
+    edited.length ? `${some(edited)} ${edited.length === 1 ? "is" : "are"} new or edited` : "",
+    task.agents && !previous.agents ? "agents may now run it with the dimsum command" : "",
   ].filter(Boolean);
   return `Changed since you allowed it: ${was.join("; ")}.`;
 }
@@ -65,8 +80,9 @@ async function confirmRun({ run, steps }: TaskConfirmation): Promise<boolean> {
   const oneFolder = steps.every((step) => folder(step.task.cwd) === folder(main.task.cwd));
   const lines = steps.map((step) => {
     const notes = [
-      step.approval ? (step.approval.previous ? changes(step.task, step.approval.previous, folder) : `New in ${LAYER_FILES[step.task.layer]}.`) : "",
+      step.approval ? (step.approval.previous ? changes(step.task, step.files, step.approval.previous, folder) : `New in ${LAYER_FILES[step.task.layer]}.`) : "",
       step.task.secrets.length ? `Secrets: ${step.task.secrets.join(", ")}` : "",
+      step.approval && Object.keys(step.files).length ? `Allowing it covers what these files contain now: ${some(Object.keys(step.files))}` : "",
       oneFolder ? "" : `In ${folder(step.task.cwd)}`,
     ].filter(Boolean);
     return [`${step.task.label}${steps.length > 1 ? ` (${step === main ? "asked for" : "runs first"})` : ""}:`, `  ${step.command.map(shown).join(" ")}`, ...notes.map((note) => `  ${note}`)].join("\n");
@@ -76,7 +92,7 @@ async function confirmRun({ run, steps }: TaskConfirmation): Promise<boolean> {
     lines.join("\n\n"),
     oneFolder ? `In ${folder(main.task.cwd)}` : "",
     `Asked by ${requester(run.startedBy)}.`,
-    changed.length ? "Allowed commands are remembered for this repository until they change." : "",
+    changed.length ? "Allowed tasks are remembered for this repository until they, or the files they run, change." : "",
   ].filter(Boolean).join("\n\n");
   const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
   const options: Electron.MessageBoxOptions = {
@@ -124,12 +140,18 @@ const outcome = (run: TaskRun) => run.state === "succeeded" ? "finished" : run.e
  * Declared tasks and services: the task service, the service manager, their IPC, the shell's confirmations and the
  * system notification when a run ends unseen.
  */
-export function registerTasks(host: TasksHost): { service: TaskService; services: ServiceManager; definitions: (root: string) => Promise<TaskDefinitions> } {
+export function registerTasks(host: TasksHost): {
+  service: TaskService; services: ServiceManager; definitions: (root: string) => Promise<TaskDefinitions>;
+  /** Every task and service event, as windows get them; returns unsubscribe. */
+  onEvent: (listener: (event: TaskEvent) => void) => () => void;
+} {
   const logFolder = () => path.join(app.getPath("userData"), "tasks");
   void pruneTaskLogs(logFolder());
   // Services move along with their runs' events. Nothing emits before both exist.
+  const listeners = new Set<(event: TaskEvent) => void>();
   const emit = (event: TaskEvent) => {
     manager.observe(event);
+    for (const listener of [...listeners]) listener(event);
     for (const window of BrowserWindow.getAllWindows()) if (!window.webContents.isDestroyed()) window.webContents.send(TASKS_IPC.event, event);
   };
   const definitions = (root: string) => readTaskDefinitions(host.roots, root);
@@ -142,6 +164,7 @@ export function registerTasks(host: TasksHost): { service: TaskService; services
     confirm: confirmRun,
     emit,
     logFolder,
+    environment: host.environment,
     finished: (run) => {
       if (run.notify === "never" || run.state === "cancelled" || !Notification.isSupported()) return;
       if (run.notify === "when-unseen" && BrowserWindow.getFocusedWindow()) return;
@@ -191,5 +214,5 @@ export function registerTasks(host: TasksHost): { service: TaskService; services
     return manager.setLan(await granted(root), serviceId, on, startedBy);
   });
   handle(SERVICES_IPC.list, () => manager.list());
-  return { service, services: manager, definitions };
+  return { service, services: manager, definitions, onEvent: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
 }

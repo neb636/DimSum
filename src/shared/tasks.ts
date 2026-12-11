@@ -76,6 +76,7 @@ export const taskDefinitionSchema = z.object({
   confirm: z.object({ reason: z.string().min(1).max(500) }).strict().optional(),
   concurrency: z.enum(["single", "queue", "parallel"]).optional(),
   outputs: z.array(z.string().min(1).max(512)).max(32).optional(),
+  inputs: z.array(z.string().min(1).max(512)).max(32).optional(),
   agents: z.boolean().optional(),
   notify: z.enum(["when-unseen", "always", "never"]).optional(),
   before: z.array(taskId).max(8).optional(),
@@ -133,7 +134,7 @@ export function mergeTaskLayers(layers: { layer: TaskLayer; file?: TasksFile }[]
       tasks.set(id, {
         id, kind: service ? "service" : "task", layer, label: task.label?.trim() || id, description: task.description, command: task.command, cwd: task.cwd,
         args: (task.args ?? {}) as Record<string, TaskArgSpec>, secrets: [...new Set(task.secrets ?? [])], confirm: task.confirm,
-        concurrency: task.concurrency ?? "single", outputs: task.outputs ?? [], agents: task.agents ?? false,
+        concurrency: task.concurrency ?? "single", outputs: task.outputs ?? [], inputs: task.inputs ?? [], agents: task.agents ?? false,
         // A service stopping is no news: the preview showing it says so.
         notify: service ? "never" : task.notify ?? "when-unseen", before: task.before ?? [],
         ...(service ? { service: { url: task.url ?? DEFAULT_SERVICE_URL, ready: task.ready ?? { port: true }, lan: task.lan ?? false } } : {}),

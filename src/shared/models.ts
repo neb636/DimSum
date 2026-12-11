@@ -3,6 +3,7 @@ import type { PromptOptionDefinition, PromptSelections } from "./prompt-options"
 import type { AiUsageApi } from "./ai-usage";
 import type { QuickCommandsApi } from "./quick-commands";
 import type { SecretsApi, ServicesApi, TasksApi } from "./tasks";
+import type { AgentCommandsApi } from "./agent-commands";
 import type { PreviewsApi } from "./local-preview";
 import type { DimsumApi } from "./dimsum";
 
@@ -626,6 +627,7 @@ export interface WorkbenchApi {
   quickCommands: QuickCommandsApi;
   tasks: TasksApi;
   services: ServicesApi;
+  agentCommands: AgentCommandsApi;
   previews: PreviewsApi;
   secrets: SecretsApi;
   config: DimsumApi["config"];

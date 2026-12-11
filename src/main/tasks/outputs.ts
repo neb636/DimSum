@@ -23,12 +23,11 @@ function base(pattern: string): string {
 }
 
 /**
- * The files matching a task's `outputs`, recorded when it starts and again when it ends, so the run can say which it
- * created, changed or deleted without the task's help. Only the folders the patterns can match in are walked.
+ * Calls `visit` with each file matching the patterns, by path relative to the root. Only the folders the patterns can
+ * match in are walked, and `.git` and `node_modules` only when a pattern starts inside one.
  */
-export async function snapshotOutputs(root: string, patterns: string[]): Promise<OutputSnapshot> {
-  const snapshot: OutputSnapshot = new Map();
-  if (!patterns.length) return snapshot;
+export async function walkMatching(root: string, patterns: string[], visit: (relative: string) => Promise<void>): Promise<void> {
+  if (!patterns.length) return;
   const matches = globMatcher(patterns);
   const bases = [...new Set(patterns.map(base))].sort();
   const roots = bases.filter((folder, index) => !bases.slice(0, index).some((outer) => outer === "" || folder.startsWith(`${outer}/`)));
@@ -41,13 +40,22 @@ export async function snapshotOutputs(root: string, patterns: string[]): Promise
       const child = relative ? `${relative}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
         if (!SKIPPED.has(entry.name)) await walk(child);
-      } else if (entry.isFile() && matches(child)) {
-        const stat = await fs.stat(path.join(root, child)).catch(() => undefined);
-        if (stat) snapshot.set(child, `${stat.mtimeMs}:${stat.size}`);
-      }
+      } else if (entry.isFile() && matches(child)) await visit(child);
     }
   };
   for (const folder of roots) await walk(folder);
+}
+
+/**
+ * The files matching a task's `outputs`, recorded when it starts and again when it ends, so the run can say which it
+ * created, changed or deleted without the task's help.
+ */
+export async function snapshotOutputs(root: string, patterns: string[]): Promise<OutputSnapshot> {
+  const snapshot: OutputSnapshot = new Map();
+  await walkMatching(root, patterns, async (child) => {
+    const stat = await fs.stat(path.join(root, child)).catch(() => undefined);
+    if (stat) snapshot.set(child, `${stat.mtimeMs}:${stat.size}`);
+  });
   return snapshot;
 }
 

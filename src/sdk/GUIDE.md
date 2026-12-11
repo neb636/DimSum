@@ -98,7 +98,7 @@ Rules:
 | `ctx.panels.register(def)` | A right-sidebar panel. |
 | `ctx.widgets.register(def)` | A component in a slot: `statusbar.start`, `statusbar.end`, `sidebar.footer`, `sidebar.workspace.meta`, `settings.general` or `agent.composer.toolbar`. |
 | `ctx.settings.register(def)` | A section of Settings with its own sidebar entry: `id`, `label`, `description`, `icon`, `order` and a `component` given the active `workspaceId`. The app's own sections are ordered General 10, Appearance 20, Prompt composer 40, Personas 50, Instructions 60. |
-| `ctx.commands.register(id, fn, options?)` / `ctx.commands.execute(id, args)` | Commands. `options` gives a `title`, a `description` and an `args` schema (any [Standard Schema](https://standardschema.dev): zod, valibot, ...); arguments that fail it are refused before your handler runs. You can run your own commands, other extensions' commands and the app's public ones: `settings.open` (`{ section }`, opens Settings on that section), `view.create`, `view.activate`, `view.close`, `file.open`, `worktree.new` (`{ workspaceId }`, opens the New worktree dialog), `worktree.manage` (`{ workspaceId }`, opens the Manage worktrees dialog) and the composer's `agent.composer.*` (see [Agent sessions](#agent-sessions)). The app's other commands are its internal wiring and are refused. |
+| `ctx.commands.register(id, fn, options?)` / `ctx.commands.execute(id, args)` | Commands. `options` gives a `title`, a `description` and an `args` schema (any [Standard Schema](https://standardschema.dev): zod, valibot, ...); arguments that fail it are refused before your handler runs. `agents: true` lets agent sessions in the workspace run it with `dimsum command call <id> '<json>'`; give it `args`, which agents see as JSON Schema when the schema can give one (zod 4 can), and return something JSON can carry. Treat what an agent sends as untrusted. You can run your own commands, other extensions' commands and the app's public ones: `settings.open` (`{ section }`, opens Settings on that section), `view.create`, `view.activate`, `view.close`, `file.open`, `worktree.new` (`{ workspaceId }`, opens the New worktree dialog), `worktree.manage` (`{ workspaceId }`, opens the Manage worktrees dialog) and the composer's `agent.composer.*` (see [Agent sessions](#agent-sessions)). The app's other commands are its internal wiring and are refused. |
 | `ctx.notifications.show(options)` | A notification in the corner of the window: `title`, `body`, `tone` (`info`, `success`, `warning`, `error`), `progress` (0 to 1, or `"indeterminate"`), `actions` (buttons) and `timeout`. With `system: true` it also reaches the system's notifications when the window isn't in front, for long work that finishes while the person looks elsewhere. Returns a handle: `update(patch)` as work moves on, `close()`. |
 | `ctx.promptMenus.register(menu)` | A composer menu whose options add text before or after the prompt. Build one with `promptMenu`, `group`, `toggle`, `select`, `multiSelect`, `textInput` and `choice`. Show an option only sometimes with `when` and the conditions `allOf`, `anyOf`, `not`, `isOn`, `isChoice` and `harness`. |
 | `ctx.promptContributors.register(c)` | Adds text to every prompt (context, attachments). |
@@ -200,14 +200,19 @@ others: `~/.dimsum/tasks.json` (the person's own, in every workspace), `.dimsum/
 | `concurrency` | `single` (the default: asking again while it runs gives back the run going), `queue` (one after another) or `parallel`. Per workspace folder. |
 | `notify` | `when-unseen` (the default: a notification when the run ends while the person isn't watching it), `always` or `never`. |
 | `label`, `description` | What the person sees. |
-| `agents` | Reserved for letting agents run the task; it does nothing yet. |
+| `inputs` | Globs of files the task runs besides the ones its command names (a script's imports, `package.json` for `npm run`). For a task that gets secrets, the person's approval covers what these files contain; see below. |
+| `agents` | `true` lets agent sessions in the workspace run it with the `dimsum` command (a service: start it). Every gate still applies. |
 | `kind` | `"task"` (the default) or `"service"`, a development server that keeps running; see [Services](#services). |
 
 A misspelled field makes the whole file invalid (it might have been `confirm`); `definitions()` reports why.
 
 **What the person approves.** Tasks run only in a trusted workspace. The first time a task runs, and again whenever its
-command, folder or secrets change (a pull, a branch, an agent's edit), the app shows the person what it will run and
-asks. That holds for every layer, the person's own files included, because an agent can write those too. The answer is
+command, folder, secrets or `agents` change (a pull, a branch, an agent's edit), the app shows the person what it will
+run and asks. For a task that gets secrets, the approval also covers the contents of the files it runs: every token of
+its command that names a file in the workspace (`scripts/generate-voice.mjs`, `--config=voice.json`) and the files its
+`inputs` match. A changed file asks again, naming it, so a script an agent rewrote never gets the secrets unseen. The
+files are read again just before each step starts. Without `inputs`, `npm run voice` or a script's imports aren't
+covered. That holds for every layer, the person's own files included, because an agent can write those too. The answer is
 remembered for the repository, so its worktrees share it. A task with `confirm` asks every time. The question is the
 app's own system dialog: no extension, page or agent can answer it.
 
@@ -255,8 +260,16 @@ code doesn't (not allowed, a missing secret, a `before` task failed).
 
 **Progress** comes from the script itself, through the standard terminal sequences: `ESC ] 9 ; 4 ; 1 ; <percent> BEL`
 sets a bar (`3` instead of `1` for an indeterminate one, `2` for an error, `0` to clear it), and the window title
-(`ESC ] 2 ; <text> BEL`) becomes `progress.label`. In Node: `process.stdout.write("\x1b]9;4;1;40\x07")`. Tasks run in a
-terminal, so colours work. They take no input. `DIMSUM_TASK_RUN` holds the run's id.
+(`ESC ] 2 ; <text> BEL`) becomes `progress.label`. In Node: `process.stdout.write("\x1b]9;4;1;40\x07")`. From a shell
+script, `dimsum task progress 3/10 "Encoding"` (also `40%`, `done`, `error`, or a label alone) prints the same; `dimsum`
+is on a task's `PATH` on macOS and Linux. Tasks run in a terminal, so colours work. They take no input.
+`DIMSUM_TASK_RUN` holds the run's id.
+
+**Agents.** In an agent session DimSum started, the `dimsum` command lists and runs the tasks marked `"agents": true` in
+the session's own workspace folder (`dimsum task list`, `dimsum task run <id> --<arg> <value>`), starts its services
+(`dimsum service start <id>` prints the URL) and calls the commands extensions register with `agents: true`
+(`dimsum command call <id> '<json>'`). A run it starts has `startedBy: { kind: "agent", viewId }` and goes through the
+same trust, approval and `confirm` questions; the agent waits for the person's answer. It never sees a secret's value.
 
 Runs belong to the app, not the window: they keep going through a reload, and `list()` finds them again. Quitting the
 app stops them. Closing a run's tab doesn't.
@@ -510,5 +523,7 @@ own checks still apply to everything it asks for. A page can fill in an agent's 
 always asks the person.
 
 What can run is declared as data, not code: programs only through `.dimsum/tasks.json`, where the person approves each
-checked-in command and confirms the costly ones in the app's own dialog. Secrets stay in the app and reach only the
-tasks that list them, so extension code, pages and agents never hold a key.
+command (and, for a task with secrets, the files it runs) and confirms the costly ones in the app's own dialog. Secrets
+stay in the app and reach only the tasks that list them, so extension code, pages and agents never hold a key. Agents
+reach only what is marked `agents`: tasks and services through `dimsum`, and your commands registered with
+`agents: true`, whose arguments you must check as you would a page's.

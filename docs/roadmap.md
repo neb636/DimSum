@@ -46,8 +46,8 @@ What we do differently:
    - the agent beside the lab: done as child views (`ctx.views.create({ parentViewId })`, `EmbeddedView`, `Split`), composer commands and context chips, turn events with checkpointed changed files, and Undo;
    - purpose-specific AI through `InternalAiService`, for example the lab's "propose bounded numeric changes". The renderer still never gets a generic run-a-prompt channel;
    - running a fixed command in a named terminal view.
-3. **A `dimsum` CLI** that talks to the running app over a local socket, like `rex api list` / `describe` / `call`. Commands and their argument schemas would be listable and callable by agents.
+3. **A `dimsum` CLI**: done for agent sessions (`dimsum task|service|command`, over the session's channel). Still open: a `dimsum` for the person's own terminals, Windows (the channel is a Unix socket), and an MCP front end.
 4. **Program status from agents.** A terminal escape sequence (Rex uses OSC 7501) that lets a CLI report `working`/`blocked`/`done` with a message, shown as view status.
-5. **Command argument schemas.** Give `ctx.commands.register` an optional schema, so the palette, the CLI and agents can validate and describe commands.
+5. **Command argument schemas**: done (`options.args`, any Standard Schema; agents see it as JSON Schema through `dimsum command list`). Still open: the palette describing and prompting for arguments.
 6. **Extraction.** Move `src/sdk` into its own package, publish its types instead of copying them into `.dimsum/.sdk`, and turn the host folders into the framework runtime.
 7. **The full rename.** Change the product name, bundle id, userData folder and `WORKBENCH_*` environment variables to DimSum. All on-disk names already come from `app-identity.ts`.
