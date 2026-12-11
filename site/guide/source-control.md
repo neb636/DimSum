@@ -10,7 +10,7 @@ Changed files are listed under **Changes** and **Staged Changes**. You can stage
 
 Write a message and choose **Commit**, **Commit & Push**, **Commit & Sync** or **Commit & Publish**. You can also **Amend Last Commit**.
 
-**Generate commit message** asks your Default CLI (set in [Settings](/configure/settings)) to write the message from the staged changes. **Preview AI changes** shows exactly what will be sent to the CLI before you send it.
+**Generate commit message** asks your Default CLI (set in [Settings](/configure/settings)) to write the message from the staged changes.
 
 ## Syncing and other actions
 
