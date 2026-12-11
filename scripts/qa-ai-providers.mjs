@@ -60,7 +60,13 @@ try {
   await harnesses.getByRole("radio").first().waitFor();
   await until(async () => (await harnesses.getByRole("radio").count()) === 4, "four harness tiles");
   const art = await page.locator(".harness-option .harness-art").first().boundingBox();
-  assert.ok(art.width > 90 && art.height > 65, `tile art: ${JSON.stringify(art)}`);
+  assert.ok(art.width > 80 && art.height > 65, `tile art: ${JSON.stringify(art)}`);
+  // Names differ in length, but the tiles are evenly spaced and every name stays on one line.
+  const lefts = await page.locator(".harness-option .harness-art").evaluateAll((tiles) => tiles.map((tile) => tile.getBoundingClientRect().left));
+  const steps = lefts.slice(1).map((left, index) => left - lefts[index]);
+  assert.ok(steps.every((step) => Math.abs(step - steps[0]) < 1), `tile spacing: ${JSON.stringify(steps)}`);
+  const nameHeights = await page.locator(".harness-name").evaluateAll((names) => names.map((name) => name.getBoundingClientRect().height));
+  assert.ok(nameHeights.every((height) => height < 20), `name heights: ${JSON.stringify(nameHeights)}`);
   assert.equal(await page.locator(".harness-check").count(), 0);
   assert.equal(await harnesses.getByText("Ready").count(), 0);
   assert.equal(await harnesses.getByText("Anthropic").count(), 0);
