@@ -1,7 +1,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
-import { access, copyFile, cp, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
+import { access, copyFile, cp, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type {
@@ -685,7 +685,8 @@ export class GitSourceControlProvider implements SourceControlProvider {
     relativePaths(paths);
     if (!paths.length) return { restored: [], conflicts: [] };
     const [before, after] = await Promise.all([this.treeEntries(root, from, paths), this.treeEntries(root, to, paths)]);
-    const now = await this.currentBlobs(root, paths);
+    // A file, link or folder put there since the turn, or a changed one, is a later edit.
+    const now = await this.currentEntries(root, paths);
     const conflicts = paths.filter((file) => now.get(file) !== after.get(file));
     if (conflicts.length && !force) return { restored: [], conflicts };
     const restore = paths.filter((file) => before.has(file));
@@ -723,7 +724,10 @@ export class GitSourceControlProvider implements SourceControlProvider {
     if (old.length) await this.gitInput(root, ["update-ref", "--stdin"], old.map((ref) => `delete ${ref}\n`).join(""));
   }
 
-  /** Each path's blob in a snapshot, by path relative to `root`; paths it doesn't have are left out. */
+  /**
+   * What each path is in a snapshot, by path relative to `root`: `file:<blob>`, `link:<blob of its target>` or `other`
+   * (a submodule). Paths it doesn't have are left out. Compared with `currentEntries`.
+   */
   private async treeEntries(root: string, id: string, paths: string[]): Promise<Map<string, string>> {
     const entries = new Map<string, string>();
     for (let at = 0; at < paths.length; at += PATH_BATCH) {
@@ -731,24 +735,35 @@ export class GitSourceControlProvider implements SourceControlProvider {
       for (const record of output.split("\0")) {
         const tab = record.indexOf("\t");
         if (tab < 0) continue;
-        const [, type, object] = record.slice(0, tab).split(" ");
-        if (type === "blob") entries.set(record.slice(tab + 1), object);
+        const [mode, type, object] = record.slice(0, tab).split(" ");
+        entries.set(record.slice(tab + 1), type !== "blob" ? "other" : mode === "120000" ? `link:${object}` : `file:${object}`);
       }
     }
     return entries;
   }
 
-  /** The blob each existing file would be stored as now (with the checkout's filters); missing files are left out. */
-  private async currentBlobs(root: string, paths: string[]): Promise<Map<string, string>> {
-    const present: string[] = [];
-    for (const file of paths) if ((await lstat(path.join(root, file)).catch(() => undefined))?.isFile()) present.push(file);
-    const blobs = new Map<string, string>();
-    for (let at = 0; at < present.length; at += PATH_BATCH) {
-      const batch = present.slice(at, at + PATH_BATCH);
-      const output = (await this.git(root, ["hash-object", "--", ...batch])).trim().split("\n");
-      batch.forEach((file, index) => blobs.set(file, output[index]));
+  /**
+   * What each path is now, as `treeEntries` writes it: a file as the blob it would be stored as (with the checkout's
+   * filters), a symbolic link by its target, anything else (a folder) as `other`. Missing paths are left out.
+   */
+  private async currentEntries(root: string, paths: string[]): Promise<Map<string, string>> {
+    const files: string[] = [];
+    const entries = new Map<string, string>();
+    for (const file of paths) {
+      const stat = await lstat(path.join(root, file)).catch(() => undefined);
+      if (!stat) continue;
+      if (stat.isFile()) files.push(file);
+      else if (stat.isSymbolicLink()) {
+        const target = await readlink(path.join(root, file), { encoding: "buffer" });
+        entries.set(file, `link:${(await this.gitInput(root, ["hash-object", "--stdin"], target)).trim()}`);
+      } else entries.set(file, "other");
     }
-    return blobs;
+    for (let at = 0; at < files.length; at += PATH_BATCH) {
+      const batch = files.slice(at, at + PATH_BATCH);
+      const output = (await this.git(root, ["hash-object", "--", ...batch])).trim().split("\n");
+      batch.forEach((file, index) => entries.set(file, `file:${output[index]}`));
+    }
+    return entries;
   }
 
   /** What git ignores, folded to the top folder (build output, node_modules), to dim in the file tree. */
@@ -856,7 +871,7 @@ export class GitSourceControlProvider implements SourceControlProvider {
   }
 
   /** `git` with `input` on its stdin. */
-  private gitInput(cwd: string, args: string[], input: string): Promise<string> {
+  private gitInput(cwd: string, args: string[], input: string | Buffer): Promise<string> {
     const executable = this.executable();
     if (!executable) return Promise.reject(new Error("Git was not found on this machine."));
     return new Promise((resolve, reject) => {
