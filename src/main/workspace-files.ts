@@ -2,7 +2,7 @@ import { RegexSearch } from "./search-worker";
 import { createHash } from "node:crypto";
 import { promises as fs, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
-import type { FileContent, FileEntry, FileWriteResult } from "../shared/models";
+import type { FileBytes, FileContent, FileEntry, FileStat, FileWriteResult } from "../shared/models";
 import { legacyWorktreeContainer, realOrResolved, worktreeContainer } from "./worktree-location";
 
 const HIDDEN = new Set([".git", ".DS_Store"]);
@@ -13,6 +13,8 @@ const WALK_LIMIT = 50_000;
 const INDEX_TTL = 10_000;
 const WRITE_LIMIT = 2 * 1024 * 1024;
 const IMAGE_LIMIT = 8 * 1024 * 1024;
+/** Whole files read or written as bytes (an extension's models, sounds, exported pictures). */
+export const BYTES_LIMIT = 25 * 1024 * 1024;
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", avif: "image/avif", bmp: "image/bmp", ico: "image/x-icon" };
 // Build output and dependencies change by the thousand during installs and builds; nothing shows them live. Inside
 // .git only what changes the status or branch: other worktrees' activity lands in .git/worktrees and objects.
@@ -171,6 +173,12 @@ export async function resolveEntry(base: string, relative: string): Promise<stri
   return entry;
 }
 
+/** The version on disk of a file too large or binary for `read`, for a conflict answer: its hash and size, no text. */
+async function diskVersion(base: string, file: string): Promise<FileContent> {
+  const bytes = await fs.readFile(file);
+  return { path: toPortable(path.relative(base, file)), content: "", size: bytes.length, truncated: bytes.length > 0, binary: true, hash: contentHash(bytes) };
+}
+
 interface Watch {
   watcher: FSWatcher;
   listeners: Set<(paths: string[]) => void>;
@@ -245,16 +253,26 @@ export class WorkspaceFiles {
     // One save per file at a time: a second save waits, then finds the hash moved on and returns a conflict.
     const key = `${root}\0${relative}`;
     const previous = this.saving.get(key) ?? Promise.resolve();
-    const next = previous.catch(() => undefined).then(() => this.writeNow(root, relative, content, expectedHash));
+    const next = previous.catch(() => undefined).then(() => this.writeNow(root, relative, Buffer.from(content, "utf8"), expectedHash, "text"));
     this.saving.set(key, next);
     try { return await next; } finally { if (this.saving.get(key) === next) this.saving.delete(key); }
   }
 
-  private async writeNow(root: string, relative: string, content: string, expectedHash: string | null): Promise<FileWriteResult> {
+  /** Saves any bytes over the version with `expectedHash`, like `write`, for files up to 25 MB. */
+  async writeBytes(root: string, relative: string, bytes: Uint8Array, expectedHash: string | null): Promise<FileWriteResult> {
+    const key = `${root}\0${relative}`;
+    const previous = this.saving.get(key) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(() => this.writeNow(root, relative, Buffer.from(bytes), expectedHash, "bytes"));
+    this.saving.set(key, next);
+    try { return await next; } finally { if (this.saving.get(key) === next) this.saving.delete(key); }
+  }
+
+  private async writeNow(root: string, relative: string, bytes: Buffer, expectedHash: string | null, kind: "text" | "bytes"): Promise<FileWriteResult> {
     const base = await this.fileBase(root, relative);
-    const bytes = Buffer.from(content, "utf8");
-    if (bytes.length > WRITE_LIMIT) throw new Error("Files over 2 MB can't be saved here.");
-    if (bytes.subarray(0, 8000).includes(0)) throw new Error("Only text files can be saved here.");
+    const limit = kind === "text" ? WRITE_LIMIT : BYTES_LIMIT;
+    const tooLarge = kind === "text" ? "Files over 2 MB can't be saved here." : "Files over 25 MB can't be saved here.";
+    if (bytes.length > limit) throw new Error(tooLarge);
+    if (kind === "text" && bytes.subarray(0, 8000).includes(0)) throw new Error("Only text files can be saved here.");
     let file: string;
     try { file = await resolveInside(base, relative); }
     catch (error) {
@@ -264,12 +282,13 @@ export class WorkspaceFiles {
     if (isGitPath(base, file)) throw new Error("The workbench never changes .git.");
     const current = await fs.stat(file).then((stats) => stats, () => undefined);
     if (current && !current.isFile()) throw new Error("Only files can be saved.");
-    if (current && current.size > WRITE_LIMIT) throw new Error("Files over 2 MB can't be saved here.");
+    if (current && current.size > limit) throw new Error(tooLarge);
     const disk = current ? await fs.readFile(file) : undefined;
+    const onDisk = async () => kind === "text" ? this.read(root, relative) : diskVersion(base, file);
     if (disk ? contentHash(disk) !== expectedHash : expectedHash !== null) {
-      return { ok: false, disk: disk ? await this.read(root, relative) : null };
+      return { ok: false, disk: disk ? await onDisk() : null };
     }
-    if (disk?.subarray(0, 8000).includes(0)) throw new Error("Only text files can be saved here.");
+    if (kind === "text" && disk?.subarray(0, 8000).includes(0)) throw new Error("Only text files can be saved here.");
     // Write beside it, then rename: a crash never leaves half a file, and the mode stays.
     const temporary = `${file}.workbench-${process.pid}-${Date.now()}`;
     await fs.writeFile(temporary, bytes, current ? { mode: current.mode } : {});
@@ -277,11 +296,62 @@ export class WorkspaceFiles {
     const now = await fs.readFile(file).then((value) => contentHash(value), () => null);
     if (now !== (disk ? contentHash(disk) : null)) {
       await fs.rm(temporary, { force: true });
-      return { ok: false, disk: now === null ? null : await this.read(root, relative) };
+      return { ok: false, disk: now === null ? null : await onDisk() };
     }
     await fs.rename(temporary, file).catch(async (error: unknown) => { await fs.rm(temporary, { force: true }); throw error; });
     this.indexes.delete(base);
     return { ok: true, hash: contentHash(bytes) };
+  }
+
+  /** A whole file inside the root as bytes, with the hash a later `writeBytes` checks against. */
+  async readBytes(root: string, relative: string): Promise<FileBytes> {
+    const base = await this.fileBase(root, relative);
+    const file = await resolveInside(base, relative);
+    const stats = await fs.stat(file);
+    if (!stats.isFile()) throw new Error("Only files can be opened.");
+    if (stats.size > BYTES_LIMIT) throw new Error("Files over 25 MB can't be read here.");
+    const bytes = await fs.readFile(file);
+    return { path: toPortable(path.relative(base, file)), bytes: new Uint8Array(bytes), hash: contentHash(bytes) };
+  }
+
+  /**
+   * What is at a path inside the root, or null when nothing is. Files up to 25 MB carry the hash `write` and
+   * `writeBytes` check against; larger ones only their size and time.
+   */
+  async stat(root: string, relative: string): Promise<FileStat | null> {
+    const base = await this.fileBase(root, relative);
+    let file: string;
+    try { file = await resolveInside(base, relative); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
+    const stats = await fs.stat(file);
+    const kind = stats.isDirectory() ? "directory" : stats.isFile() ? "file" : undefined;
+    if (!kind) return null;
+    const hash = kind === "file" && stats.size <= BYTES_LIMIT ? contentHash(await fs.readFile(file)) : undefined;
+    return { path: toPortable(path.relative(base, file)), kind, size: kind === "file" ? stats.size : 0, modified: stats.mtimeMs, ...(hash ? { hash } : {}) };
+  }
+
+  /** Creates a folder inside the root, with any missing folders above it. A folder that is already there is fine. */
+  async mkdir(root: string, relative: string): Promise<void> {
+    const base = await this.roots.resolve(root);
+    const parts = toPortable(relative).split("/").filter((part) => part && part !== ".");
+    if (!parts.length) throw new Error("Name the folder to create.");
+    let current = "";
+    // A folder that is there already, or that another call made meanwhile, is fine if it is a folder inside the root.
+    const keep = async (folder: string) => {
+      if (!(await fs.stat(path.join(base, folder))).isDirectory()) throw new Error(`${folder} is a file, not a folder.`);
+      // Resolving it checks that a symlinked folder still leads somewhere inside the root.
+      await resolveInside(base, folder);
+    };
+    for (const part of parts) {
+      current = current ? `${current}/${part}` : part;
+      if (await fs.stat(path.join(base, current)).then(() => true, () => false)) { await keep(current); continue; }
+      try { await fs.mkdir(await resolveNew(base, current)); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        await keep(current);
+      }
+    }
+    this.indexes.delete(base);
   }
 
   /** A picture inside the root as a data URL. */

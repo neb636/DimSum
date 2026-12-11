@@ -303,6 +303,28 @@ export interface FileContent {
   hash: string;
 }
 
+/** A whole file as bytes, with the hash a later write checks against. */
+export interface FileBytes {
+  path: string;
+  bytes: Uint8Array;
+  hash: string;
+}
+
+/** What is at a path: `hash` (sha1 of the bytes) only for files up to 25 MB. `modified` is in ms since the epoch. */
+export interface FileStat {
+  path: string;
+  kind: "file" | "directory";
+  size: number;
+  modified: number;
+  hash?: string;
+}
+
+/** A message from the app shown by the system, for when the window isn't in front. */
+export interface SystemNotification {
+  title: string;
+  body?: string;
+}
+
 export type FileWriteResult =
   | { ok: true; hash: string }
   /** The file changed on disk since it was opened: nothing was written; here is what's there now. */
@@ -559,6 +581,8 @@ export interface WorkbenchApi {
     onMenuCommand: (listener: (command: MenuCommand) => void) => () => void;
     /** Files the system asked the app to open (Finder, the dock, File ▸ Open File…), as absolute paths. Returns unsubscribe. */
     onOpenFiles: (listener: (paths: string[]) => void) => () => void;
+    /** Shows a system notification; clicking it brings the window to the front. */
+    notify: (notification: SystemNotification) => void;
   };
   attachments: {
     /** Stores a file for this view's prompts in a folder the app owns. */
@@ -578,6 +602,14 @@ export interface WorkbenchApi {
     find: (root: string, query: string) => Promise<string[]>;
     /** Saves text over the version with `expectedHash` (null: a file that must not exist yet). */
     write: (root: string, path: string, content: string, expectedHash: string | null) => Promise<FileWriteResult>;
+    /** A whole file as bytes (up to 25 MB). */
+    readBytes: (root: string, path: string) => Promise<FileBytes>;
+    /** Saves bytes over the version with `expectedHash`, like `write` (up to 25 MB). */
+    writeBytes: (root: string, path: string, bytes: Uint8Array, expectedHash: string | null) => Promise<FileWriteResult>;
+    /** What is at the path, or null when nothing is. */
+    stat: (root: string, path: string) => Promise<FileStat | null>;
+    /** Creates a folder and any missing folders above it. */
+    mkdir: (root: string, path: string) => Promise<void>;
     /** Searches inside files (through source control), at most 500 matches or 2 s; a new search cancels the last. */
     search: (root: string, query: string, options: SearchOptions) => Promise<SearchResult>;
     /** A picture as a data URL (up to 8 MB). */

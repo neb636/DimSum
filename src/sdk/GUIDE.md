@@ -97,22 +97,58 @@ Rules:
 | `ctx.panels.register(def)` | A right-sidebar panel. |
 | `ctx.widgets.register(def)` | A component in a slot: `statusbar.start`, `statusbar.end`, `sidebar.footer`, `sidebar.workspace.meta`, `settings.general` or `agent.composer.toolbar`. |
 | `ctx.settings.register(def)` | A section of Settings with its own sidebar entry: `id`, `label`, `description`, `icon`, `order` and a `component` given the active `workspaceId`. The app's own sections are ordered General 10, Appearance 20, Prompt composer 40, Personas 50, Instructions 60. |
-| `ctx.commands.register(id, fn)` / `ctx.commands.execute(id, args)` | Commands. The app's own include `settings.open` (`{ section }`, opens Settings on that section), `view.create`, `view.activate`, `view.close`, `file.open`, `agent.composer.attach`, `worktree.new` (`{ workspaceId }`, opens the New worktree dialog) and `worktree.manage` (`{ workspaceId }`, opens the Manage worktrees dialog). |
+| `ctx.commands.register(id, fn, options?)` / `ctx.commands.execute(id, args)` | Commands. `options` gives a `title`, a `description` and an `args` schema (any [Standard Schema](https://standardschema.dev): zod, valibot, ...); arguments that fail it are refused before your handler runs. You can run your own commands, other extensions' commands and the app's public ones: `settings.open` (`{ section }`, opens Settings on that section), `view.create`, `view.activate`, `view.close`, `file.open`, `agent.composer.attach`, `worktree.new` (`{ workspaceId }`, opens the New worktree dialog) and `worktree.manage` (`{ workspaceId }`, opens the Manage worktrees dialog). The app's other commands are its internal wiring and are refused. |
+| `ctx.notifications.show(options)` | A notification in the corner of the window: `title`, `body`, `tone` (`info`, `success`, `warning`, `error`), `progress` (0 to 1, or `"indeterminate"`), `actions` (buttons) and `timeout`. With `system: true` it also reaches the system's notifications when the window isn't in front, for long work that finishes while the person looks elsewhere. Returns a handle: `update(patch)` as work moves on, `close()`. |
 | `ctx.promptMenus.register(menu)` | A composer menu whose options add text before or after the prompt. Build one with `promptMenu`, `group`, `toggle`, `select`, `multiSelect`, `textInput` and `choice`. Show an option only sometimes with `when` and the conditions `allOf`, `anyOf`, `not`, `isOn`, `isChoice` and `harness`. |
 | `ctx.promptContributors.register(c)` | Adds text to every prompt (context, attachments). |
 | `ctx.contextMenus.register(c)` | Items for the menus of workspaces, views, files and selected text. A workspace menu opened from a repository's Local row has `local: true`: it is for that checkout, so leave out what acts on the whole workspace and its worktrees. |
 | `ctx.beforeSend(guards)` | Checks before a prompt is sent. Build one with `guard(id, detector, { onMatch: "block" \| "warn" })`. The detectors are `maxLength(n)`, `pattern(re, message)`, `secrets()` and `nativeCommand()`, or any `(input) => string \| undefined`. |
 | `ctx.events.on(name, fn)` | Notifications: `workspace.opened`, `workspace.closed`, `view.opened`, `view.closed`, `view.activated`, `view.status`, `prompt.sent`, `extension.activated` and `extension.failed`. A handler can't stop what happened. Only guards can refuse a send. |
-| `ctx.files` | `read`, `list` and `write` text files of this workspace (workspace extensions only). Writes are checked against the hash you last read. |
+| `ctx.files` | Files of this workspace (workspace extensions only). See [Files](#files). |
+| `ctx.sourceControl` | Read-only source control of this workspace (workspace extensions only): `status()` (branch and changed files) and `original(path, "head" \| "default")`, a file's text at the last commit or where the branch left the default branch. |
 | `ctx.extension` | Who you are: `id`, `name`, `layer` and, for a workspace extension, `workspaceId` and `root`. |
 | `ctx.ui.LocalPreview` | A component that shows a page served on this machine (a development server) inside your view. See below. |
 
+A view's component gets `view`, `workspace` and three ways to change the view itself:
+
+- `setState(patch)` merges into the view's saved state (`view.state`). It is kept with the workspace, survives a
+  restart, and the view draws again with it. Keep it small: the tab you're on, a URL, panel sizes.
+- `setTitle(title)` renames its tab.
+- `setStatus(status)` shows a live status on its tab and sidebar row: `{ label, tone: "idle" | "ready" | "working" |
+  "attention" | "error", detail?, unseen? }`. It outlives the component (a background job keeps showing "working"
+  after the person switches tabs), so set `undefined` when the work is over. It goes when the view closes or your
+  extension stops.
+
+`window.workbench` is the app's internal API, not part of the SDK: in an extension it throws. Everything an extension
+may do is on `ctx`.
+
 A workspace extension's contributions appear only in its own workspace. Two worktrees of one repository each run
-their own copy.
+their own copy, each with its own folder: `ctx.files` and `ctx.sourceControl` act on that worktree (or on the
+repository's own checkout, for its Local row), never on another.
 
 A worktree is a `Workspace` of its own, with its own `path` and views, whose `parentId` names its repository's workspace.
 The sidebar lists it under that workspace, beside **Local** (the repository's own checkout). A `workspace` context-menu
 target can therefore be a worktree; check `workspace.parentId` when an item only makes sense for one or the other.
+
+## Files
+
+`ctx.files` reads and writes the extension's own workspace, by paths relative to its folder. Nothing reaches `.git`
+or leaves the folder.
+
+| Member | What it does |
+| --- | --- |
+| `read(path)` / `write(path, text, expectedHash)` | Text files up to 2 MB. `write` saves only over the version with `expectedHash` (the `hash` from `read`; `null` for a file that must not exist yet). When someone else saved it since, nothing is written and you get `{ ok: false, disk }` with what's there now. |
+| `readBytes(path)` / `writeBytes(path, bytes, expectedHash)` | Any file up to 25 MB as a `Uint8Array` (models, sounds, pictures), with the same check. |
+| `update(path, change)` | Read, change and save in one step. `change(current)` gets the text (`null` for a new file) and returns the new text, or `undefined` to leave it. If an agent or a script saves the file in between, `change` runs again on their version. Use it for small edits such as one value in a source file. |
+| `stat(path)` | `{ kind, size, modified, hash? }`, or `null` when nothing is there. |
+| `list(path?)`, `mkdir(path)` | A folder's entries; create a folder with any missing parents. |
+| `watch(patterns, listener)` | Batches of `{ changed, deleted, unknown? }` for paths matching the globs (`public/models/**`, `*.mp3`, `src/{a,b}/*.ts`; a pattern without a slash matches the name in any folder). Anyone's changes count: the person's, an agent's, a script's, git's. `unknown: true` means many files changed at once; read again what you show. Build output and dependency folders (`node_modules`, `dist`, ...) are never reported. |
+
+```tsx
+// Save a tuned value straight into the source file, and redraw when anyone changes it.
+await ctx.files!.update("src/world/feel/knobs.ts", (text) => text?.replace(/jump: [\d.]+/, `jump: ${jump}`));
+ctx.files!.watch("public/models/*.glb", ({ changed }) => reloadModels(changed));
+```
 
 ## Showing a local page
 
@@ -168,6 +204,10 @@ extension itself.
 
 ## Trust
 
-Workspace extensions run inside the app with the same access the app has. The app runs them only after the person
-trusts the workspace. That is the same trust that lets source-control actions run repository hooks. Never ask the
-person to trust a workspace on someone else's behalf.
+Workspace extensions run inside the app's own page, so they have the access the app has. The app runs them only after
+the person trusts the workspace. That is the same trust that lets source-control actions run repository hooks. Never ask
+the person to trust a workspace on someone else's behalf.
+
+Build only on `ctx`: the app's internal API and commands are refused, and keeping to `ctx` keeps an extension working
+as the app changes. Treat what a local page sends and what an agent writes as untrusted input. Check it before acting
+on it.

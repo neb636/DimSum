@@ -12,6 +12,8 @@ import type { ExtensionDefinition } from "@dimsum/sdk";
 interface DimsumRuntime {
   modules: Record<string, unknown>;
   define: (token: string, exports: unknown) => void;
+  /** What `window.workbench` becomes in an extension's code (see the bundler): reading it throws. */
+  readonly noWorkbench: never;
 }
 
 const waiting = new Map<string, (exports: unknown) => void>();
@@ -23,6 +25,9 @@ declare global {
 globalThis.__dimsum ??= {
   modules: { react: React, "react/jsx-runtime": ReactJsxRuntime, "react-dom": ReactDom, "react-dom/client": ReactDomClient, [sdk.SDK_MODULE]: sdk },
   define: (token, exports) => waiting.get(token)?.(exports),
+  get noWorkbench(): never {
+    throw new Error("window.workbench is the app's internal API and isn't available to extensions. Use the ctx your activate function received (see the guide).");
+  },
 };
 
 /** Runs a script the main process built and returns the extension it defines. */

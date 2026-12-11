@@ -1,24 +1,52 @@
-import type { CommandHandler } from "@dimsum/sdk";
+import { validate, type CommandHandler, type CommandOptions } from "@dimsum/sdk";
 import { Registry } from "./registry";
 
 export type { CommandHandler } from "@dimsum/sdk";
+
+/**
+ * The app's commands that user and workspace extensions may run: the ones the SDK guide documents. The rest are the
+ * app's own wiring (file operations, sessions, workspaces) and may change; an extension that needs one asks for it to
+ * be made public here, with its arguments documented.
+ */
+export const PUBLIC_APP_COMMANDS = new Set([
+  "settings.open", "view.create", "view.activate", "view.close", "file.open", "agent.composer.attach", "worktree.new", "worktree.manage",
+]);
+
+/** Who registered a command: the app (its own features and built-in extensions) or a user or workspace extension. */
+export type CommandOwner = "app" | "extension";
+
+interface CommandEntry {
+  id: string;
+  handler: CommandHandler;
+  options?: CommandOptions;
+  owner: CommandOwner;
+}
 
 /**
  * Commands by id. A workspace extension's commands belong to its workspace: `execute` finds them when its arguments
  * name that workspace (`{ workspaceId }`), which every workbench command does, or when the caller passes its scope.
  */
 export class CommandRegistry {
-  private readonly handlers = new Registry<{ id: string; handler: CommandHandler }>();
+  private readonly handlers = new Registry<CommandEntry>();
 
-  register<TArgs = unknown, TResult = unknown>(id: string, handler: CommandHandler<TArgs, TResult>, scope?: string): () => void {
-    try { return this.handlers.register({ id, handler: handler as CommandHandler }, scope); }
+  register<TArgs = unknown, TResult = unknown>(id: string, handler: CommandHandler<TArgs, TResult>, scope?: string,
+    options?: CommandOptions<TArgs>, owner: CommandOwner = "app"): () => void {
+    try { return this.handlers.register({ id, handler: handler as CommandHandler, options: options as CommandOptions | undefined, owner }, scope); }
     catch { throw new Error(`Command already exists: ${id}`); }
   }
 
-  async execute<TResult = unknown>(id: string, args?: unknown, scope?: string): Promise<TResult> {
-    const handler = this.handlers.get(id, scopeOf(args) ?? scope)?.handler;
-    if (!handler) throw new Error(`Unknown command: ${id}`);
-    return handler(args) as TResult;
+  /**
+   * Runs a command. Arguments are checked against its schema first. `caller` "extension" (a user or workspace
+   * extension) may run other extensions' commands and the app's public ones, not the app's internal wiring.
+   */
+  async execute<TResult = unknown>(id: string, args?: unknown, scope?: string, caller: CommandOwner = "app"): Promise<TResult> {
+    const entry = this.handlers.get(id, scopeOf(args) ?? scope);
+    if (!entry) throw new Error(`Unknown command: ${id}`);
+    if (caller === "extension" && entry.owner === "app" && !PUBLIC_APP_COMMANDS.has(id)) {
+      throw new Error(`${id} is one of the app's internal commands, which extensions can't run. The guide lists the ones they can.`);
+    }
+    const checked = entry.options?.args ? await validate(entry.options.args, args, `arguments for ${id}`) : args;
+    return entry.handler(checked) as TResult;
   }
 
   has(id: string, scope?: string): boolean {

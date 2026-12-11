@@ -13,8 +13,11 @@ DimSum's own features use the same API, so an extension can do what the built-in
 - **Prompt contributors**: text added to every prompt.
 - **Context menu items** for workspaces, views, files and selected text.
 - **Send checks**: guards that warn about a prompt, or block it, before it is sent.
-- **Commands and events**: run the app's commands and react when views open, close or change status.
-- **Workspace files**: read and write text files in the workspace.
+- **Commands and events**: commands with checked arguments, the app's public commands, and reactions when views open, close or change status.
+- **View state and status**: a view saves its own state (it comes back after a restart), renames its tab and shows a live status such as working or needs you.
+- **Notifications**: messages in the corner of the window, with progress and buttons, which can also reach your system's notifications when you look away.
+- **Workspace files**: read and write text and binary files, change a file safely while an agent edits it too, and hear when files change.
+- **Source control**: the workspace's branch, its changed files and a file's last committed text.
 - **Local previews**: show a page from a development server on your machine (`127.0.0.1` or `localhost`) inside a view, and exchange messages with it. See [Showing a local page](/extend/sdk#showing-a-local-page).
 
 ## Where extensions live

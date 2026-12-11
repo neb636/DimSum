@@ -129,13 +129,22 @@ First-party features are extensions too: `app/register-first-party.ts` activates
 
 The host builds an `ExtensionContext` per extension. Every registration goes through it and is tracked, so deactivating or reloading removes all of it.
 
-User and workspace extensions follow three extra rules:
+User and workspace extensions follow these extra rules:
 
 - They must prefix their ids with their folder name.
 - Their components render inside an error boundary.
 - A workspace extension's contributions are scoped to its workspace: registries key on `(workspaceId, id)`, and consumers pass the active workspace. That way each worktree of a repo runs its own copy.
+- They run only the app's public commands (`PUBLIC_APP_COMMANDS` in `core/command-registry.ts`, the ones the guide documents) besides extensions' own. Every command may declare an `args` Standard Schema, checked before its handler runs.
+- `window.workbench` is replaced at bundle time with a getter that throws (`WITHOUT_APP_API` in `main/extensions/bundler.ts`), so extensions build on `ctx`. This is API discipline, not a security boundary: extension code runs in the app's page, behind workspace trust.
 
 If `activate` throws, everything it registered is removed.
+
+What `ctx` adds beyond registries:
+
+- **Views change themselves.** The shell passes every view `setState`, `setTitle` and `setStatus` (`core/view-actions.ts`), backed by `updateViewState`, `renameView` and `publishViewStatus`. The host clears the statuses an extension's views published when the view closes or the extension stops.
+- **Notifications.** `ctx.notifications.show` puts a toast in a React Aria `ToastRegion` (`core/notifications.ts`, `ui/Toasts.tsx`) and, with `system` while the window isn't focused, sends an Electron `Notification` through `app.notify`. An extension's notifications close when it stops.
+- **Files.** `ctx.files` adds `readBytes`/`writeBytes` (25 MB, the same `expectedHash` check and per-file write queue as text), `stat`, `mkdir`, `update` (read, change and write, retried on conflict) and `watch(globs)`, built on the shared per-root watch with `shared/glob.ts`. It reports `{ changed, deleted }` and `unknown` when a file operation names no paths.
+- **Source control.** `ctx.sourceControl` is read-only: `status()` and `original(path)` (`fileAt`).
 
 ### Events and before-send guards
 

@@ -289,7 +289,8 @@ try {
   await page.getByRole("button", { name: "Create view" }).click();
   await page.getByRole("menuitem", { name: /Terminal/ }).waitFor();
   assert.equal(await page.getByRole("menuitem", { name: /Hello board/ }).count(), 0);
-  await page.keyboard.press("Escape");
+  // Escape goes to the menu itself: with the window in the background, focus isn't always in it yet.
+  await page.getByRole("menu").press("Escape");
   await shot("6-untrusted-workspace");
   await panel.getByRole("button", { name: "New workspace extension" }).click();
   await panel.getByRole("textbox", { name: "Folder name" }).fill("linked-guide");

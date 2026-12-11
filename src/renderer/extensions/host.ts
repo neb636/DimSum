@@ -1,7 +1,14 @@
+import { createElement, useCallback, type ComponentType } from "react";
 import { create } from "zustand";
-import type { Disposable, ExtensionContext, ExtensionDefinition, ExtensionInfo } from "@dimsum/sdk";
+import type {
+  Disposable, ExtensionContext, ExtensionDefinition, ExtensionFiles, ExtensionInfo, ExtensionSourceControl, FileChanges, ViewComponentProps,
+} from "@dimsum/sdk";
 import { services } from "../core/services";
 import { errorMessage } from "../core/errors";
+import { showNotification } from "../core/notifications";
+import { publishViewStatus } from "../core/view-status";
+import { watchWorkspace } from "../core/workspace-watch";
+import { globMatcher } from "../../shared/glob";
 import { guarded, guardedIcon, guardedNode } from "./ExtensionBoundary";
 import { LocalPreview } from "../ui/LocalPreview";
 
@@ -46,14 +53,26 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
       try { return callback(...args); }
       catch (error) { console.error(`Extension ${info.id}: ${what} failed:`, error); return fallback(...args); }
     };
-  const files = info.layer === "workspace" && info.root ? (() => {
-    const root = info.root;
-    return {
-      read: (path: string) => window.workbench.files.read(root, path),
-      list: (path = "") => window.workbench.files.list(root, path),
-      write: (path: string, content: string, expectedHash: string | null) => window.workbench.files.write(root, path, content, expectedHash),
-    };
-  })() : undefined;
+  const root = info.layer === "workspace" ? info.root : undefined;
+  const files = root ? workspaceFiles(info.id, root, track) : undefined;
+  const sourceControl: ExtensionSourceControl | undefined = root ? {
+    status: () => window.workbench.sourceControl.status(root),
+    original: (path, base = "head") => window.workbench.sourceControl.fileAt(root, path, base),
+  } : undefined;
+  // Live statuses this extension's views published: they outlive the components, so they go with the view or the extension.
+  const statuses = new Set<string>();
+  if (!builtin) {
+    const closed = services.events.on("view.closed", ({ viewId }) => { if (statuses.delete(viewId)) publishViewStatus(viewId, undefined); });
+    track(() => { closed.dispose(); for (const viewId of statuses) publishViewStatus(viewId, undefined); statuses.clear(); });
+  }
+  const tracked = (inner: ComponentType<ViewComponentProps>): ComponentType<ViewComponentProps> => function ExtensionView(props) {
+    const { setStatus: publish, view } = props;
+    const setStatus = useCallback<ViewComponentProps["setStatus"]>((status) => {
+      if (status) statuses.add(view.id); else statuses.delete(view.id);
+      publish(status);
+    }, [publish, view.id]);
+    return createElement(inner, { ...props, setStatus });
+  };
   return {
     extension: info,
     subscriptions,
@@ -61,7 +80,7 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
       owned(definition.id);
       const { confirmClose } = definition;
       return track(services.views.register({
-        ...definition, component: component(definition.component), icon: icon(definition.icon),
+        ...definition, component: builtin ? definition.component : component(tracked(definition.component)), icon: icon(definition.icon),
         createState: safe(`${definition.id} createState`, definition.createState, () => undefined),
         isPreview: safe(`${definition.id} isPreview`, definition.isPreview, () => false),
         tabMenu: safe(`${definition.id} tabMenu`, definition.tabMenu, () => []),
@@ -81,9 +100,18 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
     widgets: { register: (definition) => { owned(definition.id); return track(services.widgets.register({ ...definition, component: component(definition.component) }, scope)); } },
     settings: { register: (definition) => { owned(definition.id); return track(services.settingsSections.register({ ...definition, icon: icon(definition.icon), component: component(definition.component) }, scope)); } },
     commands: {
-      register: (id, handler) => track(services.commands.register(owned(id), handler, scope)),
+      register: (id, handler, options) => track(services.commands.register(owned(id), handler, scope, options, builtin ? "app" : "extension")),
       // The lookup uses the extension's own workspace whatever the arguments look like, so its commands are found.
-      execute: (id, args) => services.commands.execute(id, scope && args === undefined ? { workspaceId: scope } : args, scope),
+      execute: (id, args) => services.commands.execute(id, scope && args === undefined ? { workspaceId: scope } : args, scope, builtin ? "app" : "extension"),
+    },
+    notifications: {
+      show: (options) => {
+        // Its buttons call into this extension, so it goes when the extension reloads or stops; once it closes by
+        // itself (its time ran out, the person dismissed it) there is nothing left to clean up.
+        const handle = showNotification(options, () => { const index = subscriptions.indexOf(tracking); if (index >= 0) subscriptions.splice(index, 1); });
+        const tracking = track(() => handle.close());
+        return { ...handle, close: () => tracking.dispose(), dispose: () => tracking.dispose() };
+      },
     },
     promptMenus: { register: (menu) => {
       owned(menu.id);
@@ -115,7 +143,76 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
     },
     events: { on: (name, handler) => { const subscription = services.events.on(name, handler); return track(() => subscription.dispose()); } },
     files,
+    sourceControl,
     ui: { LocalPreview },
+  };
+}
+
+/** The most paths `files.exists` takes at once (`fileExistsSchema`). */
+const EXISTS_BATCH = 200;
+/** Above this many matching paths in one batch, a watch reports `unknown` instead of naming them. */
+const WATCH_DETAIL_LIMIT = 2_000;
+
+/** A workspace extension's files: everything relative to its own workspace folder (a worktree's own, in a worktree). */
+function workspaceFiles(extensionId: string, root: string, track: (dispose: () => void) => Disposable): ExtensionFiles {
+  const api = window.workbench.files;
+  const read = (path: string) => api.read(root, path);
+  const write = (path: string, content: string, expectedHash: string | null) => api.write(root, path, content, expectedHash);
+  const stat = (path: string) => api.stat(root, path);
+  return {
+    read,
+    list: (path = "") => api.list(root, path),
+    write,
+    readBytes: (path) => api.readBytes(root, path),
+    writeBytes: (path, bytes, expectedHash) => api.writeBytes(root, path, bytes, expectedHash),
+    stat,
+    mkdir: (path) => api.mkdir(root, path),
+    update: async (path, change) => {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const found = await stat(path);
+        if (found && found.kind !== "file") throw new Error(`${path} is a folder.`);
+        const file = found ? await read(path) : undefined;
+        if (file && (file.binary || file.truncated)) throw new Error(`${path} isn't a text file under 2 MB.`);
+        const current = file?.content ?? null;
+        const next = await change(current);
+        if (next === undefined || next === current) return { changed: false, ...(file ? { hash: file.hash } : {}) };
+        const result = await write(path, next, file?.hash ?? null);
+        if (result.ok) return { changed: true, hash: result.hash };
+      }
+      throw new Error(`${path} kept changing while it was being updated, so nothing was saved.`);
+    },
+    watch: (patterns, listener) => {
+      const matches = globMatcher(patterns);
+      let stopped = false;
+      // Batches are sorted out one after another, so a listener never hears about a later change before an earlier one.
+      let queue = Promise.resolve();
+      const unknown: FileChanges = { changed: [], deleted: [], unknown: true };
+      const sort = async (paths: string[]): Promise<FileChanges | undefined> => {
+        if (paths.includes("")) return unknown;
+        const relevant = paths.filter((path) => path !== ".git" && matches(path));
+        if (!relevant.length) return undefined;
+        // A checkout or an install changes files by the thousand: say so rather than look at each.
+        if (relevant.length > WATCH_DETAIL_LIMIT) return unknown;
+        const batches = Array.from({ length: Math.ceil(relevant.length / EXISTS_BATCH) }, (_, index) => relevant.slice(index * EXISTS_BATCH, (index + 1) * EXISTS_BATCH));
+        const existing = new Set((await Promise.all(batches.map((batch) => api.exists(root, batch)))).flat());
+        const others = relevant.filter((path) => !existing.has(path));
+        // `exists` answers for files only: anything else still there is a folder the system named.
+        const found = await Promise.all(others.map((path) => stat(path).catch(() => null)));
+        const present = new Set([...existing, ...others.filter((_, index) => found[index])]);
+        return { changed: relevant.filter((path) => present.has(path)), deleted: others.filter((_, index) => !found[index]) };
+      };
+      const stop = watchWorkspace(root, (event) => {
+        queue = queue.then(async () => {
+          // When the changes can't be sorted out, the listener still hears that something changed.
+          const changes = await sort(event.paths).catch((error: unknown) => {
+            console.warn(`Extension ${extensionId}: couldn't sort out a file change:`, error);
+            return unknown;
+          });
+          if (changes && !stopped) listener(changes);
+        }).catch((error: unknown) => console.error(`Extension ${extensionId}: a file watch listener failed:`, error));
+      });
+      return track(() => { stopped = true; stop(); });
+    },
   };
 }
 

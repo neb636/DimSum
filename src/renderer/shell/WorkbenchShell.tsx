@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
 import { services } from "../core/services";
 import { openPanel } from "../features/explorer/explorer-store";
@@ -7,6 +7,8 @@ import { QuickOpen } from "../features/files/QuickOpen";
 import { NewWorktreeDialog } from "../features/worktrees/NewWorktreeDialog";
 import { ManageWorktreesDialog } from "../features/worktrees/ManageWorktreesDialog";
 import { ConfirmDialogHost } from "../ui/ConfirmDialog";
+import { Toasts } from "../ui/Toasts";
+import { viewActions } from "../core/view-actions";
 import { useWorkbenchStore } from "../state/workbench-store";
 import { isFilesWorkspace } from "../../shared/files-workspace";
 import { AgentIcon, FileIcon, LayersIcon, PlusIcon, TerminalIcon } from "../ui/icons";
@@ -48,6 +50,10 @@ export function WorkbenchShell() {
   const activeView = activeWorkspace?.views.find((view) => view.id === activeWorkspace.activeViewId);
   useContributions();
   const definition = activeView ? services.views.of(activeView) : undefined;
+  const shownWorkspaceId = activeWorkspace?.id;
+  const shownViewId = activeView?.id;
+  // Kept while the same view is shown, so a view can list them as effect dependencies.
+  const actions = useMemo(() => shownWorkspaceId && shownViewId ? viewActions(shownWorkspaceId, shownViewId) : undefined, [shownWorkspaceId, shownViewId]);
 
   useEffect(() => {
     void hydrate().then(() => {
@@ -94,8 +100,8 @@ export function WorkbenchShell() {
                 <p>Add a local folder to create a workspace. Everything stays on this machine.</p>
                 <Button className="primary-button" onPress={() => void services.commands.execute("workspace.add")}><PlusIcon size={16} /> Add workspace</Button>
               </div>
-            ) : activeView && definition ? (
-              <definition.component key={activeView.id} view={activeView} workspace={activeWorkspace} />
+            ) : activeView && definition && actions ? (
+              <definition.component key={activeView.id} view={activeView} workspace={activeWorkspace} {...actions} />
             ) : activeView ? (
               <div className="missing-view"><div className="empty-icon"><LayersIcon size={22} /></div><h2>View unavailable</h2><p>No view is registered for <code>{activeView.type}</code>.</p>
                 {activeView.type.includes(".") && <><p>It may come from an extension that isn’t loaded in this workspace yet.</p>
@@ -127,5 +133,6 @@ export function WorkbenchShell() {
     <NewWorktreeDialog />
     <ManageWorktreesDialog />
     <ConfirmDialogHost />
+    <Toasts />
   </div>;
 }

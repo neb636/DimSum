@@ -71,6 +71,7 @@ const api: WorkbenchApi = {
     revokeExecutionTrust: () => ipcRenderer.invoke(IPC.revokeExecutionTrust),
     setTheme: (theme) => ipcRenderer.invoke(IPC.appSetTheme, theme),
     textMenu: () => ipcRenderer.send(IPC.appTextMenu),
+    notify: (notification) => ipcRenderer.send(IPC.appNotify, notification),
     onMenuCommand: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent, command: MenuCommand) => listener(command);
       ipcRenderer.on(IPC.menuCommand, wrapped);
@@ -104,6 +105,10 @@ const api: WorkbenchApi = {
     read: (root, path) => ipcRenderer.invoke(IPC.filesRead, { root, path }),
     find: (root, query) => ipcRenderer.invoke(IPC.filesFind, { root, query }),
     write: (root, path, content, expectedHash) => ipcRenderer.invoke(IPC.filesWrite, { root, path, content, expectedHash }),
+    readBytes: (root, path) => ipcRenderer.invoke(IPC.filesReadBytes, { root, path }),
+    writeBytes: (root, path, bytes, expectedHash) => ipcRenderer.invoke(IPC.filesWriteBytes, { root, path, bytes, expectedHash }),
+    stat: (root, path) => ipcRenderer.invoke(IPC.filesStat, { root, path }),
+    mkdir: (root, path) => ipcRenderer.invoke(IPC.filesMkdir, { root, path }),
     search: (root, query, options) => ipcRenderer.invoke(IPC.filesSearch, { root, query, ...options }),
     image: (root, path) => ipcRenderer.invoke(IPC.filesImage, { root, path }),
     previewUrl: (root, path) => ipcRenderer.invoke(IPC.filesPreviewUrl, { root, path }),

@@ -6,4 +6,5 @@ export * from "./events";
 export * from "./extension";
 export * from "./guards";
 export * from "./prompt";
+export * from "./schema";
 export { SDK_MODULE } from "../shared/app-identity";

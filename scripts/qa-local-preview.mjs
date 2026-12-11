@@ -139,7 +139,7 @@ try {
   await until(async () => (await last()).includes("probe"), "probe");
   assert.deepEqual(JSON.parse(await last()).probe, { preload: "undefined", clipboard: "refused", parentAccess: "refused" });
 
-  await window.getByRole("button", { name: "Top" }).click();
+  await window.getByRole("button", { name: "Top", exact: true }).click();
   await until(async () => (await last()).includes('"top":"refused"'), "top navigation refused");
   assert.ok(!(await window.evaluate(() => document.location.href)).includes("example.com"));
 

@@ -36,6 +36,7 @@
     "release": "npm run build && node scripts/release.mjs",
     "qa:security": "npm run build && node scripts/qa-security.mjs",
     "qa:extensions": "npm run build && node scripts/qa-extensions.mjs",
+    "qa:extension-api": "npm run build && node scripts/qa-extension-api.mjs",
     "qa:local-preview": "npm run build && node scripts/qa-local-preview.mjs",
     "qa:file-preview": "npm run build && node scripts/qa-file-preview.mjs",
     "qa:worktrees": "npm run build && node scripts/qa-worktrees.mjs",

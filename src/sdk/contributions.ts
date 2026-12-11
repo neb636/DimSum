@@ -3,6 +3,7 @@
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { FileLocation } from "../shared/file-operations";
 import type { PromptContribution, WorkbenchView, Workspace } from "../shared/models";
+import type { StandardSchemaV1 } from "./schema";
 import type { PromptOptionDefinition } from "../shared/prompt-options";
 
 export type { FileLocation, PromptContribution, WorkbenchView, Workspace };
@@ -12,6 +13,18 @@ export type { FileLocation, PromptContribution, WorkbenchView, Workspace };
 export interface ViewComponentProps {
   view: WorkbenchView;
   workspace: Workspace;
+  /**
+   * Merges `patch` into this view's saved state (`view.state`, an object), which is kept with the workspace and comes
+   * back after a restart; the view draws again with it. Keep it small and JSON: tab, scroll, sizes, a URL.
+   */
+  setState(patch: Record<string, unknown>): void;
+  /** Renames this view's tab. */
+  setTitle(title: string): void;
+  /**
+   * The live status on this view's tab and sidebar row (working, done, needs you). Undefined clears it, so the
+   * definition's `idleStatus` shows again. It outlives the component, so publish undefined when the work is over.
+   */
+  setStatus(status: ViewStatus | undefined): void;
 }
 
 export interface ViewStatus {
@@ -208,3 +221,12 @@ export interface LocalPreviewProps {
 // Commands ---------------------------------------------------------------------------------------------------------
 
 export type CommandHandler<TArgs = unknown, TResult = unknown> = (args: TArgs) => TResult | Promise<TResult>;
+
+/** What a command says about itself. Its arguments are checked against `args` before the handler runs. */
+export interface CommandOptions<TArgs = unknown> {
+  /** A short name for people, such as "Record voice lines". */
+  title?: string;
+  description?: string;
+  /** A Standard Schema (zod, valibot, arktype, ...) for the arguments; a call whose arguments fail it is refused. */
+  args?: StandardSchemaV1<unknown, TArgs>;
+}
