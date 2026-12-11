@@ -51,10 +51,11 @@ export async function taskFiles(root: string, task: Pick<TaskInfo, "command" | "
     const real = await fs.realpath(absolute).catch(() => undefined);
     if (real && (await fs.stat(real).catch(() => undefined))?.isFile()) files.set(path.relative(base, absolute).split(path.sep).join("/"), real);
   }
-  // Links count by what they lead to: a module linked in runs like any other.
+  // Strict: links count by what they lead to (a module linked in runs like any other), and a walk that couldn't see
+  // everything fails the run rather than vouching for what it missed.
   await walkMatching(base, task.inputs, async (relative) => {
     if (files.size <= FILE_LIMIT) files.set(relative, path.join(base, relative));
-  }, { links: true });
+  }, { strict: true });
   if (files.size > FILE_LIMIT) throw new Error(`The task's inputs match more than ${FILE_LIMIT} files. Narrow them in tasks.json.`);
   const hashes: Record<string, string> = {};
   let total = 0;

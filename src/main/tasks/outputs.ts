@@ -1,4 +1,4 @@
-import { promises as fs } from "node:fs";
+import { promises as fs, type Dirent } from "node:fs";
 import path from "node:path";
 import { globMatcher } from "../../shared/glob";
 
@@ -24,36 +24,48 @@ function base(pattern: string): string {
 
 /**
  * Calls `visit` with each file matching the patterns, by path relative to the root. Only the folders the patterns can
- * match in are walked, and `.git` and `node_modules` only when a pattern starts inside one. `links`: symbolic links are
- * followed too (to a file: visited when it matches; to a folder: walked, each real folder once), for callers that
- * care what the files contain wherever a link leads.
+ * match in are walked, and `.git` and `node_modules` only when a pattern starts inside one.
+ *
+ * `strict` is for callers that vouch for every match (an approval's fingerprint): symbolic links are followed (to a
+ * file: visited when it matches; to a folder: walked under the link's own path, unless it leads back into a folder it
+ * is inside), and a walk that would be partial (too many entries, a folder that can't be read) throws instead.
  */
-export async function walkMatching(root: string, patterns: string[], visit: (relative: string) => Promise<void>, options: { links?: boolean } = {}): Promise<void> {
+export async function walkMatching(root: string, patterns: string[], visit: (relative: string) => Promise<void>, options: { strict?: boolean } = {}): Promise<void> {
   if (!patterns.length) return;
   const matches = globMatcher(patterns);
   const bases = [...new Set(patterns.map(base))].sort();
   const roots = bases.filter((folder, index) => !bases.slice(0, index).some((outer) => outer === "" || folder.startsWith(`${outer}/`)));
+  const strict = Boolean(options.strict);
   let seen = 0;
-  /** Real folders already walked, so a link back up doesn't loop. */
-  const walked = new Set<string>();
-  const walk = async (relative: string): Promise<void> => {
-    if (seen >= WALK_LIMIT) return;
-    if (options.links) {
+  const tooMany = () => new Error(`The patterns ${patterns.join(", ")} reach more than ${WALK_LIMIT} files and folders. Narrow them.`);
+  /** `ancestors`: the real folders this one is inside, so only a link back up is cut (another alias of a folder is walked). */
+  const walk = async (relative: string, ancestors: Set<string>): Promise<void> => {
+    if (seen >= WALK_LIMIT) { if (strict) throw tooMany(); return; }
+    let inside = ancestors;
+    if (strict) {
       const real = await fs.realpath(path.join(root, relative)).catch(() => undefined);
-      if (!real || walked.has(real)) return;
-      walked.add(real);
+      if (!real) return;
+      if (ancestors.has(real)) return;
+      inside = new Set(ancestors).add(real);
     }
-    const entries = await fs.readdir(path.join(root, relative), { withFileTypes: true }).catch(() => []);
+    let entries: Dirent[];
+    try { entries = await fs.readdir(path.join(root, relative), { withFileTypes: true }); }
+    catch (error) {
+      // A folder a pattern names that isn't there holds no matches; one that can't be read might.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (strict && code !== "ENOENT" && code !== "ENOTDIR") throw new Error(`Couldn't read ${relative || "the workspace folder"}: ${(error as Error).message}`, { cause: error });
+      return;
+    }
     for (const entry of entries) {
-      if (++seen > WALK_LIMIT) return;
+      if (++seen > WALK_LIMIT) { if (strict) throw tooMany(); return; }
       const child = relative ? `${relative}/${entry.name}` : entry.name;
-      const target = options.links && entry.isSymbolicLink() ? await fs.stat(path.join(root, child)).catch(() => undefined) : entry;
+      const target = strict && entry.isSymbolicLink() ? await fs.stat(path.join(root, child)).catch(() => undefined) : entry;
       if (target?.isDirectory()) {
-        if (!SKIPPED.has(entry.name)) await walk(child);
+        if (!SKIPPED.has(entry.name)) await walk(child, inside);
       } else if (target?.isFile() && matches(child)) await visit(child);
     }
   };
-  for (const folder of roots) await walk(folder);
+  for (const folder of roots) await walk(folder, new Set());
 }
 
 /**
