@@ -5,9 +5,10 @@ import {
 } from "react-aria-components";
 import { IconButton } from "../controls";
 import {
-  ArrowIcon, CloseIcon, EllipseIcon, EraserIcon, GripIcon, LineIcon, LockIcon, PointerIcon, RectangleIcon, RedoIcon, ResizeIcon, ScribbleIcon, ShapesIcon, TextIcon, UndoIcon,
+  ArrowIcon, ChevronDownIcon, CloseIcon, CropIcon, EllipseIcon, EraserIcon, GripIcon, LineIcon, LockIcon, PointerIcon, RectangleIcon, RedoIcon, ResizeIcon, ScribbleIcon, ShapesIcon, TextIcon, UndoIcon,
 } from "../icons";
 import { useGuardedTooltip } from "../use-guarded-tooltip";
+import { withRatio, type Crop, type CropRatio } from "./crop";
 import type { MarkupTool, ShapeKind } from "./markup";
 import { draftSize, sizeDraft, type PictureSize, type SizeDraft } from "./picture-size";
 import type { Markup } from "./use-markup";
@@ -38,9 +39,10 @@ export function ViewerBar({ offset, onMove, children }: { offset: Offset; onMove
   </div>;
 }
 
-export function EditBar({ onMarkup, onResize }: { onMarkup: () => void; onResize: () => void }) {
+export function EditBar({ onMarkup, onCrop, onResize }: { onMarkup: () => void; onCrop: () => void; onResize: () => void }) {
   return <Toolbar aria-label="Edit image" className="image-viewer-tools">
     <AriaButton className="image-viewer-action" onPress={onMarkup}><ScribbleIcon size={17} />Markup</AriaButton>
+    <AriaButton className="image-viewer-action" onPress={onCrop}><CropIcon size={17} />Crop</AriaButton>
     <AriaButton className="image-viewer-action" onPress={onResize}><ResizeIcon size={17} />Resize</AriaButton>
   </Toolbar>;
 }
@@ -100,6 +102,30 @@ export function MarkupBar({ markup, saving, onSave, onCancel }: { markup: Markup
     <IconButton label="Undo" className="image-viewer-tool" isDisabled={!markup.canUndo} onPress={markup.undo}><UndoIcon size={18} /></IconButton>
     <IconButton label="Redo" className="image-viewer-tool" isDisabled={!markup.canRedo} onPress={markup.redo}><RedoIcon size={18} /></IconButton>
     <SaveAndClose canSave={markup.dirty} saving={saving} cancelLabel="Cancel markup" onSave={onSave} onCancel={onCancel} />
+  </Toolbar>;
+}
+
+const RATIOS: { id: CropRatio; label: string }[] = [
+  { id: "free", label: "Freeform" }, { id: "original", label: "Original" }, { id: "1:1", label: "Square" },
+  { id: "4:3", label: "4:3" }, { id: "3:4", label: "3:4" }, { id: "16:9", label: "16:9" }, { id: "9:16", label: "9:16" },
+];
+
+export function CropBar({ picture, crop, canSave, saving, onChange, onSave, onCancel }: {
+  picture: PictureSize; crop: Crop; canSave: boolean; saving: boolean; onChange: (crop: Crop) => void; onSave: () => void; onCancel: () => void;
+}) {
+  const label = RATIOS.find((ratio) => ratio.id === crop.ratio)?.label;
+  return <Toolbar aria-label="Crop" className="image-viewer-tools">
+    <MenuTrigger>
+      <AriaButton className="image-viewer-action" aria-label={`Proportions: ${label}`} isDisabled={saving}>{label}<ChevronDownIcon size={12} /></AriaButton>
+      <Popover className="wb-popover image-viewer-menu is-narrow" placement="top" offset={12}>
+        <Menu aria-label="Proportions" selectionMode="single" selectedKeys={[crop.ratio]} onAction={(key) => onChange(withRatio(crop, key as CropRatio, picture))}>
+          {RATIOS.map((ratio) => <MenuItem key={ratio.id} id={ratio.id}>{ratio.label}</MenuItem>)}
+        </Menu>
+      </Popover>
+    </MenuTrigger>
+    <span className="image-viewer-divider" aria-hidden="true" />
+    <span className="image-viewer-crop-size">{crop.box.width} × {crop.box.height}</span>
+    <SaveAndClose canSave={canSave} saving={saving} cancelLabel="Cancel crop" onSave={onSave} onCancel={onCancel} />
   </Toolbar>;
 }
 

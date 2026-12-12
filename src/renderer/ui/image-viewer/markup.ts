@@ -94,15 +94,17 @@ async function decoded(url: string): Promise<HTMLImageElement> {
   return image;
 }
 
-/** Draws the picture at the given size with its markup on top, as a file named after the original. */
-export async function renderPicture({ url, name, width, height, markup }: {
-  url: string; name: string; width: number; height: number; markup?: SVGSVGElement | null;
+/** Draws the picture, or the part of it in `crop`, at the given size with its markup on top, as a file named after the original. */
+export async function renderPicture({ url, name, width, height, crop, markup }: {
+  url: string; name: string; width: number; height: number; crop?: Box; markup?: SVGSVGElement | null;
 }): Promise<File> {
   const canvas = Object.assign(document.createElement("canvas"), { width, height });
   const context = canvas.getContext("2d");
   if (!context) throw new Error("The picture couldn’t be drawn.");
   context.imageSmoothingQuality = "high";
-  context.drawImage(await decoded(url), 0, 0, width, height);
+  const picture = await decoded(url);
+  if (crop) context.drawImage(picture, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
+  else context.drawImage(picture, 0, 0, width, height);
   if (markup) {
     const copy = markup.cloneNode(true) as SVGSVGElement;
     copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
