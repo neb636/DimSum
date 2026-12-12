@@ -432,9 +432,16 @@ try {
   await page.getByRole("button", { name: "Proportions: Freeform" }).click();
   await page.getByRole("menuitemradio", { name: "Square" }).click();
   assert.deepEqual(await area(), [320, 320, 80, 0]);
-  await stroke([80 / 480, 0], [200 / 480, 60 / 320]);
+  // A corner pulled along one side only still takes the other with it, inward and back out.
+  await stroke([80 / 480, 0], [140 / 480, 0]);
+  await nearArea([260, 260, 140, 60]);
+  await stroke([140 / 480, 60 / 320], [140 / 480, 100 / 320]);
+  await nearArea([220, 220, 180, 100]);
+  await stroke([180 / 480, 100 / 320], [140 / 480, 100 / 320]);
   const [squareWidth, squareHeight] = await nearArea([260, 260, 140, 60]);
   assert.equal(squareWidth, squareHeight);
+  for (const key of ["ArrowLeft", "ArrowUp"]) await page.keyboard.press(`Shift+${key}`);
+  assert.deepEqual((await area()).slice(0, 2), [squareWidth - 2, squareHeight - 2]);
   await page.waitForTimeout(300);
   await shot("attachment-crop-square");
   await page.keyboard.press("Escape");

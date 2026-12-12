@@ -39,9 +39,10 @@ export function resizedCrop({ box, ratio }: Crop, handle: CropHandle, dx: number
   const wanted = proportion(ratio, picture);
   let width = box.width + dx * handle.x, height = box.height + dy * handle.y;
   if (wanted) {
-    // The pointer is rarely on the diagonal: follow whichever side it pulled further.
+    // The pointer is rarely on the diagonal: the side it pulled further, in or out, sets the size.
+    const pulled = Math.abs(dx) >= Math.abs(dy) * wanted ? width : height * wanted;
     const widest = Math.min(room.width, room.height * wanted);
-    width = clamp(Math.max(width, height * wanted), Math.min(least * Math.max(1, wanted), widest), widest);
+    width = clamp(pulled, Math.min(least * Math.max(1, wanted), widest), widest);
     height = width / wanted;
   }
   width = clamp(Math.round(width), Math.min(Math.ceil(least), box.width), room.width);

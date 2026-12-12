@@ -43,11 +43,7 @@ export function CropLayer({ crop, picture, scale, disabled, onChange, onSave }: 
     const arrow = ARROWS[event.key];
     if (!arrow) return;
     event.preventDefault();
-    if (!event.shiftKey) { onChange(movedCrop(crop, ...arrow, picture)); return; }
-    // With set proportions the side the key doesn't name follows, so shrinking has to pull both.
-    const [dx, dy] = arrow;
-    const both = crop.ratio !== "free" && dx + dy < 0;
-    onChange(resizedCrop(crop, { x: 1, y: 1 }, both ? -1 : dx, both ? -1 : dy, picture, 1));
+    onChange(event.shiftKey ? resizedCrop(crop, { x: 1, y: 1 }, ...arrow, picture, 1) : movedCrop(crop, ...arrow, picture));
   };
 
   const { box, ratio } = crop;
