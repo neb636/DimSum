@@ -13,7 +13,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // layers (everywhere in ~/.dimsum, shared in .dimsum/instructions.json, read from the older .workbench/ until the first
 // save, only me in .dimsum/instructions.local.json) and their manager, composed
 // prompt order, title from the first prompt, recall, attachments (picker, drop, paste,
-// the viewer with its markup and resizing, limit, restart, cleanup), resuming after a restart (the tab the app opens on resumes, others wait for a click; draft and attachments stay),
+// the viewer with its markup, cropping and resizing, limit, restart, cleanup), resuming after a restart (the tab the app opens on resumes, others wait for a click; draft and attachments stay),
 // uncertain delivery handoff, an uncertain delivery the CLI takes late, tall drafts drawn in full, Plan chosen before the CLI starts,
 // Files tree and read-only viewer, Source control commit, file tabs, tab overflow, and
 // layout persistence across restart. Runs against a deterministic fake CLI; no model calls.
@@ -334,7 +334,7 @@ try {
   // Markup: each tool leaves a mark, undo and redo step through them, the eraser and Delete remove one, and leaving asks first.
   await tool("Markup");
   const marks = page.locator(".image-viewer-marks > *");
-  const frame = await page.locator(".image-viewer-frame").boundingBox();
+  let frame = await page.locator(".image-viewer-frame").boundingBox();
   const at = (x, y) => [frame.x + frame.width * x, frame.y + frame.height * y];
   const stroke = async (from, to) => {
     await page.mouse.move(...at(...from));
@@ -401,15 +401,73 @@ try {
   await page.waitForTimeout(300);
   await shot("attachment-markup-saved");
 
+  // Crop: handles resize the area, dragging inside and the arrow keys move it, it stops at the picture's edges, and Save keeps only what is in it.
+  const area = async () => (await page.getByRole("group", { name: /^Crop area/ }).getAttribute("aria-label")).match(/\d+/g).map(Number);
+  // The pointer moves by whole screen pixels, so a drag can land a picture pixel or so away.
+  const nearArea = async (expected) => {
+    const actual = await area();
+    assert(actual.every((value, index) => Math.abs(value - expected[index]) <= 2), `The crop area is ${actual}, not ${expected}.`);
+    return actual;
+  };
+  const pixel = (x, y) => viewed("reference one.png").evaluate((image, [left, top]) => {
+    const context = Object.assign(document.createElement("canvas"), { width: image.naturalWidth, height: image.naturalHeight }).getContext("2d");
+    context.drawImage(image, 0, 0);
+    return [...context.getImageData(left, top, 1, 1).data];
+  }, [x, y]);
+  await tool("Crop");
+  frame = await page.locator(".image-viewer-frame").boundingBox();
+  assert.deepEqual(await area(), [480, 320, 0, 0]);
+  assert.equal(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), true);
+  await stroke([0, 0], [0.25, 0.25]);
+  await nearArea([360, 240, 120, 80]);
+  await stroke([1, 0.625], [0.75, 0.625]);
+  await nearArea([240, 240, 120, 80]);
+  await stroke([0.5, 0.5], [0.5, -0.2]);
+  const [width, height, left, top] = await nearArea([240, 240, 120, 0]);
+  assert.equal(top, 0);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Shift+ArrowLeft");
+  assert.deepEqual(await area(), [width - 1, height, left, 1]);
+  await shot("attachment-crop");
+  await page.getByRole("button", { name: "Proportions: Freeform" }).click();
+  await page.getByRole("menuitemradio", { name: "Square" }).click();
+  assert.deepEqual(await area(), [320, 320, 80, 0]);
+  // A corner pulled along one side only still takes the other with it, inward and back out.
+  await stroke([80 / 480, 0], [140 / 480, 0]);
+  await nearArea([260, 260, 140, 60]);
+  await stroke([140 / 480, 60 / 320], [140 / 480, 100 / 320]);
+  await nearArea([220, 220, 180, 100]);
+  await stroke([180 / 480, 100 / 320], [140 / 480, 100 / 320]);
+  const [squareWidth, squareHeight] = await nearArea([260, 260, 140, 60]);
+  assert.equal(squareWidth, squareHeight);
+  for (const key of ["ArrowLeft", "ArrowUp"]) await page.keyboard.press(`Shift+${key}`);
+  assert.deepEqual((await area()).slice(0, 2), [squareWidth - 2, squareHeight - 2]);
+  await page.waitForTimeout(300);
+  await shot("attachment-crop-square");
+  await page.keyboard.press("Escape");
+  await page.getByRole("toolbar", { name: "Edit image" }).waitFor();
+  await tool("Crop");
+  await stroke([0, 0], [0.25, 0.25]);
+  const [keptWidth, keptHeight, keptLeft, keptTop] = await nearArea([360, 240, 120, 80]);
+  const corner = await pixel(keptLeft + 10, keptTop + 10);
+  await tool("Save");
+  await page.getByRole("toolbar", { name: "Edit image" }).waitFor();
+  await page.waitForFunction((kept) => document.querySelector("img.image-viewer-picture")?.naturalWidth === kept, keptWidth);
+  assert.deepEqual(await naturalSize("reference one.png"), [keptWidth, keptHeight]);
+  assert.deepEqual(await pixel(10, 10), corner);
+  await page.waitForTimeout(300);
+  await shot("attachment-crop-saved");
+
   // Resize: the height follows the width, and Save stores the picture at that size.
   await tool("Resize");
   await page.getByRole("textbox", { name: "Width" }).fill("240");
-  assert.equal(await page.getByRole("textbox", { name: "Height" }).inputValue(), "160");
+  const follows = Math.round(240 * keptHeight / keptWidth);
+  assert.equal(await page.getByRole("textbox", { name: "Height" }).inputValue(), String(follows));
   await shot("attachment-resize");
   await tool("Save");
   await page.getByRole("toolbar", { name: "Edit image" }).waitFor();
   await page.waitForFunction(() => document.querySelector("img.image-viewer-picture")?.naturalWidth === 240);
-  assert.deepEqual(await naturalSize("reference one.png"), [240, 160]);
+  assert.deepEqual(await naturalSize("reference one.png"), [240, follows]);
   await tool("Close preview");
   await viewer("reference one.png").waitFor({ state: "detached" });
   assert.equal(await tiles.count(), 3);

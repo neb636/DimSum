@@ -48,6 +48,7 @@ Click a picture to open it over the whole window. Use the arrows at the sides, o
 The bar under the picture edits it:
 
 - **Markup**: draw, add text, arrows, lines, rectangles and ellipses, and erase marks. The slider on the left sets the size. With **Select**, drag a mark to move it, double-click text to rewrite it, or press <kbd>⌫</kbd> to remove it. <kbd>⌘</kbd><kbd>Z</kbd> undoes.
+- **Crop**: drag the corners or edges to choose what to keep, and drag inside the area to move it. The menu in the bar holds it to a square, the original proportions or another set ratio. <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move the area by a pixel, with <kbd>⇧</kbd> they resize it, and <kbd>↵</kbd> saves.
 - **Resize**: type a width or height, or pick 25%, 50% or 75%. Turn off the lock to change the proportions.
 
 **Save** puts the edited copy on the prompt in place of the picture. The file you attached isn't changed. PNG, JPEG and WebP pictures keep their format; others, such as GIF and SVG, are saved as a still PNG. Press <kbd>Esc</kbd> to leave an edit, and again to close the viewer.

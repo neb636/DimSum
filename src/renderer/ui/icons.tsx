@@ -68,6 +68,7 @@ export const RedoIcon = ({ size }: IconProps) => <Icon size={size}><path d="m15 
 export const PicturesIcon = ({ size }: IconProps) => <Icon size={size}><path d="M8 7V6a2.5 2.5 0 0 1 2.5-2.5H18A2.5 2.5 0 0 1 20.5 6v7.5A2.5 2.5 0 0 1 18 16h-1" /><rect x="3.5" y="7.5" width="13" height="13" rx="2.5" /><path d="m4 18 3.5-3.5 5.5 5.5" /><circle cx="12" cy="12" r="1.2" /></Icon>;
 export const DownloadIcon = ({ size }: IconProps) => <Icon size={size}><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></Icon>;
 export const ScribbleIcon = ({ size }: IconProps) => <Icon size={size}><path d="M4 11.5C7 7 10.5 4.5 11.5 5.5c1.5 1.5-6 8.5-4.5 10 1.5 1.5 8-7 9.5-5.5 1.3 1.3-4.5 6.5-3 8 1.2 1.2 4-2 6.5-2.5" /></Icon>;
+export const CropIcon = ({ size }: IconProps) => <Icon size={size}><path d="M7 2.5V15a2 2 0 0 0 2 2h12.5M2.5 7H15a2 2 0 0 1 2 2v12.5" /></Icon>;
 export const ResizeIcon = ({ size }: IconProps) => <Icon size={size}><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><path d="M3.5 12.5H10a2 2 0 0 1 2 2V19M13.5 9H16.5v3" /></Icon>;
 export const PointerIcon = ({ size }: IconProps) => <Icon size={size}><path d="m5 5 5 14.5 2.7-6.3L19 10.5z" /></Icon>;
 export const TextIcon = ({ size }: IconProps) => <Icon size={size}><path d="M5 7.5V5h14v2.5M12 5v14M9.5 19h5" /></Icon>;

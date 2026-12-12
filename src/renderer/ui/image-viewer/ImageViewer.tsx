@@ -6,10 +6,12 @@ import { IconButton } from "../controls";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, DownloadIcon, FileIcon, FolderIcon, PicturesIcon } from "../icons";
 import { renderPicture, SIZE_RANGE } from "./markup";
 import { sizeLabel } from "../size-label";
+import { wholeCrop, type Crop } from "./crop";
+import { CropLayer } from "./CropLayer";
 import { MarkupLayer } from "./MarkupLayer";
 import { useMarkup } from "./use-markup";
 import { draftSize, sizeDraft, type SizeDraft } from "./picture-size";
-import { EditBar, MarkupBar, ResizeBar, ViewerBar, type Offset } from "./ViewerBar";
+import { CropBar, EditBar, MarkupBar, ResizeBar, ViewerBar, type Offset } from "./ViewerBar";
 import "./image-viewer.css";
 
 export interface ViewerItem {
@@ -75,8 +77,8 @@ const FILE_MANAGER: Partial<Record<string, string>> = { darwin: "Show in Finder"
 const typesInto = (target: EventTarget) => target instanceof HTMLElement && Boolean(target.closest("input, textarea"));
 
 /**
- * Pictures over the whole window: arrows between them, zoom, open, save a copy, and, when the source takes edits, markup
- * and resizing. `openId` names the item to show; the caller keeps it and the items.
+ * Pictures over the whole window: arrows between them, zoom, open, save a copy, and, when the source takes edits, markup,
+ * cropping and resizing. `openId` names the item to show; the caller keeps it and the items.
  */
 export function ImageViewer({ items, openId, isOpen, source, onShow, onClose }: {
   items: ViewerItem[]; openId: string; isOpen: boolean; source: ViewerSource; onShow: (id: string) => void; onClose: () => void;
@@ -91,7 +93,7 @@ export function ImageViewer({ items, openId, isOpen, source, onShow, onClose }: 
   </ModalOverlay>;
 }
 
-type Mode = "view" | "markup" | "resize";
+type Mode = "view" | "markup" | "crop" | "resize";
 
 function ViewerContent({ items, index, source, onShow, onClose }: {
   items: ViewerItem[]; index: number; source: ViewerSource; onShow: (id: string) => void; onClose: () => void;
@@ -108,6 +110,7 @@ function ViewerContent({ items, index, source, onShow, onClose }: {
   const [zoomed, setZoomed] = useState<{ id: string; zoom: number }>();
   const [editing, setEditing] = useState<{ id: string; mode: Mode }>();
   const [draft, setDraft] = useState<SizeDraft>({ width: "", height: "" });
+  const [crop, setCrop] = useState<Crop>();
   const [barOffset, setBarOffset] = useState<Offset>({ x: 0, y: 0 });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ id: string; text: string }>();
@@ -120,6 +123,7 @@ function ViewerContent({ items, index, source, onShow, onClose }: {
   const fit = Math.min(MAX_FIT, Math.max(0.01, Math.min((room.width - MARGIN.x) / size.width, (room.height - MARGIN.y) / size.height)));
   const zoom = zoomed?.id === item.id ? zoomed.zoom : undefined;
   const scale = zoom ?? fit;
+  const cropped = Boolean(natural && crop && (crop.box.width !== natural.width || crop.box.height !== natural.height));
 
   useEffect(() => {
     const element = stage.current;
@@ -174,15 +178,16 @@ function ViewerContent({ items, index, source, onShow, onClose }: {
       subject: { icon: <PicturesIcon size={20} />, name: item.name }, confirmLabel: "Discard markup",
     }).then((confirmed) => { if (confirmed) then(); });
   };
-  const edit = (next: Mode) => { if (!natural) return; markup.reset(); setDraft(sizeDraft(natural)); setError(undefined); setEditing({ id: item.id, mode: next }); };
+  const edit = (next: Mode) => { if (!natural) return; markup.reset(); setDraft(sizeDraft(natural)); setCrop(wholeCrop(natural)); setError(undefined); setEditing({ id: item.id, mode: next }); };
   const go = (step: number) => { const next = items[index + step]; if (next) leave(() => { view(); onShow(next.id); }); };
 
   const save = () => run(async () => {
-    const target = mode === "resize" ? draftSize(draft) : natural;
+    const kept = mode === "crop" ? crop?.box : undefined;
+    const target = mode === "resize" ? draftSize(draft) : kept ?? natural;
     if (!loaded || !target || !source.replace) return;
     setSaving(true);
     try {
-      await source.replace(item.id, await renderPicture({ url: loaded.url, name: item.name, ...target, markup: mode === "markup" ? artwork.current : undefined }));
+      await source.replace(item.id, await renderPicture({ url: loaded.url, name: item.name, width: target.width, height: target.height, crop: kept, markup: mode === "markup" ? artwork.current : undefined }));
       view();
     } finally { setSaving(false); }
   });
@@ -221,6 +226,7 @@ function ViewerContent({ items, index, source, onShow, onClose }: {
           {loaded ? <div ref={frame} key={item.id} className="image-viewer-frame" style={{ width: size.width * scale, height: size.height * scale }}>
             <img className="image-viewer-picture" src={loaded.url} alt={item.name} draggable={false} />
             {mode === "markup" && natural && <MarkupLayer markup={markup} {...natural} scale={scale} artwork={artwork} />}
+            {mode === "crop" && natural && crop && <CropLayer crop={crop} picture={natural} scale={scale} disabled={saving} onChange={setCrop} onSave={() => { if (cropped) save(); }} />}
           </div>
             : !item.image || result === "failed" ? <div key={item.id} className="image-viewer-file"><FileIcon size={40} /><strong>{item.name}</strong><span>{sizeLabel(item.size)}</span></div>
               : <div className="image-viewer-loading" role="status">Loading…</div>}
@@ -282,8 +288,9 @@ function ViewerContent({ items, index, source, onShow, onClose }: {
       </Slider>}
       {problem && <p className="image-viewer-problem" role="alert">{problem}</p>}
       {natural && source.replace && <ViewerBar offset={barOffset} onMove={setBarOffset}>
-        {mode === "view" ? <EditBar onMarkup={() => edit("markup")} onResize={() => edit("resize")} />
+        {mode === "view" ? <EditBar onMarkup={() => edit("markup")} onCrop={() => edit("crop")} onResize={() => edit("resize")} />
           : mode === "markup" ? <MarkupBar markup={markup} saving={saving} onSave={save} onCancel={() => leave(view)} />
+            : mode === "crop" && crop ? <CropBar picture={natural} crop={crop} canSave={cropped} saving={saving} onChange={setCrop} onSave={save} onCancel={() => leave(view)} />
             : <ResizeBar original={natural} draft={draft} saving={saving} onChange={setDraft} onSave={save} onCancel={() => leave(view)} />}
       </ViewerBar>}
     </Dialog>

@@ -174,6 +174,10 @@
   --wb-viewer-bar-primary-hover: #2a80ff;
   --wb-shadow-viewer-bar: 0 0 0 0.5px #ffffff1a, 0 10px 30px -8px #00000059;
   --wb-viewer-hint: #0b0d11e6;
+  /* Over the picture itself, so the same in both themes */
+  --wb-viewer-crop-shade: #0b0d1199;
+  --wb-viewer-crop-line: #ffffff;
+  --wb-viewer-crop-edge: #00000066;
 
   /* Markup ink, drawn into the saved picture, so the same in both themes (read by the editor, so values stay literal) */
   --wb-markup-red: #e02424;
