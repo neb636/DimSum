@@ -73,13 +73,30 @@ export class PromptAttachments {
     return { id, name: safeName, path: file, size: bytes.byteLength, image: Boolean(imageType(safeName)) };
   }
 
-  /** The stored file when it is a picture. Each attachment's folder holds just that one file. */
-  private async picture(viewId: string, id: string): Promise<{ bytes: Buffer; dataUrl: () => string } | null> {
+  /** Where an attachment is stored. Its folder holds just that one file, beside any dotfile the file manager leaves there. */
+  private async find(viewId: string, id: string): Promise<string | undefined> {
     const folder = path.join(this.folder(viewId), id);
-    const [name] = await fs.readdir(folder).catch(() => []);
-    const type = name ? imageType(name) : undefined;
-    if (!name || !type) return null;
-    const file = path.join(folder, name);
+    const name = (await fs.readdir(folder).catch(() => [])).find((item) => !item.startsWith("."));
+    return name && path.join(folder, name);
+  }
+
+  async locate(viewId: string, id: string): Promise<string> {
+    const file = await this.find(viewId, id);
+    if (!file) throw new Error("The stored file is gone.");
+    return file;
+  }
+
+  async locatePicture(viewId: string, id: string): Promise<string> {
+    const file = await this.locate(viewId, id);
+    if (!imageType(file)) throw new Error("That file isn't a picture.");
+    return file;
+  }
+
+  /** The stored file when it is a picture. */
+  private async picture(viewId: string, id: string): Promise<{ bytes: Buffer; dataUrl: () => string } | null> {
+    const file = await this.find(viewId, id);
+    const type = file ? imageType(file) : undefined;
+    if (!file || !type) return null;
     const stat = await fs.stat(file);
     if (!stat.isFile() || stat.size > 25 * 1024 * 1024) throw new Error("Attachment preview exceeds 25 MB.");
     const bytes = await fs.readFile(file);

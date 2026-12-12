@@ -140,6 +140,9 @@ const api: WorkbenchApi = {
     save: (viewId, name, bytes) => ipcRenderer.invoke(IPC.attachmentsSave, { viewId, name, bytes }),
     thumbnail: (viewId, id) => ipcRenderer.invoke(IPC.attachmentsThumbnail, { viewId, id }),
     image: (viewId, id) => ipcRenderer.invoke(IPC.attachmentsImage, { viewId, id }),
+    open: (viewId, id) => ipcRenderer.invoke(IPC.attachmentsOpen, { viewId, id }),
+    reveal: (viewId, id) => ipcRenderer.invoke(IPC.attachmentsReveal, { viewId, id }),
+    saveCopy: (viewId, id) => ipcRenderer.invoke(IPC.attachmentsSaveCopy, { viewId, id }),
   },
   files: {
     onProgress: (listener) => {

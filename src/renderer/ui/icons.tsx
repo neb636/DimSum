@@ -63,3 +63,18 @@ export const ExclamationIcon = ({ size }: IconProps) => <Icon size={size}><path 
 export const PuzzleIcon = ({ size }: IconProps) => <Icon size={size}><path d="M9.5 4.5a2 2 0 1 1 4 0V6H17a1 1 0 0 1 1 1v3.5h1.5a2 2 0 1 1 0 4H18V18a1 1 0 0 1-1 1h-3.5v-1.5a2 2 0 1 0-4 0V19H6a1 1 0 0 1-1-1v-3.5h1.5a2 2 0 1 0 0-4H5V7a1 1 0 0 1 1-1h3.5z" /></Icon>;
 export const PaletteIcon = ({ size }: IconProps) => <Icon size={size}><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.1-1.6-1.1-2.7 0-1 .8-1.6 1.8-1.6h2.1a3.9 3.9 0 0 0 3.9-3.9c0-4-3.8-7.1-8.5-7.1z" /><circle cx="7.8" cy="11.5" r="1" fill="currentColor" stroke="none" /><circle cx="10" cy="7.6" r="1" fill="currentColor" stroke="none" /><circle cx="14.6" cy="7.6" r="1" fill="currentColor" stroke="none" /></Icon>;
 export const ComposerIcon = ({ size }: IconProps) => <Icon size={size}><path d="M5.5 4.5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H10l-4.5 3.5v-3.5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z" /><path d="M8 9h8M8 12.5h5" /></Icon>;
+export const ChevronLeftIcon = ({ size }: IconProps) => <Icon size={size}><path d="m14 7-5 5 5 5" /></Icon>;
+export const RedoIcon = ({ size }: IconProps) => <Icon size={size}><path d="m15 7 5 5-5 5" /><path d="M20 12H10a6 6 0 0 0-6 6" /></Icon>;
+export const PicturesIcon = ({ size }: IconProps) => <Icon size={size}><path d="M8 7V6a2.5 2.5 0 0 1 2.5-2.5H18A2.5 2.5 0 0 1 20.5 6v7.5A2.5 2.5 0 0 1 18 16h-1" /><rect x="3.5" y="7.5" width="13" height="13" rx="2.5" /><path d="m4 18 3.5-3.5 5.5 5.5" /><circle cx="12" cy="12" r="1.2" /></Icon>;
+export const DownloadIcon = ({ size }: IconProps) => <Icon size={size}><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></Icon>;
+export const ScribbleIcon = ({ size }: IconProps) => <Icon size={size}><path d="M4 11.5C7 7 10.5 4.5 11.5 5.5c1.5 1.5-6 8.5-4.5 10 1.5 1.5 8-7 9.5-5.5 1.3 1.3-4.5 6.5-3 8 1.2 1.2 4-2 6.5-2.5" /></Icon>;
+export const ResizeIcon = ({ size }: IconProps) => <Icon size={size}><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><path d="M3.5 12.5H10a2 2 0 0 1 2 2V19M13.5 9H16.5v3" /></Icon>;
+export const PointerIcon = ({ size }: IconProps) => <Icon size={size}><path d="m5 5 5 14.5 2.7-6.3L19 10.5z" /></Icon>;
+export const TextIcon = ({ size }: IconProps) => <Icon size={size}><path d="M5 7.5V5h14v2.5M12 5v14M9.5 19h5" /></Icon>;
+export const ShapesIcon = ({ size }: IconProps) => <Icon size={size}><circle cx="9.5" cy="9.5" r="6" /><path d="M15.5 10H18a2.5 2.5 0 0 1 2.5 2.5V18a2.5 2.5 0 0 1-2.5 2.5h-5.5A2.5 2.5 0 0 1 10 18v-2.5" /></Icon>;
+export const RectangleIcon = ({ size }: IconProps) => <Icon size={size}><rect x="4" y="6" width="16" height="12" rx="1" /></Icon>;
+export const EllipseIcon = ({ size }: IconProps) => <Icon size={size}><ellipse cx="12" cy="12" rx="8.5" ry="6.5" /></Icon>;
+export const ArrowIcon = ({ size }: IconProps) => <Icon size={size}><path d="M5 19 19 5M10.5 5H19v8.5" /></Icon>;
+export const LineIcon = ({ size }: IconProps) => <Icon size={size}><path d="M5 19 19 5" /></Icon>;
+export const EraserIcon = ({ size }: IconProps) => <Icon size={size}><path d="m13.5 4.5 6 6a1.5 1.5 0 0 1 0 2l-7 7a1.5 1.5 0 0 1-2 0l-6-6a1.5 1.5 0 0 1 0-2l7-7a1.5 1.5 0 0 1 2 0zM8 8l8 8" /></Icon>;
+export const GripIcon = ({ size }: IconProps) => <Icon size={size}>{[6, 12, 18].flatMap((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.3" fill="currentColor" stroke="none" />))}</Icon>;
