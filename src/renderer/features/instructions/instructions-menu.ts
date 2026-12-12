@@ -4,7 +4,6 @@ import type { PromptMenuDefinition } from "../../core/prompt-menu-registry";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { ListChecksIcon } from "../../ui/icons";
 import { layerCopy } from "./layer-copy";
-import { InstructionsManager } from "./InstructionsManager";
 import { instructionFilesOf, storedOptionsOf } from "./repo-instructions";
 import { useConfigLayers } from "../../core/config-layers";
 import { repositoryOf } from "../../../shared/workspace-tree";
@@ -27,7 +26,7 @@ export function workspaceInstructions(workspaceId: string): LayeredInstruction[]
 export const instructionsMenu: PromptMenuDefinition = {
   id: "instructions",
   label: "Instructions",
-  description: "Added to the end of your prompt",
+  description: "Reusable additions to your prompt",
   icon: ListChecksIcon,
   order: 20,
   kind: "instruction",
@@ -51,5 +50,4 @@ export const instructionsMenu: PromptMenuDefinition = {
     const workspace = useWorkbenchStore.getState().workspaces.find((entry) => entry.id === workspaceId);
     return { label: layerCopy[item.layer].title(workspace?.name ?? "this repo"), icon: layerCopy[item.layer].icon };
   },
-  manage: { title: "Manage instructions", description: "Reusable instructions added after your prompt.", component: InstructionsManager },
 };

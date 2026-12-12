@@ -2,9 +2,7 @@ import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperti
 import { Button as AriaButton, Dialog, DialogTrigger, Modal, ModalOverlay, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { Button } from "../../ui/controls";
-import { AgentIcon, ComposerIcon, ListChecksIcon, PaletteIcon, SettingsIcon, SlidersIcon, UserIcon } from "../../ui/icons";
-import { InstructionsManager } from "../instructions/InstructionsManager";
-import { PersonaManager } from "../personas/PersonaManager";
+import { AgentIcon, ComposerIcon, PaletteIcon, SettingsIcon, SlidersIcon } from "../../ui/icons";
 import { AiProvidersSettings } from "./AiProvidersSettings";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { ComposerSettings } from "./ComposerSettings";
@@ -27,9 +25,7 @@ const builtinSections: Section[] = [
   { id: "general", order: 10, label: "General", description: "Built-in AI, storage and workspace trust.", icon: SlidersIcon, content: () => <GeneralSettings /> },
   { id: "ai-providers", order: 15, label: "AI providers", description: "The agent harnesses offered when you start a session.", icon: AgentIcon, content: () => <AiProvidersSettings /> },
   { id: "appearance", order: 20, label: "Appearance", description: "Theme, and the fonts of terminals and the file editor.", icon: PaletteIcon, content: () => <AppearanceSettings /> },
-  { id: "composer", order: 40, label: "Prompt composer", description: "Which menus the prompt composer shows.", icon: ComposerIcon, content: (workspaceId) => <ComposerSettings workspaceId={workspaceId} /> },
-  { id: "personas", order: 50, label: "Personas", description: "Ways of working an agent can take on for a prompt.", icon: UserIcon, content: (workspaceId) => <PersonaManager workspaceId={workspaceId} /> },
-  { id: "instructions", order: 60, label: "Instructions", description: "Reusable instructions added to prompts from the composer.", icon: ListChecksIcon, content: (workspaceId) => <InstructionsManager workspaceId={workspaceId} /> },
+  { id: "composer", order: 40, label: "Prompt composer", description: "Arrange controls and customize what goes into your prompts.", icon: ComposerIcon, content: (workspaceId) => <ComposerSettings workspaceId={workspaceId} /> },
 ];
 
 /** The sidebar's selection pill slides to the chosen section; it appears in place on open. */
@@ -47,14 +43,16 @@ export function SettingsButton() {
   const workspaceId = useWorkbenchStore((state) => state.activeWorkspaceId ?? state.workspaces[0]?.id ?? "");
   useContributions();
   const { open: isOpen, section: selected } = useSettingsDialog();
-  const setSelected = (key: Key) => useSettingsDialog.setState({ section: String(key) });
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { scroll.current?.scrollTo(0, 0); }, [selected]);
+  const setSelected = (key: Key) => useSettingsDialog.setState({ section: String(key), composerTab: undefined });
   const sections = [...builtinSections, ...services.settingsSections.ordered(workspaceId).map((item): Section => {
     const Content = item.component;
     return { id: item.id, label: item.label, description: item.description, icon: item.icon, order: item.order ?? 0, content: (id) => <Content workspaceId={id} /> };
   })].sort((a, b) => a.order - b.order);
   const { listRef, pill } = useSelectionPill(selected);
   const section = sections.find((item) => item.id === selected) ?? sections[0];
-  return <DialogTrigger isOpen={isOpen} onOpenChange={(open) => useSettingsDialog.setState(open ? { open, section: "general" } : { open })}>
+  return <DialogTrigger isOpen={isOpen} onOpenChange={(open) => useSettingsDialog.setState(open ? { open, section: "general", composerTab: undefined } : { open })}>
     <AriaButton className="sidebar-nav-item"><SettingsIcon size={15} /><span>Settings</span></AriaButton>
     <ModalOverlay className="settings-overlay" isDismissable>
       <Modal className="settings-window">
@@ -83,7 +81,7 @@ export function SettingsButton() {
                 </div>
                 <Button className="settings-done" onPress={close}>Done</Button>
               </header>
-              <div className="settings-scroll">
+              <div ref={scroll} className="settings-scroll">
                 {sections.map((item) => <TabPanel key={item.id} id={item.id} className="settings-panel">{item.content(workspaceId)}</TabPanel>)}
               </div>
             </section>

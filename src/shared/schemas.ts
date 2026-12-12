@@ -73,6 +73,7 @@ const optionFieldsSchema = {
   category: z.string().optional(),
   when: promptConditionSchema.optional(),
   display: z.enum(["list", "segmented", "dropdown"]).optional(),
+  placement: z.enum(["prepend", "append"]).optional(),
   resetAfterSend: z.boolean().optional(),
 };
 
@@ -106,12 +107,22 @@ export const layoutStateSchema = z.object({
 
 export const themePreferenceSchema = z.enum(["light", "dark", "system"]);
 const fontSizeSchema = z.number().int().min(8).max(32);
+const composerLayout = z.array(z.object({
+  key: z.string(), parent: z.string().optional(), hidden: z.boolean().optional(),
+  label: z.string().optional(), icon: z.enum(["list", "spark", "check", "layers"]).optional(),
+  defaultOn: z.boolean().optional(),
+}));
+
 export const preferencesSchema = z.object({
   theme: themePreferenceSchema.default("system"),
   terminal: z.object({ fontFamily: z.string().max(64).default("system"), fontSize: fontSizeSchema.default(13) }).default({ fontFamily: "system", fontSize: 13 }),
   editor: z.object({ fontFamily: z.string().max(64).default("system"), fontSize: fontSizeSchema.default(13), syntaxTheme: z.string().max(64).default("gatito") })
     .default({ fontFamily: "system", fontSize: 13, syntaxTheme: "gatito" }),
-  composer: z.object({ hiddenMenus: z.array(z.string().max(200)).max(200).default([]) }).default({ hiddenMenus: [] }),
+  composer: z.object({
+    layout: composerLayout.optional().catch(undefined),
+    repositories: z.record(z.string(), composerLayout).optional().catch(undefined),
+    hiddenMenus: z.array(z.string().max(200)).max(200).default([]),
+  }).default({ hiddenMenus: [] }),
   automaticallyNameSessions: z.boolean().default(true),
   showPullRequests: z.boolean().default(true),
   disabledAgentProviders: z.array(z.string().max(100)).max(100).default([]),

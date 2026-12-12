@@ -39,13 +39,24 @@ The secrets the active workspace's [tasks](/guide/tasks) use, for its repository
 
 ## Prompt composer
 
-Show or hide each menu under the prompt, such as **Persona** and **Instructions**. A hidden menu adds nothing to your prompts, even if something was chosen in it, until you show it again. Menus that extensions add are listed here too.
+### Layout
 
-## Personas
+Choose **Global default** to set up your toolbar for all workspaces. Choose the repository name to customize just that repository and its worktrees. Your first change makes a personal copy. **Use global layout** restores inheritance. Layout changes save immediately in your profile.
+
+To keep **Open PR** beside the menus, drag it from **Elements** to the end of the preview toolbar or click its plus button. Select **On by default in this layout**. A new conversation starts with the switch on. Click it once to skip the instruction for that conversation. Use **Edit instruction** to review the actual wording, including whether the PR should be a draft.
+
+![The layout editor with Open PR pinned and a sample prompt expanded](/composer-layout.png)
+
+- Select **Dropdown menu** to create a group. Drag instructions onto its name, or select an instruction and choose its location. Each instruction appears in one place.
+- Use the grips or arrow buttons to reorder controls. Switch off an item to hide it and exclude its text. Hiding a menu also excludes its contents. Extension menus can move as a unit.
+- Try a draft and open **Prompt preview** to check the text your controls add. The preview never sends anything. In a narrow composer, **More controls** holds the remaining items.
+- Creating a control saves an instruction for the audience you choose. Editing the layout alone leaves shared files untouched.
+
+### Personas
 
 Create, edit and delete personas. See [Personas and instructions](/guide/personas-instructions#personas).
 
-## Instructions
+### Instructions
 
 Manage the instructions the composer offers in the current workspace:
 

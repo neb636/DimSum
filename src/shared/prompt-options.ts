@@ -24,6 +24,7 @@ export interface OptionFields {
   when?: PromptCondition;
   /** Presentation hint for select options. */
   display?: "list" | "segmented" | "dropdown";
+  placement?: "prepend" | "append";
   /** Overrides the owning menu's reset policy after a successful send. */
   resetAfterSend?: boolean;
 }
@@ -45,6 +46,7 @@ const option = (id: string, fields: OptionFields, spec: PromptOptionSpec): Promp
   category: fields.category,
   when: fields.when,
   display: fields.display,
+  placement: fields.placement,
   resetAfterSend: fields.resetAfterSend,
   ...spec,
 });

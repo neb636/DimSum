@@ -20,7 +20,7 @@ import {
 import { useShallow } from "zustand/react/shallow";
 import { defaultInstructions } from "../../../shared/default-instructions";
 import { INSTRUCTION_FILES, LEGACY_REPO_INSTRUCTIONS_PATH, layerInstructions, type InstructionLayer, type LayeredInstruction } from "../../../shared/instruction-layers";
-import { choice, select, textInput, toggle, type PromptOptionChoice, type PromptOptionDefinition } from "../../../shared/prompt-options";
+import { choice, multiSelect, select, textInput, toggle, type PromptOptionChoice, type PromptOptionDefinition } from "../../../shared/prompt-options";
 import { createId } from "../../core/id";
 import { services } from "../../core/services";
 import { useWorkbenchStore } from "../../state/workbench-store";
@@ -31,7 +31,8 @@ import { layerCopy } from "./layer-copy";
 import { fileHolds, saveInstructions, storedOptionsOf, useInstructionFiles } from "./repo-instructions";
 import { repositoryOf } from "../../../shared/workspace-tree";
 
-type Kind = "toggle" | "select" | "text";
+type Kind = PromptOptionDefinition["kind"];
+export type ControlType = Kind | "segmented";
 
 function Picker<T extends string>({ label, value, onChange, items }: { label: string; value: T; onChange: (value: T) => void; items: [T, string][] }) {
   return <Select selectedKey={value} onSelectionChange={(key) => onChange(key as T)}>
@@ -52,7 +53,8 @@ function consequence(layer: InstructionLayer, repo: string): string {
   }
 }
 
-function InstructionForm({ option, layer: initialLayer, repo, sharedAvailable, onSave }: {
+function InstructionForm({ preset, option, layer: initialLayer, repo, sharedAvailable, onSave }: {
+  preset?: ControlType;
   option?: PromptOptionDefinition;
   layer: InstructionLayer;
   repo: string;
@@ -60,15 +62,19 @@ function InstructionForm({ option, layer: initialLayer, repo, sharedAvailable, o
   /** `original` is the instruction as it was when editing began, to detect changes made meanwhile. */
   onSave: (layer: InstructionLayer, option: PromptOptionDefinition, original?: PromptOptionDefinition) => Promise<string | undefined>;
 }) {
-  const [kind, setKind] = useState<Kind>(option?.kind === "multiSelect" ? "select" : option?.kind ?? "toggle");
+  const [kind, setKind] = useState<Kind>(option?.kind ?? (preset === "segmented" ? "select" : preset ?? "toggle"));
   const [label, setLabel] = useState(option?.label ?? "");
   const [category, setCategory] = useState(option?.category ?? "Custom");
   const [description, setDescription] = useState(option?.description ?? "");
   const [text, setText] = useState(option?.kind === "toggle" ? option.text : option?.kind === "text" ? option.template : "");
   const [defaultOn, setDefaultOn] = useState(option?.kind === "toggle" ? option.defaultOn : false);
-  const [choices, setChoices] = useState<PromptOptionChoice[]>(option?.kind === "select" ? option.choices : [choice("none", "None"), choice(createId("choice"), "")]);
+  const [choices, setChoices] = useState<PromptOptionChoice[]>(option?.kind === "select" || option?.kind === "multiSelect" ? option.choices : [choice("none", "None"), choice(createId("choice"), "")]);
+  const [defaults, setDefaults] = useState(option?.kind === "multiSelect" ? option.defaultChoices : []);
+  const [placement, setPlacement] = useState(option?.placement ?? "append");
+  const [maxLength, setMaxLength] = useState(String(option?.kind === "text" ? option.maxLength : 120));
+  const [defaultValue, setDefaultValue] = useState(option?.kind === "text" ? option.defaultValue : "");
   const [defaultChoice, setDefaultChoice] = useState(option?.kind === "select" ? option.defaultChoice : "none");
-  const [display, setDisplay] = useState<"segmented" | "dropdown" | "list">(option?.display ?? "segmented");
+  const [display, setDisplay] = useState<"segmented" | "dropdown" | "list">(option?.display ?? (preset === "select" || choices.length > 4 ? "dropdown" : "segmented"));
   const [placeholder, setPlaceholder] = useState(option?.kind === "text" ? option.placeholder : "");
   const [resetAfterSend, setResetAfterSend] = useState(option?.resetAfterSend ?? false);
   const [layer, setLayer] = useState<InstructionLayer>(initialLayer);
@@ -80,14 +86,18 @@ function InstructionForm({ option, layer: initialLayer, repo, sharedAvailable, o
   const build = (): PromptOptionDefinition | string => {
     const id = option?.id ?? createId("instruction");
     // Keep fields the form doesn't edit, such as a condition on another option.
-    const fields = { label: label.trim(), category: category.trim() || undefined, description: description.trim() || undefined, resetAfterSend, when: option?.when };
+    const fields = { label: label.trim(), category: category.trim() || undefined, description: description.trim() || undefined, resetAfterSend, placement, when: option?.when };
     if (!fields.label) return "Give the instruction a label.";
-    if (kind === "toggle") return text.trim() ? toggle(id, { ...fields, text: text.trim(), defaultOn }) : "Add the text this instruction appends.";
+    if (kind === "toggle") return text.trim() ? toggle(id, { ...fields, text: text.trim(), defaultOn }) : "Add the instruction text.";
+    if (kind === "text" && (!Number.isInteger(+maxLength) || +maxLength < 1 || +maxLength > 10000 || defaultValue.length > +maxLength)) {
+      return "Use a maximum length from 1 to 10,000 that fits the default value.";
+    }
     if (kind === "text") return text.includes("{{value}}")
-      ? textInput(id, { ...fields, template: text.trim(), placeholder, maxLength: option?.kind === "text" ? option.maxLength : undefined })
+      ? textInput(id, { ...fields, template: text.trim(), placeholder, maxLength: +maxLength, default: defaultValue })
       : "The template must include {{value}}.";
     const named = choices.filter((item) => item.label.trim()).map((item) => ({ ...item, label: item.label.trim(), text: item.text.trim() }));
     if (named.length < 2) return "Add at least two named choices.";
+    if (kind === "multiSelect") return multiSelect(id, { ...fields, choices: named, defaults: named.filter((item) => defaults.includes(item.id)).map((item) => item.id) });
     return select(id, { ...fields, display, choices: named, default: named.some((item) => item.id === defaultChoice) ? defaultChoice : named[0].id });
   };
 
@@ -116,31 +126,38 @@ function InstructionForm({ option, layer: initialLayer, repo, sharedAvailable, o
       </p>
     </div>
     <div className="form-row">
-      <Picker label="Kind" value={kind} onChange={setKind} items={[["toggle", "Toggle"], ["select", "Choice"], ["text", "Text input"]]} />
+      <Picker label="Kind" value={kind} onChange={setKind} items={[["toggle", "Toggle"], ["select", "Choice"], ["multiSelect", "Multi-select"], ["text", "Text input"]]} />
       <TextField value={category} onChange={setCategory}><Label>Category</Label><Input placeholder="Shown as a heading" /></TextField>
     </div>
     <TextField value={label} onChange={setLabel} isRequired><Label>Label</Label><Input placeholder="e.g. Update the changelog" autoFocus /></TextField>
     <TextField value={description} onChange={setDescription}><Label>Description</Label><Input placeholder="Optional hint shown under the label" /></TextField>
+    <Picker label="Prompt position" value={placement} onChange={setPlacement} items={[["append", "After prompt"], ["prepend", "Before prompt"]]} />
     {kind === "toggle" && <>
-      <TextField value={text} onChange={setText} isRequired><Label>Appended text</Label><TextArea rows={4} placeholder="Also update CHANGELOG.md with a short entry." /></TextField>
+      <TextField value={text} onChange={setText} isRequired><Label>{placement === "append" ? "Appended text" : "Prepended text"}</Label><TextArea rows={4} placeholder="Also update CHANGELOG.md with a short entry." /></TextField>
       <Checkbox className="wb-checkbox" isSelected={defaultOn} onChange={setDefaultOn}><span className="checkbox-box"><CheckIcon size={11} /></span><span>On by default</span></Checkbox>
     </>}
     {kind === "text" && <>
       <TextField value={text} onChange={setText} isRequired><Label>Template</Label><TextArea rows={3} placeholder="Request review from {{value}}." /></TextField>
+      <TextField value={defaultValue} onChange={setDefaultValue}><Label>Default value</Label><Input /></TextField>
+      <TextField value={maxLength} onChange={setMaxLength}><Label>Maximum length</Label><Input inputMode="numeric" /></TextField>
       <TextField value={placeholder} onChange={setPlaceholder}><Label>Placeholder</Label><Input /></TextField>
     </>}
-    {kind === "select" && <fieldset className="choice-editor">
+    {(kind === "select" || kind === "multiSelect") && <fieldset className="choice-editor">
       <legend>Choices</legend>
       {choices.map((item, index) => <div className="choice-row" key={item.id}>
         <TextField aria-label={`Choice ${index + 1} label`} value={item.label} onChange={(value) => setChoices(choices.map((c) => c.id === item.id ? { ...c, label: value } : c))}><Input placeholder="Label" /></TextField>
-        <TextField aria-label={`Choice ${index + 1} text`} value={item.text} onChange={(value) => setChoices(choices.map((c) => c.id === item.id ? { ...c, text: value } : c))}><Input placeholder="Appended text (empty adds nothing)" /></TextField>
+        <TextField aria-label={`Choice ${index + 1} text`} value={item.text} onChange={(value) => setChoices(choices.map((c) => c.id === item.id ? { ...c, text: value } : c))}><Input placeholder="Text (empty adds nothing)" /></TextField>
         <IconButton label={`Remove choice ${index + 1}`} onPress={() => setChoices(choices.filter((c) => c.id !== item.id))}><TrashIcon size={13} /></IconButton>
       </div>)}
       <Button onPress={() => setChoices([...choices, choice(createId("choice"), "")])}><PlusIcon size={13} />Add choice</Button>
-      <div className="form-row">
+      {kind === "multiSelect" ? choices.filter((item) => item.label.trim()).map((item) =>
+        <Checkbox key={item.id} className="wb-checkbox" isSelected={defaults.includes(item.id)}
+          onChange={(on) => setDefaults(on ? [...defaults, item.id] : defaults.filter((id) => id !== item.id))}>
+          <span className="checkbox-box"><CheckIcon size={11} /></span>Default · {item.label}
+        </Checkbox>) : <div className="form-row">
         <Picker label="Default" value={defaultChoice} onChange={setDefaultChoice} items={choices.filter((c) => c.label.trim()).map((c) => [c.id, c.label])} />
         <Picker label="Display" value={display} onChange={setDisplay} items={[["segmented", "Segmented"], ["dropdown", "Dropdown"], ["list", "List"]]} />
-      </div>
+      </div>}
     </fieldset>}
     <Checkbox className="wb-checkbox" isSelected={resetAfterSend} onChange={setResetAfterSend}><span className="checkbox-box"><CheckIcon size={11} /></span><span>Reset after each send</span></Checkbox>
     {error && <p role="alert" className="agent-error">{error}</p>}
@@ -171,7 +188,15 @@ function rowStatus(item: LayeredInstruction, repo: string): string | undefined {
 
 type Editing = { layer: InstructionLayer; id?: string };
 
-export function InstructionsManager({ workspaceId: openedIn, close }: { workspaceId: string; close?: () => void }) {
+interface Inspector {
+  initial: Editing;
+  preset?: ControlType;
+  saved: (option: PromptOptionDefinition) => void;
+}
+
+export function InstructionsManager({ workspaceId: openedIn, close, inspector }: {
+  workspaceId: string; close?: () => void; inspector?: Inspector;
+}) {
   const [workspace, repository] = useWorkbenchStore(useShallow((state) => {
     const found = state.workspaces.find((w) => w.id === openedIn);
     return [found, repositoryOf(state.workspaces, found)];
@@ -195,7 +220,7 @@ export function InstructionsManager({ workspaceId: openedIn, close }: { workspac
     workspaceId,
     disabledIds: repository?.disabledInstructionIds ?? [],
   });
-  const [editing, setEditing] = useState<Editing>(() => (layered[0] ? { layer: layered[0].layer, id: layered[0].option.id } : { layer: "global" }));
+  const [editing, setEditing] = useState<Editing>(() => inspector?.initial ?? (layered[0] ? { layer: layered[0].layer, id: layered[0].option.id } : { layer: "global" }));
   const current = editing.id ? layered.find((item) => item.layer === editing.layer && item.option.id === editing.id) : undefined;
   // A default moved into this repo's shared file isn't missing here.
   const missingDefaults = defaultInstructions.filter((option) => !layered.some((item) => item.option.id === option.id));
@@ -236,6 +261,7 @@ export function InstructionsManager({ workspaceId: openedIn, close }: { workspac
       if (taken) forgetSettings(current.option.id);
     }
     setEditing({ layer, id: option.id });
+    inspector?.saved(option);
     return undefined;
   };
 
@@ -264,6 +290,13 @@ export function InstructionsManager({ workspaceId: openedIn, close }: { workspac
       ...defaultInstructions.filter((option) => ids.includes(option.id) && !options.some((item) => item.id === option.id)), ...options]);
     if (failure) await choose("Couldn't restore the defaults", failure, ["OK"]);
   };
+
+  if (inspector) return <>
+    {editing.id && !current ? <p className="empty-copy">This instruction is unavailable.</p> :
+      <InstructionForm preset={inspector.preset} option={current?.option} layer={editing.layer} repo={repo}
+        sharedAvailable={sharedAvailable} onSave={save} />}
+    {dialog}
+  </>;
 
   return <div className="instructions-manager">
     <p className="instructions-summary">{summaryOf(layered, repo)}</p>

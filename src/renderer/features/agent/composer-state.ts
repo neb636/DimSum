@@ -4,7 +4,9 @@ import { chosenDefaultCli } from "../settings/default-cli";
 import type { AgentDeliveryResult, AgentModelSettings, AgentPromptRequest, AgentViewState, PromptAttachment } from "../../../shared/models";
 import { resumeRequest, savedConversation } from "../../../shared/agent-conversations";
 import { attachmentsPrompt, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from "../../../shared/prompt-attachments";
-import { resetSelections, resolveOptions, type PromptSelections } from "../../../shared/prompt-options";
+import { repositoryIdOf } from "../../../shared/workspace-tree";
+import { controlContributions, resolveLayout, savedLayout } from "./prompt-menus/layout";
+import { resetSelections, type PromptSelections } from "../../../shared/prompt-options";
 import { sessionTitleDraft } from "../../../shared/session-title";
 import type { AssembledPrompt } from "../../core/prompt-assembler";
 import { createId } from "../../core/id";
@@ -78,8 +80,9 @@ export function harnessOf(target: ComposerTarget): string | undefined {
 }
 /** The composer menus for this view, with what their conditions may ask about. Menus hidden in Settings are left out. */
 export function promptMenusFor(target: ComposerTarget) {
-  const hidden = new Set(getPreferences().composer.hiddenMenus);
-  return services.promptMenus.resolve({ ...target, providerId: harnessOf(target) }).filter(({ menu }) => !hidden.has(menu.id));
+  const repository = repositoryIdOf(useWorkbenchStore.getState().workspaces, target.workspaceId);
+  const menus = services.promptMenus.resolve({ ...target, providerId: harnessOf(target) });
+  return resolveLayout(savedLayout(getPreferences().composer, repository), menus);
 }
 const targetArgs = { workspaceId: z.string().min(1), viewId: z.string().min(1) };
 /** The agent view a command names, which must be in the workspace it says. */
@@ -268,13 +271,7 @@ export function registerComposerContributions(): void {
   window.workbench.agent.onProvidersChanged(rememberAgentModels);
   services.promptContributors.register({ id: "prompt-menus", contributions: (target) => {
     const selections = stateFor(target)?.promptSelections ?? {};
-    const menus = promptMenusFor(target);
-    const everyOption = menus.flatMap((item) => item.options);
-    const conditions = { providerId: harnessOf(target) };
-    return menus.flatMap(({ menu, options }) => resolveOptions(options, selections, everyOption, conditions).map((resolved) => ({
-      id: `${menu.id}:${resolved.id}`, source: `${menu.label}: ${resolved.summary}`, kind: menu.kind,
-      content: resolved.text, enabled: true, placement: menu.placement,
-    })));
+    return controlContributions(promptMenusFor(target), selections, harnessOf(target));
   } });
   services.promptContributors.register({ id: "attachments", contributions: (target) => {
     const attachments = stateFor(target)?.attachments ?? [];

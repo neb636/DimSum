@@ -459,3 +459,18 @@
 .turn-change-kind.is-added { color: var(--wb-status-ready); }
 .turn-change-kind.is-deleted { color: var(--wb-status-error); }
 .turn-change-path { overflow: hidden; font-family: var(--wb-font-mono); font-size: var(--wb-font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
+
+/* Keep the attachment and send controls fixed while the customizable area adapts to its available width. */
+.composer-toolbar-start, .prompt-menu-bar { flex: 1; }
+.composer-toolbar-end { flex: none; }
+.prompt-menu-bar:empty, .composer-toolbar-divider:has(+ .prompt-menu-bar:empty) { display: none; }
+.toolbar-item { display: flex; flex: none; width: max-content; }
+.toolbar-item[inert] { position: fixed; visibility: hidden; top: 0; left: 0; pointer-events: none; }
+.toolbar-item .prompt-option { flex-direction: row; align-items: center; min-height: var(--wb-control-md); gap: var(--wb-space-2); padding: 0 var(--wb-space-2); }
+.toolbar-item .prompt-option-copy { color: var(--wb-text-secondary); }
+.toolbar-item .prompt-option[data-selected] .prompt-option-copy { color: var(--wb-text-primary); }
+.toolbar-item .prompt-text-option input { width: 120px; }
+.toolbar-item .segmented { width: auto; }
+.toolbar-more.is-active { background: var(--wb-accent-soft); color: var(--wb-accent-on-soft); }
+.toolbar-extra { overflow: auto; }
+.toolbar-extra > section { flex: none; }

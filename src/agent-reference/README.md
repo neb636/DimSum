@@ -35,4 +35,4 @@ A new worktree has only the files git tracks. To have DimSum copy ignored files 
 
 ## What files can't change
 
-Personas, appearance (theme, terminal and editor fonts, syntax theme), which composer menus show, keyboard shortcuts, the workspace list, open views, drafts and workspace trust live in DimSum's own profile, not in files you should edit. Tell the person to change them in the app (personas: **Settings ▸ Personas**; theme, fonts and syntax theme: **Settings ▸ Appearance**; composer menus: **Settings ▸ Prompt composer**; trust: DimSum's **Trust workspace?** prompt).
+Personas, appearance (theme, terminal and editor fonts, syntax theme), composer layouts and their repository overrides, keyboard shortcuts, the workspace list, open views, drafts and workspace trust live in DimSum's own profile, not in files you should edit. Tell the person to change them in the app (personas: **Settings ▸ Prompt composer ▸ Personas**; theme, fonts and syntax theme: **Settings ▸ Appearance**; composer menus: **Settings ▸ Prompt composer**; trust: DimSum's **Trust workspace?** prompt).
