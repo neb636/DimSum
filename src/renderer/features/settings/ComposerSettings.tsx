@@ -21,8 +21,10 @@ import { useSettingsDialog } from "./settings-dialog";
 import "../../theme/composer-settings.css";
 
 export function ComposerSettings({ workspaceId }: { workspaceId: string }) {
-  const initial = useSettingsDialog((state) => state.composerTab);
-  return <Tabs className="composer-settings" defaultSelectedKey={initial ?? "layout"}>
+  const selected = useSettingsDialog((state) => state.composerTab ?? "layout");
+  return <Tabs className="composer-settings" selectedKey={selected} onSelectionChange={(key) => {
+    useSettingsDialog.setState({ composerTab: key === "instructions" || key === "personas" ? key : undefined });
+  }}>
     <TabList aria-label="Prompt composer" className="layout-tabs">
       <Tab id="layout">Layout</Tab><Tab id="instructions">Instructions</Tab><Tab id="personas">Personas</Tab>
     </TabList>
