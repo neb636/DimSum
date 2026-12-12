@@ -307,6 +307,25 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     const { viewId, id } = attachmentLocationSchema.parse(input);
     return attachments.image(viewId, id);
   });
+  handle(IPC.attachmentsOpen, async (_event, input: unknown) => {
+    const { viewId, id } = attachmentLocationSchema.parse(input);
+    const error = await shell.openPath(await attachments.locatePicture(viewId, id));
+    if (error) throw new Error(error);
+  });
+  handle(IPC.attachmentsReveal, async (_event, input: unknown) => {
+    const { viewId, id } = attachmentLocationSchema.parse(input);
+    shell.showItemInFolder(await attachments.locate(viewId, id));
+  });
+  handle(IPC.attachmentsSaveCopy, async (event, input: unknown) => {
+    const { viewId, id } = attachmentLocationSchema.parse(input);
+    const file = await attachments.locate(viewId, id);
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.SaveDialogOptions = { title: "Save a copy", defaultPath: join(app.getPath("downloads"), basename(file)) };
+    const { canceled, filePath } = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
+    if (canceled || !filePath) return false;
+    await fs.copyFile(file, filePath);
+    return true;
+  });
   handle(IPC.filesList, (_event, input: unknown) => {
     const { root, path } = fileLocationSchema.parse(input);
     return workspace.files.list(root, path);

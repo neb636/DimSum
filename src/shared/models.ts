@@ -676,6 +676,12 @@ export interface WorkbenchApi {
     thumbnail: (viewId: string, id: string) => Promise<string | null>;
     /** A stored image at full size as a data URL; null when there is nothing to show. */
     image: (viewId: string, id: string) => Promise<string | null>;
+    /** Opens a stored image in the system's default app for it. Other files are refused: some kinds run when opened. */
+    open: (viewId: string, id: string) => Promise<void>;
+    /** Shows a stored file in the system's file manager. */
+    reveal: (viewId: string, id: string) => Promise<void>;
+    /** Copies a stored file to where the person picks; false when they cancel. */
+    saveCopy: (viewId: string, id: string) => Promise<boolean>;
   };
   files: {
     onProgress: (listener: (progress: FileOperationProgress) => void) => () => void;

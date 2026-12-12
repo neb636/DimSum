@@ -13,7 +13,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // layers (everywhere in ~/.dimsum, shared in .dimsum/instructions.json, read from the older .workbench/ until the first
 // save, only me in .dimsum/instructions.local.json) and their manager, composed
 // prompt order, title from the first prompt, recall, attachments (picker, drop, paste,
-// limit, restart, cleanup), resuming after a restart (the tab the app opens on resumes, others wait for a click; draft and attachments stay),
+// the viewer with its markup and resizing, limit, restart, cleanup), resuming after a restart (the tab the app opens on resumes, others wait for a click; draft and attachments stay),
 // uncertain delivery handoff, an uncertain delivery the CLI takes late, tall drafts drawn in full, Plan chosen before the CLI starts,
 // Files tree and read-only viewer, Source control commit, file tabs, tab overflow, and
 // layout persistence across restart. Runs against a deterministic fake CLI; no model calls.
@@ -279,41 +279,142 @@ try {
   await page.getByRole("button", { name: "Remove dropped.txt" }).click();
   await page.getByRole("button", { name: "Remove image.png" }).click();
   assert.equal(await tiles.count(), 2);
-  // Clicking a thumbnail previews the original: full resolution, fitted to the window, dismissed by Escape, the scrim or the button.
+  // Clicking a thumbnail opens the viewer on the original: full resolution, fitted to the window, dismissed by Escape, the veil or the button.
   const trigger = page.getByRole("button", { name: "Preview reference one.png" });
-  const previewDialog = page.getByRole("dialog", { name: "Preview of reference one.png" });
+  const viewer = (name) => page.getByRole("dialog", { name: `Preview of ${name}` });
+  const viewed = (name) => viewer(name).locator("img.image-viewer-picture");
+  const naturalSize = (name) => viewed(name).evaluate((image) => [image.naturalWidth, image.naturalHeight]);
+  const tool = (name) => page.getByRole("button", { name, exact: true }).click();
   assert.equal(await tiles.nth(1).getByRole("button", { name: /^Preview/ }).count(), 0);
   await trigger.hover();
   await page.waitForTimeout(200);
   await shot("attachment-hover");
   await trigger.click();
-  await previewDialog.locator("img.image-preview-picture").waitFor();
-  assert.deepEqual(await previewDialog.locator("img").evaluate((image) => [image.naturalWidth, image.naturalHeight]), [480, 320]);
-  assert.match(await previewDialog.locator("figcaption").innerText(), /reference one\.png\s+480 × 320/);
+  await viewed("reference one.png").waitFor();
+  assert.deepEqual(await naturalSize("reference one.png"), [480, 320]);
   await page.waitForTimeout(300);
   await shot("attachment-preview");
   await page.keyboard.press("Escape");
-  await previewDialog.waitFor({ state: "detached" });
+  await viewer("reference one.png").waitFor({ state: "detached" });
   assert.equal(await trigger.evaluate((button) => button === document.activeElement), true);
   await trigger.click();
-  await previewDialog.waitFor();
+  await viewed("reference one.png").waitFor();
   await page.mouse.click(30, 200);
-  await previewDialog.waitFor({ state: "detached" });
+  await viewer("reference one.png").waitFor({ state: "detached" });
   const poster = await picture("poster.png", "#1d2671", "#f7971e", 2400, 1500);
   await page.locator(".composer-box input[type=file]").setInputFiles([poster]);
   await tiles.nth(2).locator("img").waitFor();
-  await page.getByRole("button", { name: "Preview poster.png" }).click();
-  const posterDialog = page.getByRole("dialog", { name: "Preview of poster.png" });
-  const posterImage = posterDialog.locator("img.image-preview-picture");
-  await posterImage.waitFor();
-  assert.equal(await posterImage.evaluate((image) => image.naturalWidth), 2400);
-  const box = await posterImage.boundingBox();
+
+  // The arrows, on screen and on the keyboard, go through every attachment; a file that isn't a picture shows as a card.
+  await trigger.click();
+  await viewed("reference one.png").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Previous attachment" }).count(), 0);
+  await tool("Next attachment");
+  await viewer("requirements.md").locator(".image-viewer-file").waitFor();
+  assert.equal(await page.getByRole("toolbar", { name: "Edit image" }).count(), 0);
+  await page.waitForTimeout(300);
+  await shot("attachment-preview-file");
+  await page.keyboard.press("ArrowRight");
+  await viewed("poster.png").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Next attachment" }).count(), 0);
+  assert.deepEqual(await naturalSize("poster.png"), [2400, 1500]);
+  const box = await viewed("poster.png").boundingBox();
   const viewport = await page.evaluate(() => [window.innerWidth, window.innerHeight]);
   assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport[0] && box.y + box.height <= viewport[1]);
   await page.waitForTimeout(300);
   await shot("attachment-preview-large");
-  await posterDialog.getByRole("button", { name: "Close preview" }).click();
-  await posterDialog.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Zoom: Fit" }).click();
+  await page.getByRole("menuitemradio", { name: "100%" }).click();
+  await page.getByRole("button", { name: "Zoom: 100%" }).waitFor();
+  assert.equal(Math.round((await viewed("poster.png").boundingBox()).width), 2400);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await viewed("reference one.png").waitFor();
+
+  // Markup: each tool leaves a mark, undo and redo step through them, the eraser and Delete remove one, and leaving asks first.
+  await tool("Markup");
+  const marks = page.locator(".image-viewer-marks > *");
+  const frame = await page.locator(".image-viewer-frame").boundingBox();
+  const at = (x, y) => [frame.x + frame.width * x, frame.y + frame.height * y];
+  const stroke = async (from, to) => {
+    await page.mouse.move(...at(...from));
+    await page.mouse.down();
+    await page.mouse.move(...at((from[0] + to[0]) / 2, (from[1] + to[1]) / 2), { steps: 4 });
+    await page.mouse.move(...at(...to), { steps: 4 });
+    await page.mouse.up();
+  };
+  const chooseShape = async (name) => {
+    await page.getByRole("button", { name: /^Shape/ }).click();
+    await page.getByRole("menuitemradio", { name }).click();
+  };
+  assert.equal(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), true);
+  await stroke([0.1, 0.2], [0.4, 0.3]);
+  await chooseShape("Rectangle");
+  await stroke([0.5, 0.2], [0.9, 0.5]);
+  await chooseShape("Arrow");
+  await stroke([0.2, 0.8], [0.45, 0.5]);
+  assert.equal(await marks.count(), 3);
+  await page.getByRole("button", { name: "Color", exact: true }).click();
+  await shot("attachment-markup-colors");
+  await page.getByRole("listbox", { name: "Color" }).getByRole("option").nth(4).click();
+  await tool("Text");
+  await page.mouse.click(...at(0.55, 0.75));
+  await page.keyboard.type("Move this left");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator(".image-viewer-marks text").textContent(), "Move this left");
+  await page.waitForTimeout(300);
+  await shot("attachment-markup");
+  await page.keyboard.press("ControlOrMeta+z");
+  assert.equal(await marks.count(), 3);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  assert.equal(await marks.count(), 4);
+  await tool("Erase markup");
+  await page.mouse.click(...at(0.5, 0.35));
+  assert.equal(await marks.count(), 3);
+  await tool("Select");
+  await page.mouse.click(...at(0.6, 0.75));
+  await page.locator(".image-viewer-selection").waitFor();
+  await stroke([0.6, 0.75], [0.6, 0.65]);
+  await shot("attachment-markup-selected");
+  await page.keyboard.press("Delete");
+  assert.equal(await marks.count(), 2);
+  await page.keyboard.press("Escape");
+  await page.getByRole("alertdialog", { name: "Discard markup?" }).waitFor();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).last().click();
+  await page.getByRole("alertdialog").waitFor({ state: "detached" });
+  assert.equal(await marks.count(), 2);
+  // Saving puts a copy with the marks in it on the prompt, in the same place; the viewer stays open on it.
+  await tool("Save");
+  await page.getByRole("toolbar", { name: "Edit image" }).waitFor();
+  await viewed("reference one.png").waitFor();
+  assert.deepEqual(await naturalSize("reference one.png"), [480, 320]);
+  const inked = await viewed("reference one.png").evaluate((image) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: image.naturalWidth, height: image.naturalHeight });
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] === 224 && data[i + 1] === 36 && data[i + 2] === 36) count += 1;
+    return count;
+  });
+  assert(inked > 100, `The saved picture has ${inked} pixels of the marks' red.`);
+  await page.waitForTimeout(300);
+  await shot("attachment-markup-saved");
+
+  // Resize: the height follows the width, and Save stores the picture at that size.
+  await tool("Resize");
+  await page.getByRole("textbox", { name: "Width" }).fill("240");
+  assert.equal(await page.getByRole("textbox", { name: "Height" }).inputValue(), "160");
+  await shot("attachment-resize");
+  await tool("Save");
+  await page.getByRole("toolbar", { name: "Edit image" }).waitFor();
+  await page.waitForFunction(() => document.querySelector("img.image-viewer-picture")?.naturalWidth === 240);
+  assert.deepEqual(await naturalSize("reference one.png"), [240, 160]);
+  await tool("Close preview");
+  await viewer("reference one.png").waitFor({ state: "detached" });
+  assert.equal(await tiles.count(), 3);
+  await page.locator('.attachment-tile img[alt="reference one.png"]').waitFor();
+  assert.equal(await tiles.first().locator("img").getAttribute("alt"), "reference one.png");
   await page.getByRole("button", { name: "Remove poster.png" }).click();
   assert.equal(await tiles.count(), 2);
 
@@ -323,7 +424,8 @@ try {
   await page.waitForFunction(() => !document.querySelector(".attachment-tile"));
   const attachedPrompt = (await prompts()).at(-1).prompt;
   const storedPicture = attachedPrompt.match(/^- (.*reference one\.png)$/m)[1];
-  assert.deepEqual(await readFile(storedPicture), await readFile(firstPicture));
+  // The edited copy went, not the original.
+  assert.equal((await readFile(storedPicture)).readUInt32BE(16), 240);
   assert(storedPicture.startsWith(join(directory, "attachments")));
 
   // A prompt holds ten attachments; the tiles scroll instead of growing the composer. One stays for the restart below.

@@ -38,6 +38,20 @@ When the CLI accepts the first composer prompt in a new session, DimSum shows an
 
 Add files with the + button, by dragging them onto the composer, or by pasting a screenshot. A prompt can carry up to 10 files of up to 25 MB each. Attachments are copied into your DimSum profile and the agent is given access to them. Remove the copies for closed views from [Settings](/configure/settings).
 
+Click a picture to open it over the whole window. Use the arrows at the sides, or <kbd>←</kbd> and <kbd>→</kbd>, to go through every attachment on the prompt; files that aren't pictures show their name and size. From the top corners you can:
+
+- Pick an attachment from the **Image** menu, which also shows the picture's dimensions and file size.
+- Zoom with the **Fit** menu or by pinching.
+- **Open** the picture in its default app, show it in Finder or copy it.
+- Save a copy somewhere else.
+
+The bar under the picture edits it:
+
+- **Markup**: draw, add text, arrows, lines, rectangles and ellipses, and erase marks. The slider on the left sets the size. With **Select**, drag a mark to move it, double-click text to rewrite it, or press <kbd>⌫</kbd> to remove it. <kbd>⌘</kbd><kbd>Z</kbd> undoes.
+- **Resize**: type a width or height, or pick 25%, 50% or 75%. Turn off the lock to change the proportions.
+
+**Save** puts the edited copy on the prompt in place of the picture. The file you attached isn't changed. PNG, JPEG and WebP pictures keep their format; others, such as GIF and SVG, are saved as a still PNG. Press <kbd>Esc</kbd> to leave an edit, and again to close the viewer.
+
 ## Context chips
 
 An extension can add context to every prompt of a session, such as the tab a lab shows or the values you changed. Each piece shows as a chip above the prompt, and goes with each prompt until you remove it with its ×.

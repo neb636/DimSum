@@ -190,7 +190,8 @@ export function AgentComposer({ workspaceId, viewId, root, agentLabel, state, se
         </ul>}
         {(attachments.length > 0 || runtime.attaching > 0) && <div className="composer-context">
           <ComposerAttachments viewId={viewId} attachments={attachments} pending={runtime.attaching}
-            onRemove={(id) => patch({ attachments: attachments.filter((item) => item.id !== id) })} />
+            onRemove={(id) => patch({ attachments: attachments.filter((item) => item.id !== id) })}
+            onReplace={(id, attachment) => services.commands.execute("agent.composer.replaceAttachment", { ...target, id, attachment })} />
         </div>}
         <span className="kbd-hint">⌘/Ctrl + Enter</span>
         {onCollapse && <IconButton label="Collapse composer" onPress={onCollapse}><ChevronDownIcon size={14} /></IconButton>}

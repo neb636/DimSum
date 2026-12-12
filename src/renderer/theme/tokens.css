@@ -159,12 +159,31 @@
   --wb-sketch-minimize: #febc2e;
   --wb-sketch-zoom: #28c840;
 
-  /* Image preview: always dark, so a picture reads the same whatever surrounds it */
-  --wb-lightbox-scrim: #0b0d11e6;
-  --wb-lightbox-surface: #ffffff1a;
-  --wb-lightbox-surface-hover: #ffffff2b;
-  --wb-lightbox-edge: #ffffff1f;
-  --wb-shadow-lightbox: 0 32px 80px -16px #000000b3;
+  /* Image viewer: a veil over the blurred window, floating controls, and an editing bar that is dark in both themes */
+  --wb-viewer-veil: #f3f3f4c7;
+  --wb-viewer-control: #ffffff;
+  --wb-viewer-control-hover: #f4f4f5;
+  --wb-shadow-viewer-control: 0 0 0 0.5px #0000001a, 0 4px 14px -2px #0000001f;
+  --wb-shadow-viewer-picture: 0 0 0 1px #0000000f, 0 8px 28px -10px #00000033;
+  --wb-viewer-bar: #2b2b2d;
+  --wb-viewer-bar-text: #ececee;
+  --wb-viewer-bar-muted: #9c9ca3;
+  --wb-viewer-bar-hover: #ffffff17;
+  --wb-viewer-bar-selected: #ffffff24;
+  --wb-viewer-bar-primary: #0a6cff;
+  --wb-viewer-bar-primary-hover: #2a80ff;
+  --wb-shadow-viewer-bar: 0 0 0 0.5px #ffffff1a, 0 10px 30px -8px #00000059;
+  --wb-viewer-hint: #0b0d11e6;
+
+  /* Markup ink, drawn into the saved picture, so the same in both themes (read by the editor, so values stay literal) */
+  --wb-markup-red: #e02424;
+  --wb-markup-orange: #f97316;
+  --wb-markup-yellow: #facc15;
+  --wb-markup-green: #22a645;
+  --wb-markup-blue: #1f75fe;
+  --wb-markup-purple: #8b3ff0;
+  --wb-markup-black: #111113;
+  --wb-markup-white: #ffffff;
 
   /* Dark code surfaces (`--wb-code-bg`, `--wb-code-keyword`, …) come from the chosen syntax theme: syntax-themes.css */
 
@@ -252,6 +271,12 @@
     --wb-shadow-toolbar: 0 0 0 0.5px #ffffff14, 0 1px 1.5px #00000040;
     --wb-shadow-prompt: 0 0 0 0.5px #ffffff12, 0 6px 16px -10px #00000080;
     --wb-shadow-popover: 0 0 0 0.5px #ffffff1f, 0 10px 32px -6px #00000099, 0 2px 6px #00000059;
+    --wb-viewer-veil: #161618cc;
+    --wb-viewer-control: #2e2e32;
+    --wb-viewer-control-hover: #3a3a3f;
+    --wb-shadow-viewer-control: 0 0 0 0.5px #ffffff24, 0 4px 14px -2px #00000080;
+    --wb-shadow-viewer-picture: 0 0 0 1px #ffffff14, 0 8px 28px -10px #000000b3;
+    --wb-viewer-bar: #333337;
     --wb-toast-bg: linear-gradient(180deg, #37373cf5 0%, #29292df5 100%);
     --wb-toast-rim: inset 0 0 0 1px #ffffff14;
     --wb-toast-action-bg: #ffffff1a;

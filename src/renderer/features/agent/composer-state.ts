@@ -151,6 +151,13 @@ async function attachFiles(target: ComposerTarget, files: File[]): Promise<void>
   if (problems.length) throw new Error(problems.join(" "));
 }
 
+/** Puts an edited copy where the original was on the prompt. The original stays stored: an earlier prompt may name it. */
+function replaceAttachment(target: ComposerTarget, id: string, attachment: PromptAttachment): void {
+  const attachments = stateFor(target)?.attachments ?? [];
+  if (!attachments.some((item) => item.id === id)) throw new Error("That attachment is no longer on the prompt.");
+  patchComposer(target, { attachments: attachments.map((item) => item.id === id ? attachment : item) });
+}
+
 /**
  * The folder the CLI runs in, creating the session's worktree the first time it is needed.
  * Resuming never creates one: a CLI finds earlier conversations by folder, and a new worktree has none.
@@ -282,6 +289,8 @@ export function registerComposerContributions(): void {
   services.promptContributors.register({ id: "composer-context", contributions: (target) =>
     Object.entries(stateFor(target)?.context ?? {}).map(([key, { label, text }]) => ({ id: `context:${key}`, source: label, kind: "context", content: text, enabled: true })) });
   services.commands.register<ComposerTarget & { files: File[] }>("agent.composer.attach", ({ files, ...target }) => attachFiles(target, files));
+  services.commands.register<ComposerTarget & { id: string; attachment: PromptAttachment }>("agent.composer.replaceAttachment",
+    ({ id, attachment, ...target }) => replaceAttachment(target, id, attachment));
   const attachBytesArgs = z.object({ ...targetArgs, name: z.string().min(1).max(255), bytes: z.instanceof(Uint8Array) });
   services.commands.register<z.infer<typeof attachBytesArgs>>("agent.composer.attachBytes", ({ name, bytes, ...target }) => {
     agentView(target);
