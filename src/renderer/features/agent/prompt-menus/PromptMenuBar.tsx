@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button as AriaButton,
   Checkbox,
@@ -27,19 +27,26 @@ import {
   type PromptOptionValue,
   type PromptSelections,
 } from "../../../../shared/prompt-options";
-import type { PromptMenuDefinition, PromptMenuOptions, PromptOptionTag } from "../../../core/prompt-menu-registry";
-import { services } from "../../../core/services";
+import type { PromptMenuDefinition, PromptOptionTag } from "../../../core/prompt-menu-registry";
+import { useMenuUpdates } from "./use-menu-updates";
+import { isGroup, isInstruction, layoutIcons, type ToolbarControl } from "./layout";
+import { openSettings } from "../../settings/settings-dialog";
 import { Button } from "../../../ui/controls";
 import { CheckIcon, ChevronDownIcon } from "../../../ui/icons";
 import { harnessOf, promptMenusFor, setPromptSelections, type ComposerTarget } from "../composer-state";
-import { useContributions } from "../../../core/registry";
 import type { PromptConditionContext } from "../../../../shared/prompt-options";
 import { usePreferences } from "../../../state/preferences";
 
 function groupByCategory(options: PromptOptionDefinition[]): [string, PromptOptionDefinition[]][] {
-  const groups = new Map<string, PromptOptionDefinition[]>();
-  for (const option of options) groups.set(option.category ?? "", [...(groups.get(option.category ?? "") ?? []), option]);
-  return [...groups.entries()];
+  // Keep the configured order even when two controls in the same category are separated.
+  const groups: [string, PromptOptionDefinition[]][] = [];
+  for (const option of options) {
+    const category = option.category ?? "";
+    const last = groups.at(-1);
+    if (last?.[0] === category) last[1].push(option);
+    else groups.push([category, [option]]);
+  }
+  return groups;
 }
 
 function OptionTag({ tag }: { tag?: PromptOptionTag }) {
@@ -48,13 +55,14 @@ function OptionTag({ tag }: { tag?: PromptOptionTag }) {
   return <span className="prompt-option-tag" title={tag.label}><Icon size={11} /><span className="visually-hidden">{tag.label}</span></span>;
 }
 
-function OptionControl({ option, value, onChange, tag }: {
+function OptionControl({ option, value, onChange, tag, inlineIcon }: {
   option: PromptOptionDefinition;
   value: PromptOptionValue;
   onChange: (value: PromptOptionValue) => void;
   tag?: PromptOptionTag;
+  inlineIcon?: ReactNode;
 }) {
-  const title: ReactNode = <span className="prompt-option-title"><span>{option.label}</span><OptionTag tag={tag} /></span>;
+  const title: ReactNode = <span className="prompt-option-title">{inlineIcon}<span>{option.label}</span><OptionTag tag={tag} /></span>;
   switch (option.kind) {
     case "toggle":
       return <Switch className="prompt-option prompt-switch" isSelected={value === true} onChange={onChange}>
@@ -111,8 +119,8 @@ function MenuOptions({ options, evaluator, onChange, tagOf }: {
   tagOf: (optionId: string) => PromptOptionTag | undefined;
 }) {
   const visible = options.filter((option) => evaluator.isVisible(option.id));
-  if (!visible.length) return <p className="prompt-menu-empty">No options yet. Use Manage to add some.</p>;
-  return <>{groupByCategory(visible).map(([category, items]) => <section className="prompt-menu-group" key={category || "default"} aria-label={category || undefined}>
+  if (!visible.length) return <p className="prompt-menu-empty">No options available.</p>;
+  return <>{groupByCategory(visible).map(([category, items]) => <section className="prompt-menu-group" key={items[0].id} aria-label={category || undefined}>
     {category && <h4>{category}</h4>}
     {items.map((option) => <OptionControl key={option.id} option={option} value={evaluator.value(option)} onChange={(value) => onChange(option, value)} tag={tagOf(option.id)} />)}
   </section>)}</>;
@@ -124,50 +132,98 @@ function menuSummary(options: PromptOptionDefinition[], selections: PromptSelect
   return options.length === 1 ? resolved[0].summary : String(resolved.length);
 }
 
-/** Re-renders when any menu says its options may have changed. */
-function useMenuUpdates(workspaceId: string) {
-  // Any registration change (a menu added, removed, or replaced under the same id by a reload) subscribes again.
-  const revision = useContributions();
-  const [, refresh] = useReducer((count: number) => count + 1, 0);
-  useEffect(() => {
-    const unsubscribes = services.promptMenus.ordered(workspaceId).map((menu) => menu.subscribe?.(refresh));
-    return () => unsubscribes.forEach((unsubscribe) => unsubscribe?.());
-  }, [revision, workspaceId]);
-}
-
 /** Renders every registered prompt menu as a composer button with an options popover. */
 export function PromptMenuBar({ target, selections }: { target: ComposerTarget; selections: PromptSelections }) {
   useMenuUpdates(target.workspaceId);
   usePreferences(); // Showing or hiding a menu in Settings redraws the bar.
+  return <ControlBar target={target} menus={promptMenusFor(target)} selections={selections}
+    onChange={(next) => setPromptSelections(target, next)} />;
+}
+
+/** Measure the real controls, keeping overflow mounted but inert so changes to labels or fonts are reflected. */
+function useOverflow(preview: boolean, keys: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [limit, setLimit] = useState(Infinity);
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!bar || preview) return;
+    const items = [...bar.querySelectorAll<HTMLElement>(":scope > .toolbar-item")];
+    const measure = () => {
+      let used = 0;
+      const overflow = items.findIndex((item, index) => {
+        used += item.offsetWidth + (index ? 2 : 0);
+        return used + (index === items.length - 1 ? 0 : 40) > bar.clientWidth;
+      });
+      setLimit(overflow < 0 ? Infinity : overflow);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    [bar, ...items].forEach((item) => observer.observe(item));
+    return () => observer.disconnect();
+  }, [preview, keys]);
+  return { ref, limit };
+}
+
+export function ControlBar({ target, menus, selections, onChange, wrap }: {
+  target: ComposerTarget; menus: ToolbarControl[]; selections: PromptSelections;
+  onChange: (next: PromptSelections) => void;
+  wrap?: (control: ToolbarControl, element: ReactNode) => ReactNode;
+}) {
   const [managing, setManaging] = useState<PromptMenuDefinition>();
-  const menus: PromptMenuOptions[] = promptMenusFor(target);
   const everyOption = menus.flatMap((item) => item.options);
   const conditions = { providerId: harnessOf(target) };
   const evaluator = createEvaluator(everyOption, selections, conditions);
-  const change = (option: PromptOptionDefinition, value: PromptOptionValue) => setPromptSelections(target, { ...selections, [option.id]: value });
+  const change = (option: PromptOptionDefinition, value: PromptOptionValue) => onChange({ ...selections, [option.id]: value });
   const Manager = managing?.manage?.component;
-
-  return <div className="prompt-menu-bar">
-    {menus.map(({ menu, options }) => {
-      const Icon = menu.icon;
-      const summary = menuSummary(options, selections, everyOption, conditions);
-      return <DialogTrigger key={menu.id}>
-        <AriaButton className={`composer-chip ${summary ? "is-active" : ""}`} aria-label={summary ? `${menu.label}: ${summary}` : menu.label}>
-          <Icon size={14} /><span>{menu.label}</span>{summary && <span className="composer-chip-value">{summary}</span>}<ChevronDownIcon size={12} />
-        </AriaButton>
-        <Popover className="wb-popover prompt-menu-popover" placement="top start" offset={10}>
-          <Dialog aria-label={menu.label} className="prompt-menu-dialog">
-            {({ close }) => <>
-              <header className="prompt-menu-header">
-                <div><h3>{menu.label}</h3><p>{menu.description}</p></div>
-                {menu.manage && <Button className="link-button" onPress={() => { close(); setManaging(menu); }}>Manage</Button>}
-              </header>
-              <div className="prompt-menu-body"><MenuOptions options={options} evaluator={evaluator} onChange={change} tagOf={(id) => menu.optionTag?.(id, target)} /></div>
-            </>}
-          </Dialog>
-        </Popover>
-      </DialogTrigger>;
-    })}
+  const visible = menus.filter(({ inline, options }) => !inline || evaluator.isVisible(options[0].id));
+  const { ref, limit } = useOverflow(Boolean(wrap), JSON.stringify(visible.map((control) => control.key)));
+  const content = ({ menu, options, key }: ToolbarControl, close: () => void) => {
+    const section = key === "menu:persona" ? "personas" : isGroup(key) || isInstruction(key) ? "instructions" : undefined;
+    return <>
+      <header className="prompt-menu-header">
+        <div><h3>{menu.label}</h3><p>{menu.description}</p></div>
+        {!wrap && (section || menu.manage) && <Button className="link-button" onPress={() => {
+          close();
+          if (section) openSettings(section);
+          else setManaging(menu);
+        }}>Manage</Button>}
+      </header>
+      <div className="prompt-menu-body"><MenuOptions options={options} evaluator={evaluator} onChange={change} tagOf={(id) => menu.optionTag?.(id, target)} /></div>
+    </>;
+  };
+  const render = (control: ToolbarControl) => {
+    const { menu, options, inline, icon } = control;
+    const option = options[0];
+    const Icon = menu.icon;
+    const Badge = icon && layoutIcons[icon];
+    if (inline && option.kind !== "multiSelect" && !(option.kind === "select" && option.display === "list")) {
+      return <OptionControl option={{ ...option, description: undefined }} value={evaluator.value(option)}
+        onChange={(value) => change(option, value)} inlineIcon={Badge && <Badge size={14} />} tag={menu.optionTag?.(option.id, target)} />;
+    }
+    const summary = menuSummary(options, selections, everyOption, conditions);
+    return <DialogTrigger>
+      <AriaButton className={`composer-chip ${summary ? "is-active" : ""}`} aria-label={summary ? `${menu.label}: ${summary}` : menu.label}>
+        <Icon size={14} /><span>{menu.label}</span>{summary && <span className="composer-chip-value">{summary}</span>}<ChevronDownIcon size={12} />
+      </AriaButton>
+      <Popover className="wb-popover prompt-menu-popover" placement="top start" offset={10}>
+        <Dialog aria-label={menu.label} className="prompt-menu-dialog">{({ close }) => content(control, close)}</Dialog>
+      </Popover>
+    </DialogTrigger>;
+  };
+  const extra = visible.slice(limit);
+  const active = extra.reduce((count, { options }) => count + resolveOptions(options, selections, everyOption, conditions).length, 0);
+  return <div className="prompt-menu-bar" ref={ref}>
+    {visible.map((control, index) => <div className="toolbar-item" key={control.key} inert={index >= limit}>
+      {wrap ? wrap(control, render(control)) : render(control)}
+    </div>)}
+    {extra.length > 0 && <DialogTrigger>
+      <AriaButton className={`composer-chip toolbar-more ${active ? "is-active" : ""}`} aria-label={active ? `More controls, ${active} active` : "More controls"}>•••</AriaButton>
+      <Popover className="wb-popover prompt-menu-popover" placement="top start">
+        <Dialog aria-label="More controls" className="prompt-menu-dialog toolbar-extra">
+          {({ close }) => extra.map((control) => <section key={control.key}>{content(control, close)}</section>)}
+        </Dialog>
+      </Popover>
+    </DialogTrigger>}
     <ModalOverlay className="wb-modal-overlay" isDismissable isOpen={Boolean(managing)} onOpenChange={(open) => { if (!open) setManaging(undefined); }}>
       <Modal className="wb-modal">
         <Dialog aria-label={managing?.manage?.title} className="wb-dialog">

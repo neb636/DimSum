@@ -1,16 +1,16 @@
 # Personas and instructions
 
-The composer has two menus that add text to your prompt without you typing it each time.
+Start with the Persona and Instructions menus or [customize the toolbar](/configure/settings#prompt-composer) to put frequent choices one click away.
 
 ## Personas
 
 A persona is a block of text that goes before your prompt, such as "You are reviewing this change as a security engineer". Choose one from the **Personas** menu in the composer. It applies to the next send only, and the choice clears after you send.
 
-Create and edit personas in **Settings ▸ Personas**. Each one has a name, a description and the instructions text, and is available either in every workspace or only in one. Personas are kept in your DimSum profile.
+Create and edit personas in **Settings ▸ Prompt composer ▸ Personas**. Each one has a name, a description and the instructions text, and is available either in every workspace or only in one. Personas are kept in your DimSum profile.
 
 ## Instructions
 
-Instructions are options whose text goes after your prompt. Unlike a persona, an instruction stays on from one send to the next until you turn it off. An option can be:
+Instructions add text after your draft by default. Change **Prompt position** to put text before it. Your choices stay in the conversation until you change them unless you enable **Reset after each send**. An option can be:
 
 - a **toggle**, such as *Write report*;
 - a **choice** of one, shown as a list, a segmented control or a dropdown;
@@ -23,7 +23,7 @@ DimSum starts you with a few: *Create issue*, *Open PR*, *Write report*, *Unit t
 
 ## Who gets an instruction
 
-Every instruction lives in one of three places. In **Settings ▸ Instructions**, **Who gets it** moves it between them:
+Every instruction lives in one of three places. In **Settings ▸ Prompt composer ▸ Instructions**, **Who gets it** moves it between them:
 
 | Choice | Stored in | Who sees it |
 | --- | --- | --- |

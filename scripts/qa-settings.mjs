@@ -93,9 +93,59 @@ try {
   await dialog.getByRole("tab", { name: "Prompt composer" }).click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(shots, "06-composer.png") });
-  await dialog.locator(".settings-switch-row", { hasText: /Show persona/ }).click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(shots, "06-light.png") });
+  await page.emulateMedia({ colorScheme: null });
+  // Drag the existing option, keep one copy, and check that the preview can't affect a real draft.
+  const elements = dialog.getByRole("complementary", { name: "Composer elements" });
+  const preview = dialog.locator(".layout-preview");
+  const pin = preview.getByRole("switch", { name: "Open PR" });
+  await elements.locator(".layout-library-item", { hasText: "Open PR" }).locator(".layout-grip").dragTo(preview.locator(".layout-preview-bar"), { targetPosition: { x: 5, y: 8 } });
+  await pin.waitFor({ state: "attached", timeout: 4000 });
+  await elements.getByText("On by default in this layout").click();
+  assert(await pin.isChecked());
+  await dialog.getByRole("textbox", { name: "Preview draft" }).fill("Sample task");
+  await dialog.locator(".layout-output summary").click();
+  const output = dialog.locator(".layout-output pre");
+  assert.equal((await output.innerText()).split("draft pull request").length, 2);
+  await preview.getByText("Open PR").click();
+  assert.equal(await output.innerText(), "Sample task");
+  await dialog.getByRole("button", { name: "Move Open PR up" }).click();
+  await dialog.getByRole("button", { name: "Undo layout change" }).click();
+  await page.screenshot({ path: join(shots, "06-pinned.png") });
+  await dialog.locator(".layout-row", { hasText: "Persona" }).locator(".prompt-switch").click();
+  await dialog.getByRole("button", { name: "acme-api", exact: true }).click();
+  await dialog.locator(".layout-row", { hasText: "Open PR" }).locator(".prompt-switch").click();
+  assert.equal(await pin.count(), 0);
+  await dialog.getByRole("button", { name: "Use global layout" }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  assert(await pin.isChecked());
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(shots, "07-composer-off.png") });
+  // A new menu takes ownership of an existing instruction. Removing it restores the original option.
+  await elements.getByRole("button", { name: "Dropdown menu" }).click();
+  await elements.getByRole("textbox", { name: "Menu name" }).fill("Delivery");
+  await elements.getByRole("button", { name: "Back to elements" }).click();
+  const delivery = dialog.locator(".layout-row").getByRole("button", { name: /^Delivery/ });
+  await elements.locator(".layout-library-item", { hasText: "Write report" }).locator(".layout-grip").dragTo(delivery);
+  await preview.getByRole("button", { name: "Delivery" }).click();
+  await page.getByText("Write report", { exact: true }).last().click();
+  await page.keyboard.press("Escape");
+  assert((await output.innerText()).includes("short report"));
+  await delivery.click();
+  await elements.getByRole("button", { name: /Remove menu/ }).click();
+  await elements.getByRole("button", { name: "Toggle", exact: true }).click();
+  await elements.getByRole("textbox", { name: "Label", exact: true }).fill("QA prefix");
+  await elements.getByRole("button", { name: /After prompt/ }).click();
+  await page.getByRole("option", { name: "Before prompt" }).click();
+  await elements.getByRole("textbox", { name: "Prepended text" }).fill("Check this first.");
+  await elements.getByText("On by default", { exact: true }).click();
+  await elements.getByRole("button", { name: "Add instruction" }).click();
+  await preview.getByRole("switch", { name: /QA prefix/ }).waitFor({ state: "attached" });
+  assert((await output.innerText()).startsWith("Check this first.\n\nSample task"));
+  await dialog.getByRole("button", { name: "Use global layout" }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
   await dialog.getByRole("tab", { name: "Personas" }).click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(shots, "08-personas.png") });
@@ -110,6 +160,18 @@ try {
   assert.equal(await page.getByRole("button", { name: /^Persona/ }).count(), 0, "persona menu hidden");
   await page.screenshot({ path: join(shots, "10-app-dark.png") });
 
+  assert(await page.getByRole("switch", { name: "Open PR" }).isChecked());
+  await page.getByRole("button", { name: /^Instructions/ }).click();
+  assert.equal(await page.locator(".prompt-menu-body").getByText("Open PR").count(), 0);
+  await page.keyboard.press("Escape");
+
+  // Constrain the toolbar directly so the test does not depend on the window's minimum size.
+  const toolbar = page.locator(".composer-toolbar");
+  await toolbar.evaluate((element) => { element.style.maxWidth = "420px"; });
+  await page.getByRole("button", { name: /More controls/ }).click();
+  assert(await page.getByRole("dialog", { name: "More controls" }).getByRole("switch", { name: "Open PR" }).isChecked());
+  await page.keyboard.press("Escape");
+  await toolbar.evaluate((element) => { element.style.maxWidth = ""; });
   // Terminal and editor fonts.
   await page.getByRole("tab", { name: "Terminal" }).click();
   await page.locator(".xterm").waitFor();
@@ -128,7 +190,12 @@ try {
 
   await until(async () => (await saved()).preferences?.terminal?.fontSize === 15, "preferences saved");
   const preferences = (await saved()).preferences;
-  assert.deepEqual(preferences, { theme: "dark", terminal: { fontFamily: "menlo", fontSize: 15 }, editor: { fontFamily: "system", fontSize: 16, syntaxTheme: "tokyo-night" }, composer: { hiddenMenus: ["persona"] }, automaticallyNameSessions: true, showPullRequests: true, disabledAgentProviders: [] });
+  assert.deepEqual(preferences.composer.layout.filter((item) => !item.parent).map((item) => item.key), ["menu:persona", "menu:instructions", "option:open-pr"]);
+  assert.equal(preferences.composer.layout.find((item) => item.key === "menu:persona").hidden, true);
+  assert.deepEqual(preferences.composer.repositories, {});
+  const { composer, ...otherPreferences } = preferences;
+  assert.deepEqual(composer.hiddenMenus, []);
+  assert.deepEqual(otherPreferences, { theme: "dark", terminal: { fontFamily: "menlo", fontSize: 15 }, editor: { fontFamily: "system", fontSize: 16, syntaxTheme: "tokyo-night" }, automaticallyNameSessions: true, showPullRequests: true, disabledAgentProviders: [] });
   assert.deepEqual(errors, []);
   await app.close();
 
@@ -137,6 +204,8 @@ try {
   page = await app.firstWindow();
   await page.emulateMedia({ colorScheme: null });
   assert.equal(await scheme(), "dark");
+  await page.getByRole("tab", { name: "Untitled" }).click();
+  assert(await page.getByRole("switch", { name: "Open PR" }).isChecked());
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("dialog", { name: "Settings" }).getByRole("tab", { name: "Appearance" }).click();
   await page.locator(".theme-option", { hasText: /^System$/ }).click();

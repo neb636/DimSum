@@ -15,7 +15,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // prompt order, title from the first prompt, recall, attachments (picker, drop, paste,
 // limit, restart, cleanup), resuming after a restart (the tab the app opens on resumes, others wait for a click; draft and attachments stay),
 // uncertain delivery handoff, an uncertain delivery the CLI takes late, tall drafts drawn in full, Plan chosen before the CLI starts,
-// Files tree and read-only viewer, Source control commit, Active views, tab overflow, and
+// Files tree and read-only viewer, Source control commit, file tabs, tab overflow, and
 // layout persistence across restart. Runs against a deterministic fake CLI; no model calls.
 const directory = await realpath(await mkdtemp(join(tmpdir(), "workbench-composer-qa-")));
 const repo = join(directory, "repo");
@@ -83,12 +83,7 @@ try {
   page.on("pageerror", (error) => errors.push(String(error)));
   const shot = async (name) => {
     await page.waitForTimeout(150);
-    const bytes = await app.evaluate(async ({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0];
-      const [width, height] = win.getContentSize();
-      return (await win.capturePage()).resize({ width, height }).toPNG();
-    });
-    await writeFile(join(directory, `${name}.png`), Buffer.from(bytes));
+    await page.screenshot({ path: join(directory, `${name}.png`), scale: "css" });
   };
   const prompts = async () => (await readFile(log, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
   const launches = async () => (await readFile(launchLog, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
@@ -102,7 +97,7 @@ try {
   await sidebar.getByRole("row", { name: /Composer QA/ }).waitFor();
   assert.match(await sidebar.getByRole("row", { name: /Untitled/ }).innerText(), /Setup/);
   await page.getByRole("heading", { name: "Start a new session" }).waitFor();
-  assert.match(await page.locator(".harness-option").filter({ hasText: "Claude Code" }).innerText(), /Not installed/);
+  assert(await page.getByRole("radio", { name: /Claude Code/ }).isDisabled());
   await page.getByRole("radio", { name: /Codex/ }).waitFor();
   // Each harness shows its own mark, even when not installed, and a tab shows its session's harness or the default one.
   const mark = (scope) => scope.locator("svg[data-harness-mark]").getAttribute("data-harness-mark");
@@ -457,7 +452,7 @@ try {
 
   await openInstructions();
   await page.getByRole("button", { name: "Manage", exact: true }).click();
-  const manager = page.getByRole("dialog", { name: "Manage instructions" });
+  const manager = page.getByRole("dialog", { name: "Settings" });
   const summary = manager.locator(".instructions-summary");
   assert.equal(await summary.innerText(), "In Composer QA, the composer offers 8 instructions: 6 everywhere, 1 shared, 1 only yours.");
   const everywhere = manager.getByRole("grid", { name: "Everywhere" });
@@ -502,7 +497,7 @@ try {
   await manager.getByText("Saved to .dimsum/instructions.json in Composer QA. Commit it to share it with everyone who works there.", { exact: false }).waitFor();
   await manager.getByRole("button", { name: "Save instruction" }).click();
   await sharedList.getByRole("row", { name: "Create issue" }).waitFor();
-  assert.equal(await everywhere.getByRole("row", { name: "Create issue" }).count(), 0);
+  await everywhere.getByRole("row", { name: "Create issue" }).waitFor({ state: "detached" });
   await sharedList.getByRole("row", { name: "Create issue" }).getByText("Off in Composer QA").waitFor();
   await sharedList.getByRole("row", { name: "Create issue" }).locator(".instruction-row-switch").click();
   const written = await readFile(dimsumShared, "utf8");
@@ -542,14 +537,24 @@ try {
   await shot("instructions-invalid-file");
   await manager.getByRole("button", { name: "Done", exact: true }).click();
   assert(!(await previewText()).includes(SHARED_TEXT));
+  // Move a selected instruction out of its dropdown. Its selection survives and contributes once.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await manager.getByRole("tab", { name: "Prompt composer" }).click();
+  await manager.getByRole("tab", { name: "Layout" }).click();
+  await manager.getByRole("button", { name: "Pin Open PR" }).click();
+  await manager.getByRole("button", { name: "Done", exact: true }).click();
+  await manager.waitFor({ state: "detached" });
+  const pinned = page.getByTestId("composer").locator(".toolbar-item").filter({ hasText: "Open PR" });
+  assert(await pinned.getByRole("switch").isChecked());
+  assert.equal((await previewText()).split(EDITED_PR).length, 2);
+  await pinned.getByText("Open PR").click();
+  assert(!(await previewText()).includes(EDITED_PR));
   // Reading the composed prompt sent it, which cleared the attachments; one goes back for the restart below.
   await page.locator(".composer-box input[type=file]").setInputFiles([firstPicture]);
   await page.locator('.attachment-tile img[alt="reference one.png"]').waitFor();
-  // Active views panel and the tab overflow menu.
-  await page.getByRole("radio", { name: "Active views" }).click();
-  await page.getByRole("grid", { name: "Agent session" }).getByRole("row").first().waitFor();
-  // The edited app.ts stays open; the tracked.txt diff is a preview tab.
-  assert.equal(await page.getByRole("grid", { name: "File" }).getByRole("row").count(), 2);
+  // Check all open views, including tabs in overflow. The old Active views panel is gone.
+  const savedWorkspace = JSON.parse(await readFile(join(directory, "workbench-state.json"), "utf8")).workspaces[0];
+  assert.deepEqual(savedWorkspace.views.filter((view) => view.type === "file").map((view) => view.title), ["app.ts", "tracked.txt"]);
   // Resuming stays in the checkout, where the CLI's earlier conversations are, even with New worktree chosen.
   await page.getByRole("tab", { name: "Other" }).click();
   await page.getByRole("radio", { name: /New worktree/ }).click();
@@ -627,7 +632,7 @@ try {
   page = await launch();
   await page.getByRole("heading", { name: "Start a new session" }).waitFor();
   await restoredRow().waitFor();
-  assert.match(await restoredRow().innerText(), /Resumable · Codex/);
+  assert.match(await restoredRow().locator(".session-row-content").getAttribute("title"), /Resumable · Codex/);
   await settledLaunches(launchesBefore);
   await arrowToSaved();
   await page.locator('.attachment-tile img[alt="reference one.png"]').waitFor();

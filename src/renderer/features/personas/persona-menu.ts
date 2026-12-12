@@ -3,7 +3,6 @@ import type { PromptMenuDefinition } from "../../core/prompt-menu-registry";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { UserIcon } from "../../ui/icons";
 import { repositoryIdOf } from "../../../shared/workspace-tree";
-import { PersonaManager } from "./PersonaManager";
 
 export const personaMenu: PromptMenuDefinition = {
   id: "persona",
@@ -30,5 +29,4 @@ export const personaMenu: PromptMenuDefinition = {
       ],
     })];
   },
-  manage: { title: "Manage personas", description: "Create reusable roles that shape how the agent approaches a prompt.", component: PersonaManager },
 };

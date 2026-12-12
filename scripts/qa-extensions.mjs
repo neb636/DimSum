@@ -60,6 +60,8 @@ export default defineExtension({
     // A global regex: every check must still match, not resume from where the last one stopped.
     ctx.beforeSend(guard("hello.no-forbidden", pattern(/FORBIDDEN/g, "Hello says no."), { onMatch: "block" }));
     ctx.events.on("prompt.sent", (event) => { (window as unknown as { helloSent?: string }).helloSent = event.prompt; });
+    (window as unknown as { helloSettings: (section: string) => void }).helloSettings =
+      (section) => { void ctx.commands.execute("settings.open", { section }); };
     // Widgets in the slots that aren't tied to a view: they show while this workspace is the active one.
     ctx.widgets.register({ id: "hello.footer", slot: "sidebar.footer", component: ({ workspaceId }) => <span className="qa-hello-footer">Hello footer {workspaceId}</span> });
     ctx.widgets.register({ id: "hello.settings", slot: "settings.general", component: ({ workspaceId }) => <p className="qa-hello-settings">Hello settings {workspaceId}</p> });
@@ -268,6 +270,15 @@ try {
   await page.locator(".qa-hello-footer", { hasText: "Hello footer qa" }).waitFor();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("dialog", { name: "Settings" }).locator(".qa-hello-settings", { hasText: "Hello settings qa" }).waitFor();
+  // Commands and clicks must both change the nested composer tab while Settings stays open.
+  const settingsDialog = page.getByRole("dialog", { name: "Settings" });
+  await settingsDialog.getByRole("tab", { name: "Prompt composer" }).click();
+  await settingsDialog.getByRole("tabpanel", { name: "Layout" }).waitFor();
+  await page.evaluate(() => window.helloSettings("instructions"));
+  await settingsDialog.getByRole("tabpanel", { name: "Instructions" }).waitFor();
+  await settingsDialog.getByRole("tab", { name: "Layout" }).click();
+  await page.evaluate(() => window.helloSettings("personas"));
+  await settingsDialog.getByRole("tabpanel", { name: "Personas" }).waitFor();
   await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Done" }).click();
 
   // An instruction that couldn't move to its file (Linked's .dimsum is a link) is still offered from the saved state.

@@ -1,6 +1,6 @@
-# Appended instructions
+# Prompt instructions
 
-An instruction is an option in the composer's Instructions menu. When it is on (or a choice is selected), its text is added to the end of the person's prompt. Instructions are stored in `instructions.json` in the layers described in `README.md`.
+An instruction adds text after the prompt by default. Use `"placement": "prepend"` for text before the prompt. People can move instructions from the Instructions menu into another menu or onto the toolbar in **Settings ▸ Prompt composer ▸ Layout**. Layouts are personal and can override a toggle's default. Keep ids stable so layouts and selections keep working. Instructions are stored in `instructions.json` in the layers described in `README.md`.
 
 ## Pick the file
 
@@ -18,7 +18,7 @@ If it isn't clear whether the instruction is for the team or just for them, ask.
 2. If it doesn't exist, create it as `{ "version": 1, "instructions": [] }` and create the `.dimsum/` folder if needed.
 3. Give a new option a unique kebab-case `id`. An option in the workspace or local file with the same `id` as one in the person's own file replaces it in that workspace; reuse an id only to override on purpose.
 4. Write instruction text as a direct instruction to an agent, one or two sentences.
-5. Check the result parses as JSON and matches the shape below. Then tell the person it is in the Instructions menu (under its `category`, if it has one).
+5. Check the result parses as JSON and matches the shape below. New instructions appear in the Instructions menu unless the person customized their placement.
 
 ## Shape
 
@@ -41,7 +41,7 @@ If it isn't clear whether the instruction is for the team or just for them, ask.
 }
 ```
 
-Every option: `kind`, `id` (non-empty), `label` are required. Optional: `description` (help text), `category` (menu group), `display` (`list`, `segmented` or `dropdown`, for choices), `resetAfterSend` (boolean: back to default after each send), `when` (below).
+Every option: `kind`, `id` (non-empty), `label` are required. Optional: `placement` (`prepend` or `append`), `description` (help text), `category` (menu group), `display` (`list`, `segmented` or `dropdown`, for choices), `resetAfterSend` (boolean: back to default after each send), `when` (below).
 
 | `kind` | Required fields |
 | --- | --- |

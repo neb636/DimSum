@@ -115,14 +115,25 @@ export interface LayoutState {
 /** The app's appearance: "system" follows macOS. */
 export type ThemePreference = "light" | "dark" | "system";
 
+/** Ordered toolbar items and their children. Keys distinguish registered menus, custom groups and instructions. */
+export interface ComposerItem {
+  key: string;
+  parent?: string;
+  hidden?: boolean;
+  label?: string;
+  icon?: "list" | "spark" | "check" | "layers";
+  defaultOn?: boolean;
+}
+export type ComposerLayout = ComposerItem[];
+
 /** App-wide preferences set in Settings. Every field has a default, so a profile may store none of them. */
 export interface Preferences {
   theme: ThemePreference;
   /** Font ids name an entry of the renderer's monospace font list; an unknown id falls back to the system font. */
   terminal: { fontFamily: string; fontSize: number };
   editor: { fontFamily: string; fontSize: number; syntaxTheme: string };
-  /** Prompt menus (by menu id) left out of the composer: neither shown nor added to prompts. */
-  composer: { hiddenMenus: string[] };
+  /** Older profiles only have hiddenMenus. Repository overrides belong to the person. */
+  composer: { hiddenMenus: string[]; layout?: ComposerLayout; repositories?: Record<string, ComposerLayout> };
   automaticallyNameSessions: boolean;
   /** Look up each checkout's pull request and name worktrees after it. */
   showPullRequests: boolean;

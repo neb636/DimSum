@@ -63,6 +63,7 @@ Every option has these fields:
 | `description` | no | Help text under the label. |
 | `category` | no | Groups options in the menu. |
 | `display` | no | `list`, `segmented` or `dropdown`, for choices. |
+| `placement` | no | `prepend` puts text before your draft. The default, `append`, puts it after. |
 | `resetAfterSend` | no | Turn the option back to its default after each send. |
 | `when` | no | Show the option only when a condition holds. See below. |
 
