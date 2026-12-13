@@ -73,13 +73,19 @@ export function configuringArguments(args: readonly string[]): string[] {
   });
 }
 
-/** Every command line a package can start the CLI with, as the manifest has it, in the order DimSum joins the lists. */
+/**
+ * Every command line a package can start the CLI with, as the manifest has it, in the order DimSum joins the lists. With
+ * and without each list that a launch may leave out: that decides which arguments end up next to each other.
+ */
 export function commandLines({ provider: { launch, models, executable } }: AgentProviderManifest): string[][] {
-  const { base, newConversation = [], resumeConversation, resumePicker, model = [], effort = [], readFolder = [], systemNote = [] } = launch;
+  const { base, newConversation = [], resumeConversation, resumePicker, model, effort, readFolder, systemNote } = launch;
+  const maybe = (lines: string[][], ...more: (string[] | undefined)[]) => lines.flatMap((line) => [line, ...more.filter((list) => list !== undefined).map((list) => [...line, ...list])]);
+  const started = [
+    ...maybe(maybe([[...base, ...newConversation]], readFolder), model, model && effort && [...model, ...effort]),
+    ...maybe([resumeConversation, resumePicker].filter((list) => list !== undefined).map((list) => [...base, ...list]), readFolder),
+  ];
   return [
-    [...base, ...newConversation, ...readFolder, ...model, ...effort, ...systemNote],
-    ...(resumeConversation ? [[...base, ...resumeConversation, ...readFolder, ...systemNote]] : []),
-    ...(resumePicker ? [[...base, ...resumePicker, ...readFolder, ...systemNote]] : []),
+    ...maybe(started, systemNote),
     ...(models?.list ? [models.list] : []),
     ...(executable.version ? [executable.version] : []),
   ];
@@ -106,18 +112,27 @@ export function argumentProblems(manifest: AgentProviderManifest): string[] {
     models?.list && placeholderProblem("models.list", models.list, undefined),
     executable.version && placeholderProblem("executable.version", executable.version, undefined),
   ].filter((problem) => problem !== undefined);
-  const skipping = new Set(commandLines(manifest).map(skippingArgument).filter((argument) => argument !== undefined));
+  // A model or an effort is a value the package chose: `--approval-mode ${model}` is as good as the name of the model.
+  const chosen = (list: "model" | "effort", values: readonly string[]) => values.map((value) => (launch[list] ?? []).map((argument) => argument.replace(`\${${list}}`, () => value)));
+  const fallback = models?.fallback ?? [];
+  const skipping = new Set([...commandLines(manifest), ...chosen("model", fallback.map(({ id }) => id)), ...chosen("effort", fallback.flatMap(({ efforts }) => efforts))]
+    .map(skippingArgument).filter((argument) => argument !== undefined));
   return [...problems, ...[...skipping].map((argument) => argument === "--" ? `"--" isn't allowed: what follows it is read as a prompt.`
     : `"${argument}" could skip or answer the CLI's own permission, sandbox or trust questions.`)];
 }
 
-/** H7: one list with the value DimSum supplies, which is checked as well. The lists themselves are judged before every launch. */
+/**
+ * H7: one list with the value DimSum supplies, which is checked as well. The lists themselves are judged before every
+ * launch; a model and an effort, which the CLI or the package named, are judged here, where they stand.
+ */
 export function launchArguments(list: keyof Launch, args: readonly string[], value?: string): string[] {
   const wanted = LISTS[list];
   if (!wanted) return [...args];
   if (value === undefined || !VALUES[wanted].test(value)) throw new Error(`DimSum can't pass this ${wanted} to the CLI.`);
   // A function: in a replacement text, "$&" and the like would mean something.
-  return args.map((argument) => argument.replace(`\${${wanted}}`, () => value));
+  const filled = args.map((argument) => argument.replace(`\${${wanted}}`, () => value));
+  if ((wanted === "model" || wanted === "effort") && skippingArgument(filled) !== undefined) throw new Error(`The ${wanted} "${value}" could skip or answer the CLI's own permission, sandbox or trust questions.`);
+  return filled;
 }
 
 /** Arguments for a person to read: values DimSum supplies as "…", and quotes where an argument has spaces. */

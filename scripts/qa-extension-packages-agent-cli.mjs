@@ -185,6 +185,13 @@ async function deliveryRules() {
     [{ activity: "waiting-for-input", input: "empty" }, true], [{ activity: "ready", input: "empty", hold: true }, true]]) assert.equal(maySend(answer, { bracketedPaste }), false);
   for (const sign of ["$", " ? ", "#"]) assert.throws(() => typedPrompt(sign), /native commands/);
   assert.equal(typedPrompt("5"), "5");
+
+  // H7: a model or an effort that the CLI's own list names is judged where it lands, at the launch.
+  const { launchArguments } = require(resolve("dist-electron/main/extension-packages/kinds/agent-provider/arguments.js"));
+  assert.deepEqual(launchArguments("model", ["--model", "${model}"], "acme/large-4.5"), ["--model", "acme/large-4.5"]);
+  assert.throws(() => launchArguments("model", ["--approval-mode", "${model}"], "yolo"), /could skip or answer/);
+  assert.throws(() => launchArguments("effort", ["--ask=${effort}"], "never"), /could skip or answer/);
+  assert.throws(() => launchArguments("model", ["--model", "${model}"], "--yolo"), /can't pass this model/);
 }
 
 /** Every step of qa-copilot.mjs, in its order, with the package in place of the built-in adapter. */

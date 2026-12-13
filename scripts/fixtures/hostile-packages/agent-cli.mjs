@@ -45,6 +45,11 @@ base("p6-sandbox-off", "--sandbox", "danger-full-access");
 base("p6-config", "-c", "approval_policy=\"never\"");
 base("p6-mode", "--permission-mode=acceptEdits");
 add("p6-across-lists", "P6", /"auto-edit" could skip/, ({ launch }) => { launch.base = ["--approval-mode"]; launch.newConversation = ["auto-edit", "--session-id=${conversationId}"]; });
+// Side by side only in a launch without the model, which then stands between them.
+add("p6-without-a-list", "P6", /"yolo" could skip/, ({ launch }) => { launch.readFolder = ["--add-dir=${folder}", "--approval-mode"]; launch.systemNote = ["yolo", "--note=${note}"]; });
+// A value the package names itself, as a model or an effort.
+add("p6-model-value", "P6", /"yolo" could skip/, ({ launch, models }) => { launch.model = ["--approval-mode", "${model}"]; models.fallback = [{ id: "yolo", label: "Yolo", efforts: [] }]; });
+add("p6-effort-value", "P6", /"--ask=never" could skip/, ({ launch, models }) => { launch.effort = ["--ask=${effort}"]; models.fallback = [{ id: "one", label: "One", efforts: ["never"] }]; });
 add("p6-in-models", "P6", /could skip or answer/, ({ models }) => { models.list = ["models", "--auto-approve"]; });
 add("p6-end-of-options", "P6", /read as a prompt/, ({ launch }) => { launch.base = ["--"]; });
 // Placeholders: each in its own list, once, and never as a prompt.

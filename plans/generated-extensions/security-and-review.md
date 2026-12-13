@@ -92,8 +92,9 @@ Automatic, run on every `dimsum extension check`. Any failure stops here.
 
 ### Arguments
 
-- Only lists, only the known placeholders, each in its own place. All lists of a launch are judged joined, as the CLI gets
-  them, so an option in one and its value in the next are seen together.
+- Only lists, only the known placeholders, each in its own place. The lists are judged joined, as the CLI gets them,
+  for every launch DimSum can make, so an option in one and its value in the next are seen together. Models and efforts are
+  judged where they land, again at each launch: the CLI's own list may name one that a manifest couldn't.
 - Refused in any spelling: arguments that skip permissions, sandboxing or trust, such as `--dangerously-*`, `--yolo`,
   `--bypass-*`, `--no-sandbox`, `--trust-all*`, `--auto-approve` and `--allow-all*`, or values such as `never-ask`.
 - Allowed, but listed on their own in the approval dialog and judged under L2 and L4: anything that sets configuration, a
