@@ -126,11 +126,13 @@ export const preferencesSchema = z.object({
   automaticallyNameSessions: z.boolean().default(true),
   showPullRequests: z.boolean().default(true),
   disabledAgentProviders: z.array(z.string().max(100)).max(100).default([]),
+  fallbackAgentProviderId: z.string().min(1).max(100).optional(),
 });
 
 export const generateSessionTitleSchema = z.object({
   draft: z.string().max(SESSION_TITLE_DRAFT_LIMIT).trim().min(1),
   providerId: z.string().min(1).max(100).optional(),
+  fallbackProviderId: z.string().min(1).max(100).optional(),
 });
 
 export const persistedStateSchema = z.object({
@@ -331,7 +333,12 @@ export const fileLocationSchema = z.object({ root: z.string().min(1), path: z.st
 export const fileFindSchema = z.object({ root: z.string().min(1), query: z.string().max(256) });
 export const workspaceRootSchema = z.object({ root: z.string().min(1) });
 export const commitSchema = z.object({ root: z.string().min(1), message: z.string().trim().min(1).max(10_000), stagedOnly: z.boolean().optional(), amend: z.boolean().optional() });
-export const generateCommitMessageSchema = z.object({ root: z.string().min(1), providerId: z.string().min(1).max(100).optional(), stagedOnly: z.boolean().optional() });
+export const generateCommitMessageSchema = z.object({
+  root: z.string().min(1),
+  providerId: z.string().min(1).max(100).optional(),
+  stagedOnly: z.boolean().optional(),
+  fallbackProviderId: z.string().min(1).max(100).optional(),
+});
 const commitIdSchema = z.string().regex(/^[0-9a-f]{7,64}$/);
 export const sourceControlActionSchema = z.object({ root: z.string().min(1), action: z.enum(["sync", "pull", "pullRebase", "push", "fetch", "fetchPrune", "stageAll", "unstageAll", "discardAll", "undoLastCommit", "stash", "stashIncludeUntracked", "continueOperation", "abortOperation"] satisfies SourceControlAction[]) });
 export const sourceControlPathsSchema = z.object({ root: z.string().min(1), paths: z.array(z.string().min(1).max(4096)).min(1).max(5000) });

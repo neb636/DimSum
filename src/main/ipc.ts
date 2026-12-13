@@ -58,7 +58,7 @@ import {
 import type { FilesChangedEvent } from "../shared/models";
 import { AgentSessionManager } from "./agent-session-manager";
 import type { CommitMessages } from "./internal-ai/commit-message";
-import type { InternalAiService } from "./internal-ai/internal-ai-service";
+import { InternalAiProviderError, type InternalAiService } from "./internal-ai/internal-ai-service";
 import { generateSessionTitle } from "./internal-ai/session-title";
 import { loadState, saveState, saveStateNow } from "./persistence";
 import type { PromptAttachments } from "./prompt-attachments";
@@ -524,8 +524,8 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   handle(IPC.sourceControlIgnored, async (_event, input: unknown) =>
     workspace.sourceControl.ignored(await allowedRoot(workspaceRootSchema.parse(input).root)));
   handle(IPC.sourceControlGenerateCommitMessage, async (_event, input: unknown) => {
-    const { root, providerId, stagedOnly } = generateCommitMessageSchema.parse(input);
-    return workspace.commitMessages.generate(await allowedRoot(root), providerId, stagedOnly);
+    const { root, providerId, stagedOnly, fallbackProviderId } = generateCommitMessageSchema.parse(input);
+    return workspace.commitMessages.generate(await allowedRoot(root), providerId, stagedOnly, fallbackProviderId);
   });
   handle(IPC.ptyCreate, async (event, input: unknown) => {
     const options = ptyCreateOptionsSchema.parse(input);
@@ -564,9 +564,13 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     const parsed = agentPromptSchema.parse(input);
     return agentSessionManager.sendPrompt(parsed.sessionId, { prompt: parsed.prompt, intent: parsed.intent }, event.sender);
   });
-  handle(IPC.agentGenerateTitle, (_event, input) => {
-    const { draft, providerId } = generateSessionTitleSchema.parse(input);
-    return generateSessionTitle(internalAi, draft, providerId).catch(() => null);
+  handle(IPC.agentGenerateTitle, async (_event, input) => {
+    const { draft, providerId, fallbackProviderId } = generateSessionTitleSchema.parse(input);
+    try {
+      return { title: await generateSessionTitle(internalAi, draft, { providerId, fallbackProviderId }) };
+    } catch (error) {
+      return error instanceof InternalAiProviderError ? { title: null, providerFailed: true } : { title: null };
+    }
   });
   listen(IPC.agentInterrupt, (event, input: unknown) => {
     agentSessionManager.interrupt(agentSessionActionSchema.parse(input).sessionId, event.sender);

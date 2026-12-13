@@ -80,6 +80,7 @@ function merged(stored: Preferences | undefined): Preferences {
     automaticallyNameSessions: stored?.automaticallyNameSessions ?? defaultPreferences.automaticallyNameSessions,
     showPullRequests: stored?.showPullRequests ?? defaultPreferences.showPullRequests,
     disabledAgentProviders: stored?.disabledAgentProviders ?? defaultPreferences.disabledAgentProviders,
+    fallbackAgentProviderId: stored?.fallbackAgentProviderId,
   };
 }
 

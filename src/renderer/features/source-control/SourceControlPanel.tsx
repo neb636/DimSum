@@ -1,7 +1,7 @@
 import { useContextMenu } from "../../ui/ContextMenu";
 import { locationActions } from "../files/file-actions";
 import { useChoiceDialog } from "../../ui/ChoiceDialog";
-import { chosenDefaultCli, useDefaultCli } from "../settings/default-cli";
+import { enabledCliChoice, useDefaultCli } from "../settings/default-cli";
 import { useEffect, useRef, useState, type Key, type ReactNode } from "react";
 import {
   Button as AriaButton,
@@ -87,9 +87,11 @@ type CommitMode = "commit" | "push" | "sync" | "amend";
 
 /** Keyed by folder: a draft or a generation in progress belongs to the folder it started in. */
 function CommitArea({ root, status }: { root: string; status: SourceControlStatus }) {
-  const { current: cli } = useDefaultCli();
-  const { disabledAgentProviders } = usePreferences();
-  const chosenCli = chosenDefaultCli(useWorkbenchStore((state) => state.defaultAgentProviderId), disabledAgentProviders);
+  const { agents, current: cli } = useDefaultCli();
+  const { disabledAgentProviders, fallbackAgentProviderId } = usePreferences();
+  const chosenCli = enabledCliChoice(useWorkbenchStore((state) => state.defaultAgentProviderId), disabledAgentProviders);
+  const fallbackCli = enabledCliChoice(fallbackAgentProviderId, disabledAgentProviders);
+  const fallbackLabel = fallbackCli === cli?.id ? undefined : agents.find(({ id }) => id === fallbackCli)?.label;
   const { choose, dialog } = useChoiceDialog();
   const menu = useContextMenu("Commit");
   const busy = useSourceControlActivity((state) => Boolean(state[root]?.running));
@@ -121,7 +123,7 @@ function CommitArea({ root, status }: { root: string; status: SourceControlStatu
     if (typedByHand && await choose("Replace your commit message?", "The generated message will replace what you've typed.", ["Cancel", "Replace"]) !== "Replace") return;
     setGenerating(true); setError("");
     try {
-      const generated = await window.workbench.sourceControl.generateCommitMessage(root, chosenCli, stagedOnly);
+      const generated = await window.workbench.sourceControl.generateCommitMessage(root, chosenCli, stagedOnly, fallbackCli);
       lastGenerated.current = generated;
       setMessage(generated);
     } catch (e) { setError(errorMessage(e)); }
@@ -142,7 +144,7 @@ function CommitArea({ root, status }: { root: string; status: SourceControlStatu
       </TextField>
       <IconButton className={`commit-generate ${generating ? "is-generating" : ""}`} label={cli ? `Generate commit message with ${cli.label}` : "Generate commit message"} isDisabled={!count || generating || busy} onPress={() => void generate()}><SparkIcon size={14} /></IconButton>
     </div>
-    <p className="panel-note">AI generation sends {stagedOnly ? "staged" : "pending"} repository changes to {cli?.label ?? "the default CLI"}. Common credentials are filtered; review sensitive changes before generating.</p>
+    <p className="panel-note">AI generation sends {stagedOnly ? "staged" : "pending"} repository changes to {cli?.label ?? "the default CLI"}.{fallbackLabel && ` If that fails, ${fallbackLabel} receives the same changes.`} Common credentials are filtered; review sensitive changes before generating.</p>
     <div className="commit-row">
       <Button className="commit-button" isDisabled={!ready} onPress={() => setConfirming("commit")}><CheckIcon size={13} />Commit {what}</Button>
       {moreActions.length > 0 && menu.overflow(moreActions, "More commit", "wb-icon-button commit-more")}
@@ -163,7 +165,7 @@ function CommitArea({ root, status }: { root: string; status: SourceControlStatu
         </Dialog>
       </Modal>
     </ModalOverlay>
-    {error && <p role="alert" className="agent-error">{error}</p>}
+    {error && <p role="status" className="panel-note">{error}</p>}
   </div>;
 }
 

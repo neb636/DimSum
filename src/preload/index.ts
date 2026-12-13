@@ -243,7 +243,7 @@ const api: WorkbenchApi = {
     checkout: (root, branch) => ipcRenderer.invoke(IPC.sourceControlCheckout, { root, branch }),
     fileAt: (root, path, base) => ipcRenderer.invoke(IPC.sourceControlFileAt, { root, path, base }),
     ignored: (root) => ipcRenderer.invoke(IPC.sourceControlIgnored, { root }),
-    generateCommitMessage: (root, providerId, stagedOnly) => ipcRenderer.invoke(IPC.sourceControlGenerateCommitMessage, { root, providerId, stagedOnly }),
+    generateCommitMessage: (root, providerId, stagedOnly, fallbackProviderId) => ipcRenderer.invoke(IPC.sourceControlGenerateCommitMessage, { root, providerId, stagedOnly, fallbackProviderId }),
   },
   resources: {
     snapshot: () => ipcRenderer.invoke(IPC.resourcesSnapshot),
@@ -281,7 +281,7 @@ const api: WorkbenchApi = {
       ipcRenderer.invoke(IPC.agentCreate, options) as Promise<string>,
     sendPrompt: (sessionId, request) =>
       ipcRenderer.invoke(IPC.agentSendPrompt, { sessionId, ...request }),
-    generateTitle: (draft, providerId) => ipcRenderer.invoke(IPC.agentGenerateTitle, { draft, providerId }),
+    generateTitle: (draft, providerId, fallbackProviderId) => ipcRenderer.invoke(IPC.agentGenerateTitle, { draft, providerId, fallbackProviderId }),
     interrupt: (sessionId) => ipcRenderer.send(IPC.agentInterrupt, { sessionId }),
     terminate: (sessionId) => ipcRenderer.send(IPC.agentTerminate, { sessionId }),
     onEvent: (listener) => {

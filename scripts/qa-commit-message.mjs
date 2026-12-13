@@ -118,8 +118,8 @@ try {
 
   // A fourth identical request is refused without running the CLI, with no prompt since the text was generated.
   await generate.click();
-  await page.getByRole("alert").filter({ hasText: "already sent 3 times" }).waitFor();
-  assert.match(await page.getByRole("alert").filter({ hasText: "already sent" }).innerText(), /Try again in \d+ minutes?\./);
+  await page.getByRole("status").filter({ hasText: "already sent 3 times" }).waitFor();
+  assert.match(await page.getByRole("status").filter({ hasText: "already sent" }).innerText(), /Try again in \d+ minutes?\./);
   assert.equal(sent().length, 3);
   assert.equal(await box.inputValue(), "Add QA notes");
   await page.screenshot({ path: join(shots, "sidebar-limit.png") });
@@ -130,7 +130,11 @@ try {
   page.on("pageerror", (error) => errors.push(String(error)));
   await openSettings();
   await defaultCli().click();
+  await page.getByRole("option", { name: "Codex" }).click();
+  await defaultCli().click();
   await page.getByRole("option", { name: "Claude Code" }).click();
+  await page.getByRole("button", { name: /Fallback CLI/ }).click();
+  await page.getByRole("option", { name: "Codex", exact: true }).click();
   await page.getByRole("button", { name: "Done" }).click();
   const saved = () => JSON.parse(readFileSync(join(directory, "workbench-state.json"), "utf8")).defaultAgentProviderId;
   for (let i = 0; i < 40 && !saved(); i += 1) await new Promise((done) => setTimeout(done, 100));
@@ -140,6 +144,7 @@ try {
   page.on("pageerror", (error) => errors.push(String(error)));
   await openSettings();
   assert.match(await defaultCli().innerText(), /Claude Code/);
+  assert.match(await page.getByRole("button", { name: /Fallback CLI/ }).innerText(), /Codex/);
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Generate commit message with Claude Code" }).click();
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="Commit message"]')?.value === "Add QA notes");
@@ -148,11 +153,22 @@ try {
   assert.deepEqual(claudeRun.argv.slice(0, 2), ["-p", "--safe-mode"]);
   assert.equal(claudeRun.argv[claudeRun.argv.indexOf("--model") + 1], "haiku");
   assert.equal(claudeRun.argv[claudeRun.argv.indexOf("--effort") + 1], "medium");
+
+  await writeFile(join(repo, "tracked.txt"), "QA CLAUDE LIMIT\n");
+  await page.getByRole("textbox", { name: "Commit message" }).fill("");
+  await page.getByText("If that fails, Codex receives the same changes.", { exact: false }).waitFor();
+  await page.getByRole("button", { name: "Generate commit message with Claude Code" }).click();
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label="Commit message"]')?.value === "Add QA notes");
+  assert.equal(sent().length, 6);
+  const [limited, recovered] = sent().slice(4);
+  assert.equal(limited.argv[0], "-p");
+  assert.equal(recovered.argv[0], "exec");
+  assert.equal(limited.prompt, recovered.prompt);
   assert.deepEqual(errors, []);
   console.log(`Commit message QA passed. Screenshots: ${shots}`);
 } catch (error) {
   await page?.screenshot({ path: join(shots, "failure.png") }).catch(() => undefined);
-  console.error(`One-shot runs: ${sent().length}. Errors shown: ${await page?.locator(".agent-error").allInnerTexts().catch(() => "unknown")}`);
+  console.error(`One-shot runs: ${sent().length}. Status: ${await page?.getByRole("status").allInnerTexts().catch(() => "unknown")}`);
   throw error;
 } finally {
   await app?.close().catch(() => undefined);
