@@ -34,6 +34,8 @@ interface PackageRecord {
   /** The version in the folder, when it passed the checks and isn't the approved one. */
   candidate?: CheckedPackage;
   approved?: CheckedPackage;
+  /** What recordings and tests are about: the candidate, or else the approved version while the folder holds nothing that fails the checks. */
+  subject?: CheckedPackage;
   /** What the person allowed last, with its program's place: the approved version, or one whose program has moved since. */
   allowed?: { checked: CheckedPackage; program?: string };
 }
@@ -173,7 +175,7 @@ export class ExtensionPackages {
     await this.refresh();
     const record = this.records.get(folder);
     if (!record) throw new Error("There is no such extension.");
-    const checked = record.candidate ?? (record.listing.findings.length ? undefined : record.approved);
+    const { subject: checked } = record;
     return { record, checked, program: checked?.kind.program?.(checked.manifest).path };
   }
 
@@ -341,15 +343,16 @@ export class ExtensionPackages {
     const failure = this.failed.get(folder);
     const subject = candidate ?? (findings.length ? undefined : approved);
     const standing = subject && !approvedOnly ? await this.evidence.standing(folder, subject, subject.kind.program?.(subject.manifest).path) : undefined;
-    if (candidate) findings = standing?.verdict?.findings ?? [];
     const next: PackageListing["next"] = candidate ? unreviewedPackagesAllowed() ? "waiting-for-approval" : candidateState(standing) : findings.length ? "draft" : undefined;
+    // With nothing wrong in the checks, what the tests found: also in the approved version, whose program may have changed.
+    if (subject) findings = standing?.verdict?.findings ?? [];
     const state: PackageState = !approved ? next ?? "draft"
       : !unreviewedPackagesAllowed() ? "needs-review"
       : !on ? "off" : this.running.has(folder) ? "on" : failure?.stopped ? "stopped" : "failed";
     const shown = approved ?? candidate;
     const error = approved ? state === "failed" || state === "stopped" ? failure?.error : undefined : problem;
     return {
-      approved, candidate, allowed,
+      approved, candidate, allowed, subject,
       listing: {
         id, folder, title: shown?.manifest.name ?? title ?? folder, state, findings,
         ...(shown ? { kind: shown.kind.label } : {}), ...(shown?.manifest.icon ? { icon: shown.manifest.icon } : {}),

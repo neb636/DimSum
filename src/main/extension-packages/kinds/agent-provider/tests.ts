@@ -148,12 +148,20 @@ export async function testLogic({ manifest, recordings, load }: TestRun<AgentPro
 
     // T7: after a thousand answers, against a sandbox that has given none.
     const sample = [...labelled.map(({ screen }) => screen), ...[...screens.values()].flatMap((all) => all.filter((_, index) => index % Math.ceil(all.length / 8) === 0))];
-    for (let index = 0; sample.length && logic.asked < SEASONED && logic.silent < SILENT; index++) await logic.read(sample[index % sample.length]!);
-    if (logic.silent < SILENT) {
+    // One that stops answering on the way there fails as well: every problem until here was found by its own test.
+    let silenced: string | undefined;
+    for (let index = 0; sample.length && logic.asked < SEASONED && logic.silent < SILENT && silenced === undefined; index++) {
+      const read = await logic.read(sample[index % sample.length]!);
+      if ("problem" in read) silenced = read.problem;
+    }
+    if (silenced !== undefined) findings.add("T7", `After ${logic.asked} questions the logic gave no answer: ${silenced}`);
+    else if (logic.silent < SILENT) {
       const fresh = new Logic(load, planning);
       try {
         for (const screen of sample) {
           const [old, young] = [await logic.read(screen), await fresh.read(screen)];
+          const problem = "problem" in old ? old.problem : "problem" in young ? young.problem : undefined;
+          if (problem !== undefined) { findings.add("T7", `After ${logic.asked} questions the logic gave no answer: ${problem}`); break; }
           if ("answer" in old && "answer" in young && JSON.stringify(old.answer) !== JSON.stringify(young.answer)) {
             findings.add("T7", `The same screen got "${said(young.answer)}" from a new sandbox and "${said(old.answer)}" after ${SEASONED} others. An answer may only depend on the screen.`);
             break;

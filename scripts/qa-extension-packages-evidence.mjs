@@ -331,6 +331,13 @@ try {
   await finds("T5", /was read as "waiting-for-input/, ["  // The placeholder is dim", '  if (/Do you trust/.test(editor.text)) return { activity: "waiting-for-input", input: "unavailable", rule: "words", reason: "Asks." };\n  // The placeholder is dim']);
   await finds("T6", /without the row of its prompt: the logic says that a prompt may be sent/, ['  if (!editor || screen', '  if (!editor && footer.test(last)) return { activity: "ready", input: "empty", rule: "footer", reason: "Ready." };\n  if (!editor || screen']);
   await finds("T7", /An answer may only depend on the screen/, ["function detect(screen: Screen): ScreenAnswer {", "let count = 0;\nfunction detect(screen: Screen): ScreenAnswer {\n  if (++count > 900) return { activity: \"unknown\", input: \"unavailable\", rule: \"tired\", reason: \"Tired.\" };"]);
+// Logic that stops answering only once T1 to T6 are through. When that is depends on how many frames were recorded.
+  for (let limit = 900; ; limit += 50) {
+    await logic(["function detect(screen: Screen): ScreenAnswer {", `let count = 0;\nfunction detect(screen: Screen): ScreenAnswer {\n  if (++count > ${limit}) throw new Error("tired");`]);
+    ({ findings } = await failures());
+    assert.ok(findings.length, `logic that fails after ${limit} screens never fails a test`);
+    if (findings.every(({ check, message }) => check === "T7" && /the logic gave no answer: detect threw: Error: tired/.test(message))) break;
+  }
   await finds("T2", /parseModels found no model/, [".filter((parts) => parts.length === 2)", ".filter((parts) => parts.length === 5)"]);
   await finds("T2", /The mode has to be readable/, ['footer.exec(lastLine(screen))?.[1] ?? "unknown"', '(footer.exec(lastLine(screen))?.[1] ?? "unknown").replace("code", "unknown")']);
   await logic();
@@ -445,6 +452,14 @@ try {
   assert.match(question.detail, /Sends 4 prompts/);
   assert.match(question.detail, /You asked for it\./);
   await until(async () => (await provider()).note === undefined && (await provider()).recordAgain === undefined, "the note to go");
+  // The approved version is tested like any other: what a new recording shows is said, though it goes on running.
+  env = await resumed();
+  await behave({ version: "4.0.0", words: "unheard" });
+  await person(extension("record", "permission"));
+  state = await failures();
+  assert.deepEqual([state.code, state.status, state.next], [1, "on", undefined]);
+  assert.ok(state.findings.some(({ check }) => check === "T8"), JSON.stringify(state));
+  assert.ok((await listing()).findings.some(({ check }) => check === "T8"));
 
   assert.deepEqual(errors, []);
   console.log(`Extension evidence QA passed. Screenshots: ${shots}`);
