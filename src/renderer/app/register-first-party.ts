@@ -41,7 +41,7 @@ import { openSettings } from "../features/settings/settings-dialog";
 import { extensions } from "../features/extensions/register-extensions";
 import { activateExtension } from "../extensions/host";
 import { publishWorkbenchEvents } from "./workbench-events";
-import { closeWorkspace, registerWorktrees, supportsWorktrees } from "../features/worktrees/worktrees";
+import { closeViews, closeWorkspace, registerWorktrees, supportsWorktrees } from "../features/worktrees/worktrees";
 import { defineExtension, guard, maxLength, nativeCommand, secrets, type ExtensionDefinition } from "@dimsum/sdk";
 import { BranchIcon, CommitIcon, FileIcon, FilesIcon, TerminalIcon } from "../ui/icons";
 
@@ -207,12 +207,8 @@ const workbench = defineExtension({
       if (!workspace) return;
       const worktrees = workspaces.filter((item) => item.parentId === workspaceId);
       if (!await confirmDestructive(workspaceRemoveConfirmation(workspace, worktrees))) return;
-      for (const owner of [...worktrees, workspace]) {
-        for (const view of owner.views) {
-          // Already confirmed for the whole workspace; a tab kept open (unsaved edits the person chose not to lose) keeps the workspace too.
-          if (!await services.commands.execute<boolean>("view.close", { workspaceId: owner.id, viewId: view.id, confirmed: true })) return;
-        }
-      }
+      // A tab kept open (unsaved edits the person chose not to lose) keeps the workspace too.
+      if (await closeViews(workspaceId)) return;
       closeWorkspace(workspaceId);
     });
     ctx.commands.register<{ workspaceId: string; viewType: string }>("view.create", ({ workspaceId, viewType }) => {

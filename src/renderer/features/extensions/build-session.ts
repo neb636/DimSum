@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import type { AgentViewState } from "../../../shared/models";
 import { APP_DIR, EXTENSIONS_DIR } from "../../../shared/app-identity";
 import type { PackageListing, PreparedBuild } from "../../../shared/extension-packages";
-import { isViewDirty } from "../../core/dirty-views";
 import { useAgentRuntimes } from "../../core/agent-runtimes";
 import { services } from "../../core/services";
 import { useWorkbenchStore } from "../../state/workbench-store";
@@ -10,7 +9,7 @@ import { confirmDestructive } from "../../ui/confirm";
 import { useComposerFocus } from "../agent/send-selection";
 import { patchComposer } from "../agent/composer-state";
 import { useSettingsDialog } from "../settings/settings-dialog";
-import { closeWorkspace } from "../worktrees/worktrees";
+import { closeViews, closeWorkspace } from "../worktrees/worktrees";
 
 /**
  * Shows the session that builds a package, with the prompt in its composer. Nothing is sent and no CLI starts: that is the
@@ -56,9 +55,8 @@ export async function removePackage({ folder, title }: PackageListing, icon: Rea
     subject: { icon, name: title, detail: `~/${APP_DIR}/${EXTENSIONS_DIR}/${folder}` },
   })) return;
   const workspace = useWorkbenchStore.getState().workspaces.find((item) => item.path === path);
-  // Before the folder goes, and files with unsaved changes first: they ask about them, and a no there keeps everything.
-  const views = [...workspace?.views ?? []].sort((a, b) => Number(isViewDirty(b.id)) - Number(isViewDirty(a.id)));
-  for (const { id: viewId } of views) if (!await services.commands.execute<boolean>("view.close", { workspaceId: workspace!.id, viewId, confirmed: true })) return;
+  // Before the folder goes. A tab the person keeps open keeps the extension too.
+  if (workspace && await closeViews(workspace.id)) return;
   await window.workbench.packages.remove(folder);
   if (workspace) closeWorkspace(workspace.id);
 }

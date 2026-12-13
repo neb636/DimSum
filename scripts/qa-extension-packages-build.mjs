@@ -367,14 +367,35 @@ try {
   await shot("75-actions");
   await page.getByRole("menuitem", { name: "Show in Finder" }).click();
   await until(async () => (await shelled()).length === 1, "Finder");
-  // A file with unsaved changes asks first, and a no keeps the package, its file and its sessions.
+  // Files with unsaved changes ask first, also one in a worktree of the folder. A no keeps the package, its files and its sessions.
   await closeSettings();
-  await button("Show side panel").click();
-  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
-  await page.getByRole("complementary", { name: "Side panels" }).getByText("NOTES.md", { exact: true }).dblclick();
-  await page.locator(".cm-content").click();
-  await page.keyboard.type("Unsaved. ");
-  await button("Hide side panel").click();
+  const editNotes = async () => {
+    await button("Show side panel").click();
+    await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
+    await page.getByRole("complementary", { name: "Side panels" }).getByText("NOTES.md", { exact: true }).dblclick();
+    await page.locator(".cm-content").click();
+    await page.keyboard.type("Unsaved. ");
+    await button("Hide side panel").click();
+  };
+  const git = (...args) => started("git", ["-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: folder });
+  await git("init", "--quiet");
+  await git("add", "NOTES.md");
+  await git("commit", "--quiet", "-m", "Notes");
+  await git("worktree", "add", "--quiet", "-b", "side", join(profile, "side"));
+  // Whether a folder is a repository is looked up once per run of the app.
+  assert.deepEqual(await shelled(), [["show", folder]]);
+  console.log(`dialogs: ${JSON.stringify((await asked()).map(({ message }) => message), null, 1)}`);
+  await app.close();
+  await launch();
+  await until(async () => (await listing())?.state === "on", "the extension to be on after a restart");
+  await tab(NAME).click();
+  await editNotes();
+  const packageRow = page.getByRole("treegrid", { name: "Workspaces" }).getByRole("row").filter({ has: page.getByText(NAME, { exact: true }) }).first();
+  await packageRow.hover();
+  await packageRow.getByRole("button", { name: "New worktree" }).click();
+  await page.getByRole("button", { name: "Open side", exact: true }).click();
+  await page.getByRole("dialog", { name: /New worktree/ }).waitFor({ state: "detached" });
+  await editNotes();
   const answerConfirm = (yes) => page.evaluate((answer) => { window.qaConfirms = []; window.confirm = (text) => { window.qaConfirms.push(text); return answer; }; }, yes);
   const questions = () => page.evaluate(() => window.qaConfirms);
   await answerConfirm(false);
@@ -391,19 +412,19 @@ try {
   assert.match((await questions())[0], /NOTES\.md has unsaved changes/);
   await page.waitForTimeout(500);
   assert.equal((await listing()).state, "on");
-  assert.equal((await shelled()).length, 1, "nothing went to the Trash");
+  assert.deepEqual(await shelled(), [], "nothing went to the Trash");
   await closeSettings();
   assert.equal(await tab("Build Tidepool CLI").count(), 2, "the sessions are still there");
   await answerConfirm(true);
   await removing();
   await page.getByRole("button", { name: "Move to Trash" }).click();
   await until(async () => await listing() === undefined, "the package to go");
-  assert.deepEqual(await shelled(), [["show", folder], ["trash", folder]]);
+  assert.equal((await questions()).length, 2, "both files asked");
+  assert.deepEqual(await shelled(), [["trash", folder]]);
   await until(async () => (await page.evaluate(() => window.workbench.agent.providers())).every(({ id }) => id !== ID), "its provider to go");
   await closeSettings();
   await until(async () => await tab(NAME).count() === 0, "its workspace to close");
   await shot("77-removed");
-  console.log(`dialogs: ${JSON.stringify((await asked()).map(({ message }) => message), null, 1)}`);
   assert.deepEqual(errors, []);
   console.log("Building an extension from the app: all checks passed.");
 } catch (error) {

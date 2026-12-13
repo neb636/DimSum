@@ -5,6 +5,7 @@ import type { AgentViewState, ExistingWorktree, SavedConversation, Workspace } f
 import { isFilesWorkspace } from "../../../shared/files-workspace";
 import { repositoryOf } from "../../../shared/workspace-tree";
 import { services } from "../../core/services";
+import { isViewDirty } from "../../core/dirty-views";
 import { reloadConfig } from "../../core/config-layers";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { useAgentRuntimes } from "../../core/agent-runtimes";
@@ -173,18 +174,26 @@ export async function removeWorktree(repositoryId: string, path: string, force: 
   const repository = repositoryFor(repositoryId);
   const open = workspaceAt(repository.id, path);
   if (open) {
-    // Removing a workspace takes the worktrees listed under it along, so their tabs close too.
-    const owners = [...useWorkbenchStore.getState().workspaces.filter((item) => item.parentId === open.id), open];
-    for (const owner of owners) {
-      for (const view of owner.views) {
-        if (!await services.commands.execute<boolean>("view.close", { workspaceId: owner.id, viewId: view.id, confirmed: true })) {
-          throw new Error(`A tab in ${owner.name} was kept open.`);
-        }
-      }
-    }
+    const kept = await closeViews(open.id);
+    if (kept) throw new Error(`A tab in ${kept.name} was kept open.`);
     useWorkbenchStore.getState().removeWorkspace(open.id);
   }
   await window.workbench.sourceControl.removeWorktree(repository.path, path, force);
+}
+
+/**
+ * Closes every tab of a workspace and of the worktrees listed under it, which go when it does. The person has already
+ * confirmed that. Files with unsaved changes still ask, and before anything else closes: a no to the first keeps it all.
+ * Resolves with the workspace whose tab was kept open.
+ */
+export async function closeViews(workspaceId: string): Promise<Workspace | undefined> {
+  const { workspaces } = useWorkbenchStore.getState();
+  const owners = [...workspaces.filter((item) => item.parentId === workspaceId), ...workspaces.filter((item) => item.id === workspaceId)];
+  const tabs = owners.flatMap((owner) => owner.views.map((view) => ({ owner, viewId: view.id })))
+    .sort((a, b) => Number(isViewDirty(b.viewId)) - Number(isViewDirty(a.viewId)));
+  for (const { owner, viewId } of tabs) {
+    if (!await services.commands.execute<boolean>("view.close", { workspaceId: owner.id, viewId, confirmed: true })) return owner;
+  }
 }
 
 /**
