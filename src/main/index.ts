@@ -27,6 +27,7 @@ import { PromptAttachments, THUMBNAIL_SIDE } from "./prompt-attachments";
 import { PtyManager } from "./pty-manager";
 import { ResourceMonitor } from "./resource-monitor";
 import { adoptLoginShellPath, forgetLaunchingTerminal } from "./shell-environment";
+import { APP_NAME } from "../shared/app-identity";
 import { IPC } from "../shared/ipc";
 import type { MenuCommand } from "../shared/models";
 import { SourceControlService } from "./source-control/source-control-provider";
@@ -34,6 +35,9 @@ import { WorkspaceFiles, WorkspaceRoots } from "./workspace-files";
 import { FilePreviews } from "./file-previews";
 import { createAiUsage, registerAiUsage } from "./ai-usage";
 import { registerDimsum } from "./extensions";
+import { PageApprovals } from "./extensions/page-approvals";
+import { ExtensionPackages, extensionStoreFolder } from "./extension-packages";
+import { Seal } from "./extension-packages/seal";
 import { registerQuickCommands } from "./quick-commands";
 import { registerSecrets } from "./secrets";
 import { SecretStore } from "./secrets/secret-store";
@@ -61,6 +65,15 @@ const attachments = new PromptAttachments(() => path.join(app.getPath("userData"
  * process (`scripts/harden-package.mjs`).
  */
 export const agentProviders = new AgentProviderRegistry([new ClaudeAgentProvider(), new CodexAgentProvider(), new CopilotAgentProvider(), new OpenCodeAgentProvider()]);
+/** What the person allowed is sealed with one key, for extension packages and for their own page extensions. */
+const approvalSeal = new Seal(() => path.join(app.getPath("userData"), "approval-key"));
+const pageApprovals = new PageApprovals(() => path.join(app.getPath("userData"), "page-extension-approvals.json"), approvalSeal);
+/** Exported for QA as `agentProviders` is: it adds a kind of package that only QA has. */
+export const extensionPackages = new ExtensionPackages({
+  folder: extensionStoreFolder, seal: approvalSeal,
+  // The names of what ships with the app, and the first part of their ids, which is what people call them.
+  reservedNames: () => [APP_NAME, ...agentProviders.list().filter((provider) => agentProviders.sourceOf(provider) === "builtin").flatMap((provider) => [provider.label, provider.id.split(".")[0]!])],
+});
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);
 // `dimsum` in agent sessions: answered once the tasks it reaches exist.
@@ -98,6 +111,7 @@ const workspaceServices = {
   sourceControl,
   commitMessages: new CommitMessages(sourceControl, internalAi),
   reviews: new ReviewService([new GitHubReviewProvider()], sourceControl),
+  conversationsUnknown: () => extensionPackages.anySilent(),
 };
 
 /**
@@ -248,6 +262,9 @@ function showWindow(): void {
   app.focus({ steal: true });
 }
 
+/** How long the window waits for approved extension packages to start. */
+const PACKAGES_START_MS = 5_000;
+
 app.whenReady().then(async () => {
   await fs.mkdir(app.getPath("userData"), { recursive: true, mode: 0o700 });
   await fs.chmod(app.getPath("userData"), 0o700);
@@ -274,7 +291,7 @@ app.whenReady().then(async () => {
   });
   registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders, internalAi, [tasks.service, tasks.services]);
   registerAiUsage(aiUsage);
-  registerDimsum(roots);
+  registerDimsum(roots, extensionPackages, pageApprovals);
   registerQuickCommands({ showWindow });
   // The page says when it listens for files to open; anything that arrived before then is delivered at that point.
   ipcMain.on(IPC.openFiles, (event) => {
@@ -285,6 +302,8 @@ app.whenReady().then(async () => {
   addMenuItems();
   addFileMenuItems();
   nativeTheme.themeSource = await savedTheme();
+  // The window finds approved packages running. One that hangs, or a key store that waits for the person, doesn't keep it shut.
+  await Promise.race([extensionPackages.start().catch((error: unknown) => { console.error("Extension packages failed to start:", error); }), new Promise((done) => setTimeout(done, PACKAGES_START_MS))]);
   createWindow();
   void openFiles(commandLineFiles(process.argv));
   const announceProviders = () => {

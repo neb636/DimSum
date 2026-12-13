@@ -4,18 +4,21 @@ import { useWorkbenchStore } from "../../state/workbench-store";
 import { FolderIcon, LayersIcon, PuzzleIcon } from "../../ui/icons";
 import { SettingsCard } from "../settings/settings-ui";
 import { useExtensionGroups } from "./extension-groups";
-import { BuiltinRow, ExtensionRow, TrustNotice } from "./extension-rows";
+import { BuiltinRow, ExtensionRow, PackageRow, TrustNotice } from "./extension-rows";
 
 /** Settings › Extensions: everything that adds to DimSum, wherever it comes from, with a switch for what can be turned off. */
 export function ExtensionsSettings({ workspaceId }: { workspaceId: string }) {
   const workspace = useWorkbenchStore((state) => state.workspaces.find((item) => item.id === workspaceId));
-  const { user, own, builtins } = useExtensionGroups(workspace);
+  const { user, packages, own, builtins } = useExtensionGroups(workspace);
   const [problem, setProblem] = useState("");
   const icon = <PuzzleIcon size={15} />;
   return <div className="settings-stack extension-settings">
     {problem && <p className="agent-error" role="alert">{problem}</p>}
-    <SettingsCard title="Yours, everywhere" description={`From ~/${APP_DIR}/${EXTENSIONS_DIR}. They run in every workspace.`} icon={<PuzzleIcon size={15} />}>
-      {user.length ? <ul className="extension-list" aria-label="Yours, everywhere">{user.map((item) => <ExtensionRow key={item.key} item={item} icon={icon} onProblem={setProblem} />)}</ul>
+    <SettingsCard title="Yours, everywhere" description={`From ~/${APP_DIR}/${EXTENSIONS_DIR}. They run in every workspace, once you allow them, and ask again when they change.`} icon={<PuzzleIcon size={15} />}>
+      {user.length || packages.length ? <ul className="extension-list" aria-label="Yours, everywhere">
+        {packages.map((item) => <PackageRow key={item.id} item={item} icon={icon} onProblem={setProblem} />)}
+        {user.map((item) => <ExtensionRow key={item.key} item={item} icon={icon} onProblem={setProblem} />)}
+      </ul>
         : <p className="settings-row-help">You have none yet.</p>}
     </SettingsCard>
     {workspace && own && <SettingsCard title={`In ${workspace.name}`} description={`From this workspace's ${APP_DIR}/${EXTENSIONS_DIR}. They run only here, once you trust the workspace.`} icon={<FolderIcon size={15} />}>

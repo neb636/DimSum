@@ -21,4 +21,4 @@ Otherwise trust in DimSum doesn't change what the agent CLIs may do. Their appro
 
 **Settings ▸ General ▸ Reset workspace execution trust** forgets every workspace you have trusted and stops their workspace extensions. Running agent sessions keep their own permissions, and folders already marked as trusted for Claude Code stay trusted there. DimSum asks again the next time it needs trust.
 
-Your own extensions in `~/.dimsum/extensions/` don't need trust, because they are yours. See [Extensions](/extend/).
+Your own extensions in `~/.dimsum/extensions/` don't depend on a workspace's trust. DimSum asks you to allow each one, and asks again when it changes. See [Allowing your own extensions](/extend/#allowing-your-own-extensions).

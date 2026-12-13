@@ -69,6 +69,6 @@ See [Personas and instructions](/guide/personas-instructions#instructions).
 
 ## Extensions
 
-Everything that adds to DimSum, in three groups: **Yours, everywhere** (from `~/.dimsum/extensions`), the active workspace's own, and **Built in**. Each of the first two kinds shows whether it is running, off, failed (with the error) or waiting for you to [trust the workspace](/guide/trust), and has a switch. Built-in ones are always on. The [Extensions panel](/extend/#the-extensions-panel) has the same switches, and creates new extensions.
+Everything that adds to DimSum, in three groups: **Yours, everywhere** (from `~/.dimsum/extensions`), the active workspace's own, and **Built in**. Each of the first two kinds shows whether it is running, off, failed (with the error) or waiting for you, and has a switch. The workspace's wait until you [trust the workspace](/guide/trust). Your own wait until you [allow them](/extend/#allowing-your-own-extensions) with **Allow…**, and again when they change, unless **Develop** is on. Built-in ones are always on. The [Extensions panel](/extend/#the-extensions-panel) has the same switches, and creates new extensions.
 
 Off here means the extension isn't loaded. That differs from [AI providers](#ai-providers), where off means a harness isn't offered for new sessions.

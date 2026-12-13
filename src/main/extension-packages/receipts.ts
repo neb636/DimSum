@@ -1,0 +1,51 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { SealedFile, type Seal } from "./seal";
+
+const receiptSchema = z.strictObject({
+  version: z.literal(1),
+  /** The package's folder name. */
+  package: z.string(),
+  /** The copy that was approved. */
+  digest: z.string().regex(/^[0-9a-f]{64}$/),
+  kind: z.string(),
+  /** The version of the kind's rules it was judged by. */
+  rules: z.number().int(),
+  approvedAt: z.string(),
+});
+/** That the person approved one version of one package. Milestone 5 adds the review it needs before it can be turned on. */
+export type Receipt = z.infer<typeof receiptSchema>;
+
+const RECEIPT_FILE = "receipt.json";
+
+/** The receipts, each beside the copies it speaks for: `<store>/<package>/receipt.json`. */
+export class Receipts {
+  constructor(private readonly store: () => string, private readonly seal: Seal) {}
+
+  private file(name: string): SealedFile<Receipt> {
+    return new SealedFile(this.seal, path.join(this.store(), name, RECEIPT_FILE), `package-receipt:${name}`, receiptSchema);
+  }
+
+  async read(name: string): Promise<Receipt | undefined> {
+    const receipt = await this.file(name).read();
+    return receipt?.package === name ? receipt : undefined;
+  }
+
+  write(receipt: Receipt): Promise<void> {
+    return this.file(receipt.package).write(receipt);
+  }
+
+  /** Whether there is a receipt at all, even one that doesn't count now. */
+  exists(name: string): Promise<boolean> {
+    return fs.lstat(path.join(this.store(), name, RECEIPT_FILE)).then(() => true, (error: NodeJS.ErrnoException) => error.code !== "ENOENT");
+  }
+
+  /** The packages that were ever approved here, whether or not their receipt still counts. Throws when it can't tell. */
+  async known(): Promise<string[]> {
+    const entries = await fs.readdir(this.store(), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return []; throw error; });
+    const names = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    const found = await Promise.all(names.map((name) => this.exists(name)));
+    return names.filter((_, index) => found[index]);
+  }
+}

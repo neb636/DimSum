@@ -8,7 +8,7 @@ import { reloadExtensions } from "../../extensions/workspace-extensions";
 import { Button, IconButton } from "../../ui/controls";
 import { PlusIcon, RefreshIcon } from "../../ui/icons";
 import { useExtensionGroups } from "./extension-groups";
-import { BuiltinRow, ExtensionRow, TrustNotice } from "./extension-rows";
+import { BuiltinRow, ExtensionRow, PackageRow, TrustNotice } from "./extension-rows";
 
 /** A starter extension in this workspace, then an agent session ready to build on it. */
 function NewExtension({ root, workspaceId, onDone }: { root: string; workspaceId: string; onDone: () => void }) {
@@ -33,7 +33,7 @@ function NewExtension({ root, workspaceId, onDone }: { root: string; workspaceId
 
 /** Every extension that applies to this workspace: its own (checked in), the person's own, and the built-in ones. */
 export function ExtensionsPanel({ workspace }: PanelProps) {
-  const { user, own, builtins } = useExtensionGroups(workspace);
+  const { user, packages, own, builtins } = useExtensionGroups(workspace);
   const [creating, setCreating] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -54,9 +54,11 @@ export function ExtensionsPanel({ workspace }: PanelProps) {
         : <p className="panel-empty">Add a folder to {APP_DIR}/{EXTENSIONS_DIR} with an index.tsx to give this workspace its own views and panels.</p>}
     </section>}
     <section className="panel-section" aria-label="Yours, everywhere">
-      <div className="panel-section-header"><span>Yours, everywhere</span><span className="count-badge">{user.length}</span></div>
-      {user.length ? <ul className="extension-list">{user.map((item) => <ExtensionRow key={item.key} item={item} onProblem={setProblem} />)}</ul>
-        : <p className="panel-empty">Extensions in ~/{APP_DIR}/{EXTENSIONS_DIR} run in every workspace.</p>}
+      <div className="panel-section-header"><span>Yours, everywhere</span><span className="count-badge">{user.length + packages.length}</span></div>
+      {user.length || packages.length ? <ul className="extension-list">
+        {packages.map((item) => <PackageRow key={item.id} item={item} onProblem={setProblem} />)}
+        {user.map((item) => <ExtensionRow key={item.key} item={item} onProblem={setProblem} />)}
+      </ul> : <p className="panel-empty">Extensions in ~/{APP_DIR}/{EXTENSIONS_DIR} run in every workspace, once you allow them.</p>}
     </section>
     <section className="panel-section" aria-label="Built in">
       <div className="panel-section-header"><span>Built in</span><span className="count-badge">{builtins.length}</span></div>

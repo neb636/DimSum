@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PackageFinding, PackageListing, PackageState } from "./extension-packages";
 import { repoInstructionsFileSchema } from "./schemas";
 import { tasksFileSchema } from "./tasks";
 
@@ -18,6 +19,11 @@ export const DIMSUM_IPC = {
   extensionsTrust: "dimsum:extensions-trust",
   extensionsScaffold: "dimsum:extensions-scaffold",
   extensionsStatus: "dimsum:extensions-status",
+  extensionsRequestApproval: "dimsum:extensions-request-approval",
+  extensionsDevelop: "dimsum:extensions-develop",
+  packagesList: "dimsum:packages-list",
+  packagesRequestApproval: "dimsum:packages-request-approval",
+  packagesChanged: "dimsum:packages-changed",
 } as const;
 
 export type ConfigScope = "user" | "workspace" | "local";
@@ -78,24 +84,34 @@ export interface ExtensionListing {
   root?: string;
   /** The entry file, relative to its layer folder (`extensions/<name>/index.tsx`). */
   entry: string;
-  /** Workspace extensions run only in a workspace the person trusts; user extensions always may. */
+  /** Workspace extensions run only in a workspace the person trusts. A user extension is approved by its contents instead, when it is loaded. */
   trusted: boolean;
+  /** A user extension whose edits run without asking, until the app closes. */
+  developing?: true;
 }
 
+/** A user extension the person hasn't allowed as it is now: never allowed, or changed since. */
+export type ApprovalNeeded = "new" | "changed";
 /** `inputs`: the files the bundle was built from, relative to the workspace (or `~/.dimsum`), with `/` separators. */
-export type ExtensionLoadResult = { ok: true; url: string; inputs: string[] } | { ok: false; error: string };
+export type ExtensionLoadResult = { ok: true; url: string; inputs: string[] } | { ok: false; error: string; approval?: ApprovalNeeded };
 
 export const extensionsListSchema = z.object({ root: z.string().optional() });
 export const extensionLoadSchema = z.object({ id: z.string().regex(/^(user|workspace):[A-Za-z0-9][A-Za-z0-9._-]*$/), root: z.string().optional() });
-export const EXTENSION_STATUSES = ["running", "failed", "waiting-for-trust", "disabled"] as const;
+export const userExtensionSchema = z.object({ id: z.string().regex(/^user:[A-Za-z0-9][A-Za-z0-9._-]*$/) });
+export const extensionDevelopSchema = userExtensionSchema.extend({ on: z.boolean() });
+export const EXTENSION_STATUSES = ["running", "failed", "waiting-for-trust", "waiting-for-approval", "disabled"] as const;
 /** What an extension is doing, as written to its `.status.json` (the file adds `at`, the time of the report). */
 export interface ExtensionStatusReport { status: (typeof EXTENSION_STATUSES)[number]; error?: string; stack?: string }
+/** The same file in a package's folder, written by the main process: its state, and what to fix. */
+export interface PackageStatusReport { status: PackageState; next?: PackageListing["next"]; findings?: PackageFinding[]; error?: string }
 export const extensionStatusSchema = extensionLoadSchema.extend({
   status: z.enum(EXTENSION_STATUSES),
   error: z.string().max(10_000).optional(),
   stack: z.string().max(20_000).optional(),
 });
 export const extensionNameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "Use lowercase letters, digits and dashes.");
+/** A package is named by its folder. Any name the listing has may be asked about; what isn't a package is refused there. */
+export const packageRequestSchema = z.object({ folder: z.string().max(255) });
 export const extensionScaffoldSchema = z.object({ root: z.string(), name: extensionNameSchema });
 
 export interface DimsumApi {
@@ -112,9 +128,21 @@ export interface DimsumApi {
     load: (id: string, root?: string) => Promise<ExtensionLoadResult>;
     /** Asks the person to trust the workspace's programs and extensions. Rejects when they decline. */
     trust: (root: string) => Promise<void>;
+    /** Has the main process ask the person to allow a user extension as it is now. False when they decline. */
+    requestApproval: (id: string) => Promise<boolean>;
+    /** Lets a user extension's edits run as they are saved, until the app closes: asks the person first. Resolves with whether it is on. */
+    develop: (id: string, on: boolean) => Promise<boolean>;
     /** Creates `.dimsum/extensions/<name>/` with a starter extension, its types, and the guide for agents. */
     scaffold: (root: string, name: string) => Promise<{ entry: string }>;
     /** Writes the extension's `.status.json` so an agent editing it can see whether it runs. Does nothing if its folder is gone. */
     reportStatus: (id: string, root: string | undefined, report: ExtensionStatusReport) => Promise<void>;
+  };
+  /** Extension packages in `~/.dimsum/extensions/`. The main process decides everything about them. */
+  packages: {
+    list: () => Promise<PackageListing[]>;
+    /** Has the main process ask the person to allow the package as it is now. False when they decline. */
+    requestApproval: (folder: string) => Promise<boolean>;
+    /** Hears every change of the list. Returns unsubscribe. */
+    onChanged: (listener: (packages: PackageListing[]) => void) => () => void;
   };
 }

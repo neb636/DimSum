@@ -1,30 +1,77 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Switch } from "react-aria-components";
-import { APP_DIR, EXTENSIONS_DIR } from "../../../shared/app-identity";
+import { APP_DIR, APP_NAME, EXTENSIONS_DIR } from "../../../shared/app-identity";
+import type { PackageFinding, PackageListing } from "../../../shared/extension-packages";
 import type { Workspace } from "../../../shared/models";
 import { errorMessage } from "../../core/errors";
 import { useActiveExtensions, type ExtensionRecord } from "../../extensions/host";
-import { setExtensionEnabled, trustWorkspaceExtensions, type InstalledExtension } from "../../extensions/workspace-extensions";
+import { allowExtension, developExtension, setExtensionEnabled, trustWorkspaceExtensions, type InstalledExtension } from "../../extensions/workspace-extensions";
 import { Button } from "../../ui/controls";
+import { providerMark } from "../agent/provider-mark";
 
 const STATE_LABEL: Record<InstalledExtension["state"], string> = {
-  "needs-trust": "Waiting for trust", disabled: "Off", loading: "Starting…", active: "Running", failed: "Failed",
+  "needs-trust": "Waiting for trust", "needs-approval": "Waiting for you to allow it", disabled: "Off", loading: "Starting…", active: "Running", failed: "Failed",
 };
+const stateLabel = ({ state, approval }: InstalledExtension) => approval !== "changed" ? STATE_LABEL[state]
+  : state === "active" ? "Running the version you allowed. It has changed since" : "Changed. Waiting for you to allow it";
 
-/** One installed extension: its name, what it is doing, and its switch. `onProblem` hears why a switch couldn't be saved. */
+/** Runs an action on an extension and tells `onProblem` why it failed, or that the last problem is over. */
+const attempt = (run: () => Promise<string | undefined | void>, onProblem: (problem: string) => void) =>
+  void run().then((failure) => onProblem(failure || ""), (error: unknown) => onProblem(errorMessage(error)));
+
+function OnSwitch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return <Switch className="instruction-row-switch" aria-label={`${label} on`} isSelected={on} onChange={onChange}>
+    <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
+  </Switch>;
+}
+
+/** One installed extension: its name, what it is doing, and its switch. `onProblem` hears why an action failed. */
 export function ExtensionRow({ item, icon, onProblem }: { item: InstalledExtension; icon?: ReactNode; onProblem: (problem: string) => void }) {
   const title = useActiveExtensions((state) => state.records[item.key]?.title) ?? item.name;
-  const toggle = (on: boolean) => void setExtensionEnabled(item, on).then((failure) => onProblem(failure ?? ""), (error: unknown) => onProblem(errorMessage(error)));
   return <li className="extension-row">
     {icon}
     <div className="extension-row-copy">
       <span className="extension-row-title">{title}</span>
-      <small className={`extension-state is-${item.state}`}>{STATE_LABEL[item.state]} · {item.entry}</small>
+      <small className={`extension-state is-${item.approval ? "waiting" : item.state}`}>{stateLabel(item)} · {item.entry}</small>
       {item.error && <pre className="extension-error-text" role="alert">{item.error}</pre>}
+      {item.layer === "user" && !item.disabled && <Switch className="extension-develop" isSelected={Boolean(item.developing)}
+        onChange={(on) => attempt(() => developExtension(item, on), onProblem)}>
+        <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
+        <span>Develop<small>{item.developing ? `Every edit runs without asking until ${APP_NAME} closes` : "Run edits without asking, for now"}</small></span>
+      </Switch>}
     </div>
-    {item.state !== "needs-trust" && <Switch className="instruction-row-switch" aria-label={`${title} on`} isSelected={!item.disabled} onChange={toggle}>
-      <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
-    </Switch>}
+    {item.approval && <Button className="extension-allow" aria-label={`Allow ${title}`} onPress={() => attempt(() => allowExtension(item), onProblem)}>Allow…</Button>}
+    {item.state !== "needs-trust" && <OnSwitch label={title} on={!item.disabled} onChange={(on) => attempt(() => setExtensionEnabled(item, on), onProblem)} />}
+  </li>;
+}
+
+const PACKAGE_LABEL: Record<PackageListing["state"], string> = {
+  draft: "Draft", "needs-review": "Checked. Needs a review", "waiting-for-approval": "Waiting for you to allow it", on: "On", off: "Off", failed: "Failed",
+};
+const NEXT_LABEL: Record<NonNullable<PackageListing["next"]>, string> = {
+  draft: "The approved version is kept. The folder has a newer draft", "needs-review": "The approved version is kept. The newer one needs a review",
+  "waiting-for-approval": "The approved version is kept. The newer one waits for you",
+};
+const findingText = ({ message, file, line }: PackageFinding) => `${file ? `${file}${line ? `:${line}` : ""}: ` : ""}${message}`;
+
+/** One extension package. The main process decided everything this shows. */
+export function PackageRow({ item, icon, onProblem }: { item: PackageListing; icon?: ReactNode; onProblem: (problem: string) => void }) {
+  const Mark = useMemo(() => item.icon && providerMark(item.icon), [item.icon]);
+  const waiting = item.state === "waiting-for-approval" || item.next === "waiting-for-approval";
+  const approved = item.state === "on" || item.state === "off" || item.state === "failed";
+  const look = item.state === "on" ? "active" : item.state === "failed" ? "failed" : waiting ? "waiting" : item.state;
+  return <li className="extension-row">
+    {Mark ? <Mark size={15} /> : icon}
+    <div className="extension-row-copy">
+      <span className="extension-row-title">{item.title}</span>
+      <small className={`extension-state is-${look}`}>{[item.kind, PACKAGE_LABEL[item.state], `${EXTENSIONS_DIR}/${item.folder}`].filter(Boolean).join(" · ")}</small>
+      {item.next && <small>{NEXT_LABEL[item.next]}.</small>}
+      {!waiting && (item.state === "needs-review" || item.next === "needs-review") && <small>This version of {APP_NAME} can't do that review yet, so the extension can't be turned on.</small>}
+      {item.error && <pre className="extension-error-text" role="alert">{item.error}</pre>}
+      {item.findings.length > 0 && <ul className="extension-findings" aria-label={`What to fix in ${item.title}`}>{item.findings.map((finding, index) => <li key={index}>{findingText(finding)}</li>)}</ul>}
+    </div>
+    {waiting && <Button className="extension-allow" aria-label={`Allow ${item.title}`} onPress={() => attempt(async () => { await window.workbench.packages.requestApproval(item.folder); }, onProblem)}>Allow…</Button>}
+    {approved && <OnSwitch label={item.title} on={item.state !== "off"} onChange={(on) => attempt(() => setExtensionEnabled({ id: item.id, layer: "user" }, on), onProblem)} />}
   </li>;
 }
 

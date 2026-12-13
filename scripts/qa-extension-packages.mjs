@@ -1,5 +1,6 @@
 /* global window */
-// Generated extensions (plans/generated-extensions). Each milestone extends this script.
+// Generated extensions (plans/generated-extensions). Each milestone extends `npm run qa:extension-packages`, which also
+// runs qa-extension-packages-store.mjs: milestone 2, packages, the sandbox and approval.
 //
 // Milestone 1, providers can come and go: a simulated provider is added and removed while one of its sessions runs;
 // its saved conversation waits for it to come back; nothing picks it for the person; and Settings > Extensions lists
@@ -109,6 +110,13 @@ const done = () => dialog().getByRole("button", { name: "Done" }).click();
 const BUILT_IN = ["claude.cli", "codex.cli", "copilot.cli", "opencode.cli"];
 try {
   await launch();
+  // The person's own extension waits for them and says so; once allowed, it runs after every launch below.
+  await app.evaluate(({ dialog: system }) => { system.showMessageBox = async () => ({ response: 0, checkboxChecked: false }); });
+  await button("Show extensions").click();
+  await dialog().getByRole("button", { name: "Allow greeter" }).click();
+  await page.locator(".qa-greeter").waitFor({ state: "attached" });
+  await done();
+  await dialog().waitFor({ state: "detached" });
 
   // --- A provider arrives while the app runs -------------------------------------------------------------------------
   await harness(/Codex/).waitFor();

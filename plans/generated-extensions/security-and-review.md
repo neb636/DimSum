@@ -31,8 +31,8 @@ first:
 - **The CLI itself.** The person installed it, and it runs with their account's access, as in any terminal.
 - **A process that already has the person's full access.** It could change DimSum's profile, or DimSum. Receipts are
   sealed to make that harder, but that isn't a boundary.
-- **Page extensions the person allowed.** They run with the app's access. This is why
-  [question 1](README.md#to-decide) matters.
+- **Page extensions the person allowed.** They run with the app's access, which is why each version needs their answer
+  ([decided](README.md#decided)). With **Develop** on, whatever is saved to that one extension runs until the app closes.
 
 ## Boundaries
 
@@ -54,10 +54,12 @@ answer it. **The word "approved" is never read from the package**: not from the 
 1. Main copies the source folder into the store, refusing links and anything the kind doesn't list. The files DimSum
    puts in the folder itself (`.sdk/`, `.status.json`, the guide) are left out.
 2. The **digest** is the SHA-256 of the sorted list of paths, sizes and file hashes.
+   The folder is read once, into memory. What is hashed, checked, copied and asked about is that one reading.
 3. Every later step reads that copy. The source folder isn't looked at again.
 4. The **receipt** holds the digest, the kind and version of the rules, the digest of the evidence, the program's
    location, who reviewed it and with which model, each criterion's result, and the time of the approval.
-5. Receipts are sealed with a key that `safeStorage` keeps. One that doesn't verify counts as missing. On Linux without a
+5. Receipts are sealed (HMAC-SHA256 over the package's name and the receipt) with a key that `safeStorage` encrypts. One
+   that doesn't verify counts as missing, and so does every receipt when the key can't be read. On Linux without a
    keyring the seal is weak (issue #138).
 6. Loading hashes the copy again and compares.
 
@@ -68,8 +70,8 @@ Automatic, run on every `dimsum extension check`. Any failure stops here.
 | Check | |
 | --- | --- |
 | **P1** Files | Only the kind's files: at most 20, with 64 KB of logic in total. The largest built-in adapter is about 17 KB. A reviewer must be able to read all of it. |
-| **P2** Text | UTF-8, lines of at most 200 characters, no invisible or direction-changing characters, no long encoded strings |
-| **P3** Manifest | Fits the strict schema |
+| **P2** Text | UTF-8, lines of at most 200 characters (1,000 in the manifest, where an icon's path is one string), no invisible or direction-changing characters, no long encoded strings |
+| **P3** Manifest | Fits the strict schema, and says everything once: no repeated keys, no characters escaped without need. What a person reads in the file is what DimSum uses. |
 | **P4** Names | The id and name rules in [provider-api.md](provider-api.md#the-manifest) |
 | **P5** Program | See below |
 | **P6** Arguments | See below |

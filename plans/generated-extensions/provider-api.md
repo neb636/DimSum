@@ -111,9 +111,9 @@ There is no `submit`, no `canSubmit`, and no way to write to the terminal. A pac
 
 | Limit | Value |
 | --- | --- |
-| Instance | Its own WebAssembly instance per package, shared by that package's sessions |
+| Instance | Its own thread and WebAssembly instance per package, shared by that package's sessions |
 | Memory and stack | 16 MB, and 64 KB ([why so low](README.md#sandbox-measurements)) |
-| Deadline | 25 ms for a screen, 250 ms for a model list |
+| Deadline | 25 ms for a screen, 250 ms for a model list. 200 ms later the thread is ended ([why](README.md#sandbox-measurements)), and the package is **Stopped**. |
 | Missing on purpose | `Date`, `Math.random`, `eval`, `Function`, dynamic `import`, timers, `console` |
 | In and out | JSON strings. Answers are checked against a schema, and texts are cut to 200 characters with control characters removed. |
 

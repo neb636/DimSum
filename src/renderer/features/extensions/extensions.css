@@ -1,13 +1,25 @@
-.extension-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.extension-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
 .extension-row { display: flex; align-items: flex-start; gap: var(--wb-space-2); min-height: 36px; padding: var(--wb-space-1) var(--wb-space-1) var(--wb-space-1) var(--wb-space-2); border-radius: var(--wb-radius-sm); }
 .extension-row:hover { background: var(--wb-bg-hover); }
 .extension-row > svg { margin-top: 2px; color: var(--wb-text-secondary); }
 .extension-row-copy { display: grid; flex: 1; gap: 1px; min-width: 0; }
 .extension-row-title { overflow: hidden; color: var(--wb-text-primary); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .extension-row-copy small { overflow: hidden; color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
-.extension-state.is-active::before, .extension-state.is-failed::before { display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; content: ""; vertical-align: 1px; }
+.extension-state.is-active::before, .extension-state.is-failed::before, .extension-state.is-waiting::before { display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; content: ""; vertical-align: 1px; }
 .extension-state.is-active::before { background: var(--wb-status-ready); }
 .extension-state.is-failed::before { background: var(--wb-status-error); }
+.extension-state.is-waiting::before { background: var(--wb-status-warning); }
+/* What waits for the person is said in full, however narrow the side panel is. */
+.extension-row-copy .extension-state.is-waiting { white-space: normal; }
+.extension-allow { flex: none; }
+.extension-findings { display: grid; gap: 2px; margin: var(--wb-space-1) 0 0; padding-left: var(--wb-space-4); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); overflow-wrap: anywhere; }
+.extension-develop { display: flex; align-items: center; gap: var(--wb-space-1-5); margin-top: var(--wb-space-1); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); outline: none; }
+.extension-develop > span:last-child { display: flex; flex-wrap: wrap; gap: 0 var(--wb-space-1-5); }
+.extension-develop small { color: var(--wb-text-muted); }
+.extension-develop .switch-track { zoom: 0.75; }
+.extension-develop[data-selected] .switch-track { background: var(--wb-accent); box-shadow: none; }
+.extension-develop[data-selected] .switch-thumb { background: var(--wb-accent-text); transform: translateX(12px); }
+.extension-develop[data-focus-visible] .switch-track { box-shadow: 0 0 0 3px var(--wb-focus-ring); }
 .extension-error-text { margin: var(--wb-space-1) 0 0; padding: var(--wb-space-1-5) var(--wb-space-2); overflow: auto; border-radius: var(--wb-radius-xs); background: var(--wb-danger-soft); color: var(--wb-danger-strong-text); font: var(--wb-font-size-xs)/15px var(--wb-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .extension-trust { display: grid; gap: var(--wb-space-2); padding: var(--wb-space-3); border-radius: var(--wb-radius-md); background: var(--wb-bg-field); color: var(--wb-text-primary); line-height: 18px; }
 .extension-trust .primary-button { justify-self: start; }

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import { IPC } from "../shared/ipc";
 import { AI_USAGE_IPC, type UsageSnapshot } from "../shared/ai-usage";
 import { DIMSUM_IPC } from "../shared/dimsum";
+import type { PackageListing } from "../shared/extension-packages";
 import { QUICK_COMMANDS_IPC } from "../shared/quick-commands";
 import { SECRETS_IPC, SERVICES_IPC, TASKS_IPC } from "../shared/tasks";
 import { AGENT_COMMANDS_IPC, type AgentCommandRequest } from "../shared/agent-commands";
@@ -105,6 +106,17 @@ const api: WorkbenchApi = {
     trust: (root) => ipcRenderer.invoke(DIMSUM_IPC.extensionsTrust, { root }),
     scaffold: (root, name) => ipcRenderer.invoke(DIMSUM_IPC.extensionsScaffold, { root, name }),
     reportStatus: (id, root, report) => ipcRenderer.invoke(DIMSUM_IPC.extensionsStatus, { id, root, ...report }),
+    requestApproval: (id) => ipcRenderer.invoke(DIMSUM_IPC.extensionsRequestApproval, { id }),
+    develop: (id, on) => ipcRenderer.invoke(DIMSUM_IPC.extensionsDevelop, { id, on }),
+  },
+  packages: {
+    list: () => ipcRenderer.invoke(DIMSUM_IPC.packagesList),
+    requestApproval: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRequestApproval, { folder }),
+    onChanged: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, packages: PackageListing[]) => listener(packages);
+      ipcRenderer.on(DIMSUM_IPC.packagesChanged, wrapped);
+      return () => ipcRenderer.removeListener(DIMSUM_IPC.packagesChanged, wrapped);
+    },
   },
   persistence: {
     load: () => ipcRenderer.invoke(IPC.persistenceLoad) as Promise<PersistedState>,

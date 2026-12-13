@@ -76,6 +76,8 @@ export interface WorkspaceServices {
   sourceControl: SourceControlService;
   commitMessages: CommitMessages;
   reviews: ReviewService;
+  /** Whether something that isn't running now may have conversations nobody can be asked about. */
+  conversationsUnknown: () => Promise<boolean>;
 }
 
 /** File watches are owned by the window that asked for them and end with it. */
@@ -502,7 +504,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     const folder = await fs.realpath(match.path);
     await Promise.all([ptyManager, agentSessionManager, ...folderRuntimes].flatMap((owner) => [owner.terminateIn(folder), owner.terminateIn(match.path)]));
     // An agent conversation there, even one from before the app last started, is work worth keeping the checkout for.
-    if (await hasConversations(agentProviders.list(), [...new Set([match.path, folder])])) return false;
+    if (await workspace.conversationsUnknown() || await hasConversations(agentProviders.list(), [...new Set([match.path, folder])])) return false;
     return workspace.sourceControl.removeUnusedWorktree(allowed, match.path);
   });
   handle(IPC.sourceControlBranches, async (_event, input: unknown) =>

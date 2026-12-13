@@ -11,8 +11,8 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // QA inventory, with the simulated CLI and no model use:
 // - Layers: an older profile's instructions move to ~/.dimsum/instructions.json (everywhere) and
 //   .dimsum/instructions.local.json (only me here, with a .gitignore); shared ones are still read from .workbench/.
-// - A user extension (~/.dimsum/extensions) runs at once; a workspace extension waits for trust, and its saved view
-//   shows a placeholder until then.
+// - A user extension (~/.dimsum/extensions) waits until the person allows it (qa-extension-packages-store.mjs has the
+//   rest of that); a workspace extension waits for trust, and its saved view shows a placeholder until then.
 // - Trusting starts it: its view, panel and composer menu appear; a harness() condition shows only for its CLI.
 // - Worktrees of the trusted repo run their own copy; an untrusted workspace offers none of it.
 // - Saving a file reloads it; a syntax error keeps the last version and shows the error.
@@ -171,7 +171,12 @@ const prompt = () => page.getByRole("textbox", { name: "Prompt", exact: true });
 const feedback = (text) => page.waitForFunction((value) => document.querySelector(".composer-feedback")?.textContent.includes(value), text);
 
 try {
-  // Before trust: the user extension runs, the workspace one waits, and its saved view keeps its place.
+  // Before trust: the user extension runs once it is allowed, the workspace one waits, and its saved view keeps its place.
+  await row("greeter").getByText("Waiting for you to allow it").waitFor();
+  assert.equal(await page.locator(".qa-greeter").count(), 0);
+  await shot("0-needs-approval");
+  await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false }); });
+  await row("greeter").getByRole("button", { name: "Allow greeter" }).click();
   await page.locator(".qa-greeter", { hasText: "Greeter ready" }).waitFor();
   await row("Greeter").getByText("Running").waitFor();
   await row("hello").getByText("Waiting for trust").waitFor();

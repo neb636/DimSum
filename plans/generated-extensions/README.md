@@ -1,6 +1,6 @@
 # Generated extensions, starting with agent CLIs
 
-Status: proposed, 2026-12-13. Milestone 1 is built; nothing can install a package yet.
+Status: in progress, 2026-12-13. Milestones 1 and 2 are built. No kind of package ships yet, and a normal build turns none on.
 
 A person names a CLI that DimSum doesn't support. An agent builds the integration, DimSum checks it, independent AI
 reviewers try to break it, and the person approves it. Only then can a session start in it. The result is a global
@@ -11,7 +11,7 @@ so the parts they share (the package, the checks, the review, the approval, the 
 
 | File | What it holds |
 | --- | --- |
-| This one | How it works, what changes in the app, the milestones, and what is left to decide |
+| This one | How it works, what changes in the app, the milestones, and what was decided |
 | [provider-api.md](provider-api.md) | What a CLI package contains, and what DimSum enforces while one runs |
 | [security-and-review.md](security-and-review.md) | Threats, boundaries, the checks, the adversarial review and its criteria |
 | [authoring-guide.md](authoring-guide.md) | The instructions the building agent gets |
@@ -53,8 +53,8 @@ And extensions:
 
 - **Extensions are page code.** `index.tsx` runs in the app's own window. Hiding `window.workbench` is a convention, not a
   boundary, as `bundler.ts` says.
-- **Global extensions run without asking.** Anything written to `~/.dimsum/extensions/<name>/index.tsx` is loaded on save.
-  An agent in any session can write there.
+- **Global extensions ran without asking** until milestone 2: anything written to `~/.dimsum/extensions/<name>/index.tsx`
+  was loaded on save, and an agent in any session can write there.
 - **The SDK has no provider seam**, and scaffolding exists only for workspaces.
 
 A generated adapter therefore can't reuse either path: main-process code has too much power, and page code starts
@@ -96,11 +96,12 @@ arguments, so fixing a rule in `provider.ts` doesn't mean recording the CLI agai
 
 | Decision | Why | What was rejected |
 | --- | --- | --- |
-| The logic runs in QuickJS compiled to WebAssembly, inside the main process | `detect` is called synchronously in many places. The existing rules, run in it over all 507 recorded screens, gave identical answers in under 5 ms each. Endless loops and runaway regular expressions stop at the deadline. | `node:vm`, which isn't a security boundary. A utility process, which has full Node access. A hidden sandboxed window (as `image-previews.ts` uses), which is a real boundary but would make every status read asynchronous. |
+| The logic runs in QuickJS compiled to WebAssembly, on a worker thread per package that main waits for | `detect` is called synchronously in many places. The existing rules, run in it over all 507 recorded screens, gave identical answers in under 5 ms each. Endless loops and runaway regular expressions stop at the deadline. QuickJS's built-in functions don't: the thread is what stops those. | On main's own thread, as first planned: one line of logic could freeze the app for good. `node:vm`, which isn't a security boundary. A utility process, which has full Node access. A hidden sandboxed window (as `image-previews.ts` uses), which is a real boundary but would make every status read asynchronous. |
 | A manifest plus logic, not a manifest alone | Finding an input editor on screen takes real code. OpenCode's and Copilot's rules walk the frame around the cursor. | A rule language in JSON, which would become a worse programming language and harder to review. |
 | The source and the installed copy are separate | Otherwise an agent could edit a package after its review. | Checking the hash of the source folder at load, which leaves a gap between the check and the read. |
 | DimSum records the evidence | The builder can't supply screens that flatter its own rules. | Fixtures written by the agent. |
 | A failed review can't be overridden | You asked for a required step. An override button would make it advice. | "Enable anyway". |
+| Global page extensions need approval too | Otherwise an agent could skip the whole review by writing an `index.tsx` next door, which runs with more power than a package ever gets. A system dialog asks the first time and after each change. A **Develop** switch allows live edits to one extension until the app closes. | "Your own extensions always run", as before. |
 | Kinds are part of the app | A package must not be able to define its own checks. | Packages that add new kinds. |
 
 [Measurements](#sandbox-measurements) has the numbers, including a stack limit that matters.
@@ -160,6 +161,10 @@ interface ExtensionKind<Manifest> {
 
 **The app decides how strict the gate is, from the capabilities, never from what the package claims.** A package that
 runs a program or has logic goes through all five steps. Plain data needs only the checks and an approval.
+
+This is the whole shape. Milestone 2 built the part it uses (`kinds/index.ts`): `rules`, the version of the kind's rules;
+`files` as one pattern, with the size limits shared by every kind; `modules` that logic may import; `functions` it must
+export; `check`, `approval` and `activate`. The rest joins with the milestone that reads it.
 
 How the next two kinds would fit, to show the seam holds. Neither is part of this plan's work:
 
@@ -227,12 +232,19 @@ script adds and removes a simulated provider while one of its sessions runs.
 
 ### 2. Packages, the sandbox and approval
 
-- `src/main/extension-packages/`: `manifest.ts`, `snapshot.ts` (copy, hash), `store.ts`, `receipts.ts`, `approval.ts`
-  (the dialog), `sandbox.ts`, `kinds/`.
-- Add `quickjs-emscripten` as a dependency. Run the [measurements](#sandbox-measurements) again inside Electron: its
-  main-thread stack differs from Node's, and the stack limit depends on it.
+**Built in PR #153.**
+
+- `src/main/extension-packages/`: `manifest.ts`, `snapshot.ts` (read, hash), `store.ts`, `receipts.ts`, `seal.ts`,
+  `logic.ts` (bundling), `approval.ts` (the dialog), `sandbox.ts` with its worker, `kinds/`, and `index.ts`, which decides
+  what runs.
+- `quickjs-emscripten-core` with `@jitl/quickjs-wasmfile-release-sync`: the same project as `quickjs-emscripten`, without
+  its debug and async builds. The [measurements](#sandbox-measurements) were taken again inside Electron.
 - `catalog.ts` lists packages. The `~/.dimsum` watcher stops reloading page extensions when a package's source changes.
-- Page extensions in `~/.dimsum` need approval per content hash (if [question 1](#to-decide) is a yes).
+- Page extensions in `~/.dimsum` need approval per content hash (`src/main/extensions/page-approvals.ts`). The hash is of
+  the built script, so it covers every file that goes into it and the way it was built. The question opens when the person
+  presses **Allow…**, and a notification says what waits. A dialog on every save would teach people to dismiss it.
+- No kind ships. QA adds one from inside main (`scripts/fixtures/hostile-packages/main.cjs`).
+- **P5**, **P6** and **P8** belong to the agent CLI kind, and come with it.
 
 Done when every hostile package in `scripts/fixtures/hostile-packages/` is refused for the reason it was written for, an
 edit after approval never runs, and a receipt copied to another package or altered is ignored.
@@ -286,18 +298,18 @@ Each needs its own security decision, so none is a silent "not yet supported": t
 - Plan modes that need a menu, environment variables for the CLI, and plan usage.
 - Sharing or installing packages from elsewhere. A package someone sends you is a draft: it starts at step 1.
 
-## To decide
+## Decided
 
-1. **Should global page extensions need approval too?** I recommend yes: a system dialog the first time and after each
-   change, with a **Develop** switch that allows live edits to one extension until the app closes. Without it, an agent
-   can skip the whole review by writing an `index.tsx` next door, which runs with more power than a package ever gets.
-   It changes today's "your own extensions always run", so it is your call.
-2. **Is it fine that a review needs Claude Code or Codex?** They are the two harnesses with a tool-free one-shot mode.
-   Someone with neither couldn't approve a package.
-3. **Is seven requests to a strong model per review acceptable?** I estimate 125,000 to 350,000 input tokens in total,
+Asked when this was planned, answered on 2026-12-13.
+
+1. **Global page extensions need approval**: a system dialog the first time and after each change, with a **Develop**
+   switch that allows live edits to one extension until the app closes. Built in milestone 2.
+2. **A review needs Claude Code or Codex.** They are the two harnesses with a tool-free one-shot mode. Someone with
+   neither can't approve a package.
+3. **Seven requests to a strong model per review are fine.** The estimate is 125,000 to 350,000 input tokens in total,
    depending on the size of the package and its recordings. [The passes](security-and-review.md#the-passes) explains what
-   each request is for. Dropping some is possible, and makes it less strict.
-4. **Which CLI goes first?** Milestone 6 needs a real one that you have installed and signed in to.
+   each request is for.
+4. **Which real CLI goes first is decided later.** Milestone 6 is built and checked with a simulated one.
 
 ## Found while planning
 
@@ -308,23 +320,31 @@ Copilot session ran can be cleaned up as unused. Packages answer "can't tell" ex
 
 ## Sandbox measurements
 
-Taken on 2026-12-13 with `quickjs-emscripten` 0.32.0 (MIT, WebAssembly, no native module) on Node 24.15, macOS arm64,
-using DimSum's own `detectCliScreen` and the four screen recordings in `tests/fixtures/`.
+Taken on 2026-12-13 inside Electron 45.7's main process (Node 24.23, macOS arm64), with the app's own sandbox: QuickJS
+0.32.0 from `@jitl/quickjs-wasmfile-release-sync` (MIT, WebAssembly, no native module) on a worker thread. The rules are
+DimSum's own `detectCliScreen`, the screens the four recordings in `tests/fixtures/`. `npm run qa:extension-packages`
+takes them again.
 
 | Test | Result |
 | --- | --- |
 | Existing rules on 507 recorded screens | Same answer as running natively, every time |
-| Time per screen | Median 0.04 to 0.14 ms, slowest 4.4 ms |
-| Endless loop, and two regular expressions with runaway backtracking | Stopped at the 50 ms deadline |
-| Allocating without end, with a 16 MB limit and a longer deadline | Out-of-memory error inside the sandbox |
+| Time per screen, with the trip to the thread and back | Median 0.1 ms, slowest 2.1 ms |
+| Endless loop, and two regular expressions with runaway backtracking | Stopped at the 50 ms deadline. The sandbox goes on working. |
+| Four built-in functions made to run without end (`includes`, `join`, `sort`, a long string search) | **Never stopped by QuickJS.** The thread is ended 200 ms after the deadline. |
+| Allocating without end, with a 16 MB limit and a 2 s deadline | Never past the limit. The call ended at the deadline, and the sandbox goes on working. |
 | `process`, `require`, `fetch`, timers, `console` | Absent. The usual constructor trick finds nothing. |
-| `Date`, `Math.random`, `eval`, `Function` | Can be removed before the package's code loads |
-| A new sandbox | About 2 ms |
+| `Date`, `Math.random`, `eval`, `Function`, `Promise` | Removed before the package's code loads, with everything else that isn't on a list of what stays |
+| A new sandbox | 30 to 50 ms, most of it the thread |
 
-**Runaway recursion needs a low stack limit.** At 512 KB, five of seven recursion tests overflowed the host's own stack
-and threw out of the sandbox. At 256 KB, one still did. At 128 KB and 64 KB, all seven were contained, and at 64 KB the
-existing rules still gave the same answers. So:
+**Built-in functions ignore the deadline.** QuickJS asks "time to stop?" between instructions of the package's code, and
+`[].includes.call({ length: 2 ** 53 - 1 }, 1)` is one instruction. The first measurements, on main's own thread, didn't
+try one. Nothing inside QuickJS can stop it, and there are too many such functions to take away. Hence the thread. Main
+still waits for each answer, so the app can stall for the deadline plus 200 ms, once: that sandbox is then gone.
+
+**Runaway recursion needs a low stack limit.** On Node's main thread, five of seven recursion tests got out of the sandbox
+at 512 KB, and one still did at 256 KB. On a worker thread with a 4 MB stack inside Electron, one of eight does at
+256 KB and none at 128 KB or 64 KB. At 64 KB the existing rules still give the same answers. So:
 
 - the limit is 64 KB;
-- each package gets its own WebAssembly instance;
+- each package gets its own thread and WebAssembly instance;
 - an exception that reaches the host is treated as fatal, and that instance is thrown away.

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { Plugin } from "esbuild";
@@ -22,14 +23,20 @@ function hostModules(): Plugin {
   };
 }
 
-/** Every file an extension pulls in must come from its own workspace (or `~/.dimsum` for a user extension), never elsewhere on disk. */
-function confined(base: string): Plugin {
+/**
+ * Every file an extension pulls in must come from its own workspace (or `~/.dimsum` for a user extension), never
+ * elsewhere on disk. `files` gets the hash of each one, of the very bytes that went into the bundle.
+ */
+function confined(base: string, files: Map<string, string>): Plugin {
   return {
     name: "dimsum-confined",
     setup(build) {
-      build.onLoad({ filter: /.*/ }, (args) => (args.namespace === "file" && args.path !== base && !isInside(args.path, base))
-        ? { errors: [{ text: `${args.path} is outside ${base}. Extensions may only import files inside it.` }] }
-        : undefined);
+      build.onLoad({ filter: /.*/, namespace: "file" }, async (args) => {
+        if (args.path !== base && !isInside(args.path, base)) return { errors: [{ text: `${args.path} is outside ${base}. Extensions may only import files inside it.` }] };
+        const contents = await fs.readFile(args.path);
+        files.set(path.relative(base, args.path).split(path.sep).join("/"), sha256(contents));
+        return { contents, loader: "default" };
+      });
     },
   };
 }
@@ -47,7 +54,7 @@ const WITHOUT_APP_API = Object.fromEntries(["window", "globalThis", "self"].map(
  * the unpacked path is set only for that moment: terminals started later must not inherit it.
  */
 let loading: Promise<typeof import("esbuild")> | undefined;
-function loadEsbuild(): Promise<typeof import("esbuild")> {
+export function loadEsbuild(): Promise<typeof import("esbuild")> {
   loading ??= (async () => {
     let unpacked: string | undefined;
     try {
@@ -62,25 +69,36 @@ function loadEsbuild(): Promise<typeof import("esbuild")> {
   return loading;
 }
 
-/**
- * Bundles one extension into a script that hands its default export to the window (`__dimsum.define`). esbuild is
- * loaded on first use, so starting the app costs nothing when no extension is installed.
- */
-export async function bundleExtension(entry: string, allowedFolder: string, token: string): Promise<{ ok: true; code: string; inputs: string[] } | { ok: false; error: string }> {
+const sha256 = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+/** An extension as built: the script, and what it was built from. */
+export interface ExtensionBundle {
+  /** Run only as `definingScript(bundle, token)`. */
+  code: string;
+  /** SHA-256 of `code`: exactly what would run, whichever file, package or setting a change came from. */
+  digest: string;
+  /** The hash of each file it was built from, by path relative to the allowed folder. */
+  files: Record<string, string>;
+  /** Every file it was built from, relative to the allowed folder, so saving any of them rebuilds it. */
+  inputs: string[];
+}
+
+/** Bundles one extension. esbuild is loaded on first use, so starting the app costs nothing when no extension is installed. */
+export async function bundleExtension(entry: string, allowedFolder: string): Promise<{ ok: true; bundle: ExtensionBundle } | { ok: false; error: string }> {
   const { build } = await loadEsbuild();
   const base = await fs.realpath(allowedFolder);
+  const files = new Map<string, string>();
   try {
     const result = await build({
       entryPoints: [entry], absWorkingDir: base, bundle: true, write: false, format: "iife", globalName: "__dimsumExtension",
       platform: "browser", target: "es2022", jsx: "automatic", sourcemap: "inline", logLevel: "silent",
       define: { "process.env.NODE_ENV": JSON.stringify("production"), ...WITHOUT_APP_API },
-      footer: { js: `globalThis.__dimsum.define(${JSON.stringify(token)}, __dimsumExtension);` },
-      plugins: [hostModules(), confined(base)], metafile: true,
+      plugins: [hostModules(), confined(base, files)], metafile: true,
     });
-    // Every file it was built from, relative to the allowed folder, so saving any of them rebuilds it. esbuild names
-    // files from other namespaces (the app's own modules) with a `namespace:` prefix; those never change on disk.
+    const code = result.outputFiles[0].text;
+    // esbuild names files from other namespaces (the app's own modules) with a `namespace:` prefix; those never change on disk.
     const inputs = Object.keys(result.metafile.inputs).filter((input) => !/^[a-z-]+:/.test(input));
-    return { ok: true, code: result.outputFiles[0].text, inputs };
+    return { ok: true, bundle: { code, digest: sha256(code), files: Object.fromEntries([...files].sort(([a], [b]) => (a < b ? -1 : 1))), inputs } };
   } catch (error) {
     const failures = (error as { errors?: { text: string; location?: { file: string; line: number; column: number } | null }[] }).errors;
     if (!failures?.length) return { ok: false, error: (error as Error).message };
@@ -88,4 +106,9 @@ export async function bundleExtension(entry: string, allowedFolder: string, toke
       ? `${path.relative(base, path.resolve(base, item.location.file))}:${item.location.line}:${item.location.column}: ${item.text}`
       : item.text).join("\n") };
   }
+}
+
+/** The script for the window: the bundle, then a line that hands its exports over (`__dimsum.define`). */
+export function definingScript({ code }: ExtensionBundle, token: string): string {
+  return `${code}\nglobalThis.__dimsum.define(${JSON.stringify(token)}, __dimsumExtension);\n`;
 }

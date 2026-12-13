@@ -29,9 +29,20 @@ DimSum's own features use the same API, so an extension can do what the built-in
 | Folder | Who it is for | Runs |
 | --- | --- | --- |
 | `<workspace>/.dimsum/extensions/<name>/index.tsx` | Everyone who works in the workspace. Check it in. | Only after you [trust the workspace](/guide/trust). |
-| `~/.dimsum/extensions/<name>/index.tsx` | You, in every workspace. | Always. |
+| `~/.dimsum/extensions/<name>/index.tsx` | You, in every workspace. | Only the version you [allowed](#allowing-your-own-extensions). |
 
 A workspace extension's contributions appear only in its own workspace, and its section in Settings shows while that workspace is the active one. Two worktrees of the same repository each run their own copy.
+
+## Allowing your own extensions
+
+Your own extensions run in every workspace with the same access DimSum has, and any agent can write to `~/.dimsum/extensions/`. So DimSum asks you before one runs, and again when it changes. A notification names the ones that wait. Press **Allow…** beside the extension in **Settings ▸ Extensions**: a system dialog shows which files it was built from, or which changed since you last allowed it. Only allow code you wrote or have read.
+
+- Extensions you had before DimSum started asking wait once, like new ones. Nothing was deleted or turned off.
+- When one changes, the version you allowed keeps running until the window reloads or DimSum closes. After that, the extension waits for you.
+- While you work on one, turn on **Develop** beside it. After you agree, every save runs at once, including what agents save there, until DimSum closes or you turn it off.
+- An update of DimSum can build an extension differently. DimSum then asks again, and says that the files are the same.
+
+On macOS, the system may ask once whether DimSum can use its own key in your keychain. It protects the record of what you allowed. If you refuse, your extensions wait to be allowed again.
 
 ## The Extensions panel
 
@@ -39,6 +50,7 @@ The Extensions panel in the right sidebar lists **Built in**, **Yours everywhere
 
 - turn any extension on or off, which is saved in [`settings.json`](/configure/config-files#settings-json). Your own extensions are turned off in `~/.dimsum/settings.json`, which covers every workspace;
 - **Trust workspace**, to let its extensions run;
+- **Allow…** one of your own extensions, or turn on **Develop** for it;
 - **Reload extensions**;
 - create a **New workspace extension**. See [Your first extension](/extend/first-extension).
 
@@ -58,7 +70,7 @@ After every build and activation, DimSum writes `.status.json` into the extensio
 { "status": "failed", "error": "Unexpected token (12:4)", "at": "2026-11-14T18:02:11.000Z" }
 ```
 
-`status` is `running`, `failed`, `waiting-for-trust` or `disabled`. `error` and `stack` appear when it failed, and `at` is when the file was written. It is a report only: don't edit it. DimSum keeps it out of Git by adding `.status.json` to `.dimsum/.gitignore`.
+`status` is `running`, `failed`, `waiting-for-trust`, `waiting-for-approval` or `disabled`. `error` and `stack` appear when it failed, and `at` is when the file was written. It is a report only: don't edit it. DimSum keeps it out of Git by adding `.status.json` to `.dimsum/.gitignore`.
 
 ## Asking an agent to write one
 

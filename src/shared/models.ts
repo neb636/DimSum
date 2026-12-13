@@ -657,6 +657,7 @@ export interface WorkbenchApi {
   secrets: SecretsApi;
   config: DimsumApi["config"];
   extensions: DimsumApi["extensions"];
+  packages: DimsumApi["packages"];
   persistence: {
     load: () => Promise<PersistedState>;
     save: (state: PersistedState) => Promise<void>;

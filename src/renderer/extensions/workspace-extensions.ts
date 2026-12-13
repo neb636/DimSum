@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { ExtensionInfo } from "@dimsum/sdk";
 import { APP_DIR, EXTENSIONS_DIR, EXTENSION_STATUS_FILE } from "../../shared/app-identity";
-import type { DimsumSettings, ExtensionListing, ExtensionStatusReport } from "../../shared/dimsum";
+import type { ApprovalNeeded, DimsumSettings, ExtensionListing, ExtensionStatusReport } from "../../shared/dimsum";
 import { isFilesWorkspace } from "../../shared/files-workspace";
 import type { Workspace } from "../../shared/models";
 import { layersOf, layerValue, loadConfig, saveConfig, useConfigLayers } from "../core/config-layers";
@@ -17,13 +17,25 @@ export interface InstalledExtension extends ExtensionListing {
   key: string;
   workspaceId?: string;
   disabled: boolean;
-  state: "needs-trust" | "disabled" | "loading" | "active" | "failed";
+  state: "needs-trust" | "needs-approval" | "disabled" | "loading" | "active" | "failed";
   error?: string;
+  /** The files as they are now need the person's approval. With `state` "active", the version allowed before still runs. */
+  approval?: ApprovalNeeded;
 }
 
 /** Installed extensions as last listed: user ones under "", workspace ones under their workspace id. */
-export const useInstalledExtensions = create<{ byWorkspace: Record<string, ExtensionListing[]>; loading: Record<string, true>; errors: Record<string, string> }>(
-  () => ({ byWorkspace: {}, loading: {}, errors: {} }));
+export const useInstalledExtensions = create<{
+  byWorkspace: Record<string, ExtensionListing[]>;
+  loading: Record<string, true>;
+  errors: Record<string, string>;
+  /** User extensions whose last load the main process refused until the person allows it, by key. */
+  approvals: Record<string, ApprovalNeeded>;
+}>(() => ({ byWorkspace: {}, loading: {}, errors: {}, approvals: {} }));
+
+function setApproval(key: string, needed: ApprovalNeeded | undefined): void {
+  if (useInstalledExtensions.getState().approvals[key] === needed) return;
+  useInstalledExtensions.setState((state) => { const { [key]: _, ...approvals } = state.approvals; void _; return { approvals: needed ? { ...approvals, [key]: needed } : approvals }; });
+}
 
 const USER = "";
 const listingKey = (listing: ExtensionListing, workspaceId?: string) => extensionKey({ id: listing.id, workspaceId: listing.layer === "workspace" ? workspaceId : undefined });
@@ -35,7 +47,7 @@ export function disabledExtensions(root?: string): Set<string> {
 }
 
 /** Turns an extension on or off for this person: a workspace extension in this workspace only, a user one everywhere. */
-export function setExtensionEnabled(listing: ExtensionListing, enabled: boolean): Promise<string | undefined> {
+export function setExtensionEnabled(listing: Pick<ExtensionListing, "id" | "layer" | "root">, enabled: boolean): Promise<string | undefined> {
   const scope = listing.layer === "workspace" ? "local" : "user";
   return saveConfig<DimsumSettings>("settings", scope, listing.root, (current) => {
     const disabled = new Set(current?.extensions?.disabled ?? []);
@@ -105,6 +117,16 @@ async function start(listing: ExtensionListing, workspace?: Workspace): Promise<
     report(listing, { status: "failed", error }, true);
   };
   if (stale()) return;
+  const approval = !loaded.ok && "approval" in loaded ? loaded.approval : undefined;
+  setApproval(key, approval);
+  if (approval) {
+    // The version allowed before keeps running until this window closes; an error it shows was about an older save.
+    const running = useActiveExtensions.getState().records[key];
+    if (running?.status === "active") useActiveExtensions.setState((state) => ({ records: { ...state.records, [key]: { ...running, error: undefined } } }));
+    else deactivateExtension(key);
+    report(listing, { status: "waiting-for-approval" }, true);
+    return;
+  }
   if (!loaded.ok) { fail(loaded.error); return; }
   if (listing.layer === "workspace") builtFrom.set(key, new Set(loaded.inputs));
   let definition;
@@ -166,7 +188,7 @@ async function reconcile(workspace: Workspace | undefined, relist: boolean, relo
 
 /** Every installed extension known for a workspace, with what it is doing there. */
 export function installedFor(workspace: Workspace | undefined): InstalledExtension[] {
-  const { byWorkspace } = useInstalledExtensions.getState();
+  const { byWorkspace, approvals } = useInstalledExtensions.getState();
   const records = useActiveExtensions.getState().records;
   const disabled = disabledExtensions(workspace && !isFilesWorkspace(workspace) ? workspace.path : undefined);
   // A user extension runs once for every workspace, so only `~/.dimsum/settings.json` turns it off (as `reconcile` does).
@@ -177,9 +199,10 @@ export function installedFor(workspace: Workspace | undefined): InstalledExtensi
     const key = listingKey(listing, workspaceId);
     const record = records[key];
     const isDisabled = (listing.layer === "user" ? userDisabled : disabled).has(listing.id);
+    const approval = isDisabled ? undefined : approvals[key];
     const state: InstalledExtension["state"] = !listing.trusted ? "needs-trust" : isDisabled ? "disabled"
-      : record?.status === "active" ? "active" : record?.status === "failed" ? "failed" : "loading";
-    return { ...listing, key, workspaceId, disabled: isDisabled, state, error: record?.error };
+      : record?.status === "active" ? "active" : approval ? "needs-approval" : record?.status === "failed" ? "failed" : "loading";
+    return { ...listing, key, workspaceId, disabled: isDisabled, state, error: record?.error, approval };
   });
 }
 
@@ -188,6 +211,19 @@ export async function trustWorkspaceExtensions(workspace: Workspace): Promise<vo
   await window.workbench.extensions.trust(workspace.path);
   // Trusting a repository also trusts its worktrees, which may be open as workspaces of their own.
   await relistWorkspaceExtensions();
+}
+
+/** Has the main process ask the person to allow a user extension as it is now, then runs it. */
+export async function allowExtension(listing: ExtensionListing): Promise<void> {
+  if (await window.workbench.extensions.requestApproval(listing.id)) await reconcile(undefined, true, new Set([listing.id]));
+}
+
+/** Turns live edits of a user extension on (the main process asks the person first) or off. */
+export async function developExtension(listing: ExtensionListing, on: boolean): Promise<void> {
+  if (await window.workbench.extensions.develop(listing.id, on) !== on) return;
+  // What ran under Develop may never have been allowed, so it stops; the version in the folder starts again if it was.
+  if (!on) deactivateExtension(listingKey(listing));
+  await reconcile(undefined, true, new Set([listing.id]));
 }
 
 /** Lists every open workspace again (after trust was granted or cleared), starting or stopping their extensions. */

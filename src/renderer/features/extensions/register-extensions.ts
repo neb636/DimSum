@@ -1,6 +1,8 @@
 import { defineExtension } from "@dimsum/sdk";
+import { startExtensionPackages } from "../../extensions/extension-packages";
 import { startWorkspaceExtensions } from "../../extensions/workspace-extensions";
 import { PuzzleIcon } from "../../ui/icons";
+import { startApprovalNotice } from "./approval-notice";
 import { ExtensionsPanel } from "./ExtensionsPanel";
 import { ExtensionsSettings } from "./ExtensionsSettings";
 import "./extensions.css";
@@ -15,6 +17,6 @@ export const extensions = defineExtension({
       id: "extensions", label: "Extensions", order: 50, icon: PuzzleIcon, component: ExtensionsSettings,
       description: "What adds to DimSum: your own extensions, this workspace's and the built-in ones.",
     });
-    return { dispose: startWorkspaceExtensions() };
+    ctx.subscriptions.push(...[startWorkspaceExtensions(), startExtensionPackages(), startApprovalNotice()].map((dispose) => ({ dispose })));
   },
 });
