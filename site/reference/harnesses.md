@@ -10,6 +10,8 @@ A harness is the program an agent session runs. DimSum runs each one as its real
 | OpenCode | `opencode.cli` | `opencode` |
 | Local terminal | `terminal.local` | Your shell (`$SHELL`) |
 
+An agent CLI that isn't here can be [connected as an extension](/extend/agent-cli). Its id is the folder's name and `.agent`, such as `acme-cli.agent`.
+
 Use the ids in [instruction conditions](/configure/config-files#conditions) and in extensions, for example to show an option only for Claude Code.
 
 ## Claude Code

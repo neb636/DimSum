@@ -1,19 +1,5 @@
-import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume, AgentSessionStatus } from "../shared/models";
-
-export interface ScreenObservation {
-  lines: string[];
-  cursorLine: string;
-  cursorX: number;
-  cursorY: number;
-  cursorCellDim: boolean;
-  inputWasEdited: boolean;
-  bracketedPaste: boolean;
-  /** What the CLI last reported about itself through its own escape sequence, if its adapter reads one. */
-  reportedState?: "idle" | "working";
-  /** The prompt just pasted, until Enter goes: lets an adapter recognize a draft taller than the terminal. */
-  pasted?: string;
-}
-export type AgentDetection = Pick<AgentSessionStatus, "activity" | "canSubmit" | "inputState" | "reason" | "rule" | "queuedPrompt">;
+import type { AgentDetection, ScreenObservation } from "../shared/agent-screen";
+import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentProviderIcon, AgentResume } from "../shared/models";
 
 export interface AgentSubmission {
   /** The bracketed paste as separate writes (markers and small pieces of the body). */
@@ -88,7 +74,27 @@ export interface AgentLifecycle {
 export interface AgentProviderAdapter {
   id: string;
   label: string;
+  /** Who makes the CLI, as Settings names them. */
+  vendor: string;
+  /** The mark of a provider the window has none of its own for. */
+  icon?: AgentProviderIcon;
   executable: string;
+  /**
+   * Finds the program to run, for an adapter with rules of its own about that: undefined when it isn't installed. Throws,
+   * saying why, when the one that is there must not run. Without it, `executable` is looked up.
+   */
+  locate?: () => string | undefined;
+  /** What the person should know before they start a session, such as a CLI version nobody has tested. */
+  note?: () => string | undefined;
+  /** The extension package whose program can be recorded again to settle the note. */
+  recordAgain?: () => string | undefined;
+  /** False when the CLI has no list of conversations to pick one from. One saved with its id can still be resumed. */
+  resumePicker?: boolean;
+  /**
+   * For an adapter that keeps something for each session: the adapter one session uses, from its launch until `close`,
+   * which runs once the CLI has exited or the session was closed.
+   */
+  openSession?: () => { adapter: AgentProviderAdapter; close: () => void };
   args: (resume?: AgentResume) => string[];
   /** Launch arguments naming a new conversation, for CLIs that accept an id: it can then be resumed exactly. */
   conversationArgs?: (id: string) => string[];
@@ -118,8 +124,12 @@ export interface AgentProviderAdapter {
   conversations?: (folder: string) => Promise<FolderConversation[]>;
   /** Whether the CLI has any conversation in `folder`, titled or not, read from its own files. Sends nothing. */
   hasConversations?: (folder: string) => Promise<boolean>;
-  /** Run once without a terminal: prompt on stdin, answer as plain text on stdout. Used only by InternalAiService. */
-  oneShot?: { args: () => string[]; quickTaskModel: AgentModelSettings };
+  /**
+   * Run once without a terminal: prompt on stdin, answer as plain text on stdout. Used only by InternalAiService.
+   * `review`: a strong model, for judging what somebody else made, and the arguments that take away what `args` leaves
+   * of the CLI's tools and of the person's and the folder's instructions.
+   */
+  oneShot?: { args: () => string[]; quickTaskModel: AgentModelSettings; review: { model: AgentModelSettings; args?: () => string[] } };
   /**
    * Combines launch arguments the CLI takes only once (Claude Code applies only the last `--settings`), after every
    * feature has added its own.
@@ -135,6 +145,8 @@ export interface AgentProviderAdapter {
   /** True while the CLI's window title says it is still starting up. */
   startupBusy?: (title: string) => boolean;
   submit: (request: AgentPromptRequest) => AgentSubmission;
+  /** What the CLI shows in place of a long paste, with "${number}" for digits. Read for extensions' providers only. */
+  pasteMarker?: string;
   /** The mode the footer shows: "plan" or the CLI's own name for another mode ("default" when it shows none). */
   mode?: (screen: ScreenObservation) => string;
   enterPlan?: ModeSwitch;

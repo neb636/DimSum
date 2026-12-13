@@ -1,4 +1,5 @@
-import type { AgentModelListing, AgentProviderAdapter, AgentSubmission, ScreenObservation } from "../agent-provider";
+import type { AgentModelListing, AgentProviderAdapter, AgentSubmission } from "../agent-provider";
+import type { ScreenObservation } from "../../shared/agent-screen";
 import { claudeConversations, claudeConversationTitles, claudeHasConversations } from "./claude-conversations";
 import { acceptClaudeFolderTrust } from "./claude-config";
 import { claudeLifecycle, mergeClaudeSettings } from "./claude-hooks";
@@ -20,6 +21,7 @@ function parseClaudeModels(stdout: string): AgentModelChoice[] {
 export class ClaudeAgentProvider implements AgentProviderAdapter {
   readonly id = "claude.cli";
   readonly label = "Claude Code";
+  readonly vendor = "Anthropic";
   readonly executable = process.env.WORKBENCH_CLAUDE_PATH ?? "claude";
   readonly interrupt = "\u001b";
   readonly conversationTitles = claudeConversationTitles;
@@ -50,6 +52,7 @@ export class ClaudeAgentProvider implements AgentProviderAdapter {
   readonly oneShot = {
     args: () => ["-p", "--safe-mode", "--tools", "", "--no-session-persistence"],
     quickTaskModel: { model: "haiku", effort: "medium" },
+    review: { model: { model: "opus", effort: "high" } },
   };
   readonly lifecycle = claudeLifecycle;
   mergeArgs = mergeClaudeSettings;

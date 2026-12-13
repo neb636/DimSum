@@ -46,8 +46,6 @@ export interface AgentSessionController extends SessionController {
 interface SessionProviderBase {
   id: string;
   label: string;
-  /** Short secondary text, such as the vendor. */
-  description?: string;
   /** The mark shown wherever this provider is named or chosen. */
   icon?: ComponentType<{ size?: number }>;
 }
@@ -59,6 +57,8 @@ export interface TerminalSessionProvider extends SessionProviderBase {
 
 export interface AgentProvider extends SessionProviderBase {
   kind: "agent";
+  /** What its adapter can do, for a provider that can be replaced while a session runs. A built-in one leaves it to the provider list. */
+  capabilities?: { planning: boolean };
   create: (context: SessionCreateContext) => Promise<AgentSessionController>;
 }
 

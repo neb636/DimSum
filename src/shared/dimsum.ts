@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { FoundProgram, PackageFinding, PackageListing, PackageState, PreparedBuild, ReviewPlan } from "./extension-packages";
+import type { RecordedScene, RecordingEvent, RecordingSnapshot } from "./recordings";
 import { repoInstructionsFileSchema } from "./schemas";
 import { tasksFileSchema } from "./tasks";
 
@@ -18,6 +20,28 @@ export const DIMSUM_IPC = {
   extensionsTrust: "dimsum:extensions-trust",
   extensionsScaffold: "dimsum:extensions-scaffold",
   extensionsStatus: "dimsum:extensions-status",
+  extensionsRequestApproval: "dimsum:extensions-request-approval",
+  extensionsDevelop: "dimsum:extensions-develop",
+  packagesList: "dimsum:packages-list",
+  packagesRequestApproval: "dimsum:packages-request-approval",
+  packagesChanged: "dimsum:packages-changed",
+  packagesFindProgram: "dimsum:packages-find-program",
+  packagesCreate: "dimsum:packages-create",
+  packagesContinue: "dimsum:packages-continue",
+  packagesReveal: "dimsum:packages-reveal",
+  packagesRemovable: "dimsum:packages-removable",
+  packagesRemove: "dimsum:packages-remove",
+  packagesRecord: "dimsum:packages-record",
+  packagesRecordings: "dimsum:packages-recordings",
+  packagesReviewPlan: "dimsum:packages-review-plan",
+  packagesReviewStart: "dimsum:packages-review-start",
+  packagesReviewStop: "dimsum:packages-review-stop",
+  recordingAttach: "dimsum:recording-attach",
+  recordingInput: "dimsum:recording-input",
+  recordingContinue: "dimsum:recording-continue",
+  recordingAnswer: "dimsum:recording-answer",
+  recordingStop: "dimsum:recording-stop",
+  recordingEvent: "dimsum:recording-event",
 } as const;
 
 export type ConfigScope = "user" | "workspace" | "local";
@@ -78,24 +102,41 @@ export interface ExtensionListing {
   root?: string;
   /** The entry file, relative to its layer folder (`extensions/<name>/index.tsx`). */
   entry: string;
-  /** Workspace extensions run only in a workspace the person trusts; user extensions always may. */
+  /** Workspace extensions run only in a workspace the person trusts. A user extension is approved by its contents instead, when it is loaded. */
   trusted: boolean;
+  /** A user extension whose edits run without asking, until the app closes. */
+  developing?: true;
 }
 
+/** A user extension the person hasn't allowed as it is now: never allowed, or changed since. */
+export type ApprovalNeeded = "new" | "changed";
 /** `inputs`: the files the bundle was built from, relative to the workspace (or `~/.dimsum`), with `/` separators. */
-export type ExtensionLoadResult = { ok: true; url: string; inputs: string[] } | { ok: false; error: string };
+export type ExtensionLoadResult = { ok: true; url: string; inputs: string[] } | { ok: false; error: string; approval?: ApprovalNeeded };
 
 export const extensionsListSchema = z.object({ root: z.string().optional() });
 export const extensionLoadSchema = z.object({ id: z.string().regex(/^(user|workspace):[A-Za-z0-9][A-Za-z0-9._-]*$/), root: z.string().optional() });
-export const EXTENSION_STATUSES = ["running", "failed", "waiting-for-trust", "disabled"] as const;
+export const userExtensionSchema = z.object({ id: z.string().regex(/^user:[A-Za-z0-9][A-Za-z0-9._-]*$/) });
+export const extensionDevelopSchema = userExtensionSchema.extend({ on: z.boolean() });
+export const EXTENSION_STATUSES = ["running", "failed", "waiting-for-trust", "waiting-for-approval", "disabled"] as const;
 /** What an extension is doing, as written to its `.status.json` (the file adds `at`, the time of the report). */
 export interface ExtensionStatusReport { status: (typeof EXTENSION_STATUSES)[number]; error?: string; stack?: string }
+/** The same file in a package's folder, written by the main process: its state, and what to fix. */
+export interface PackageStatusReport { status: PackageState; next?: PackageListing["next"]; findings?: PackageFinding[]; missing?: string[]; error?: string }
 export const extensionStatusSchema = extensionLoadSchema.extend({
   status: z.enum(EXTENSION_STATUSES),
   error: z.string().max(10_000).optional(),
   stack: z.string().max(20_000).optional(),
 });
 export const extensionNameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "Use lowercase letters, digits and dashes.");
+/** A package is named by its folder. Any name the listing has may be asked about; what isn't a package is refused there. */
+export const packageRequestSchema = z.object({ folder: z.string().max(255) });
+/** What the person typed in Add a CLI…. The kind that builds from it checks both again (src/main/extension-packages). */
+export const findProgramSchema = z.object({ command: z.string().max(200) });
+export const packageCreateSchema = findProgramSchema.extend({ documentation: z.string().max(2_000).optional() });
+export const reviewStartSchema = packageRequestSchema.extend({ reviewer: z.string().max(100), seen: z.string().max(100) });
+export const recordingRequestSchema = z.object({ id: z.string().max(100) });
+export const recordingInputSchema = recordingRequestSchema.extend({ data: z.string().max(64 * 1024) });
+export const recordingAnswerSchema = recordingRequestSchema.extend({ ask: z.number().int(), choice: z.string().max(40) });
 export const extensionScaffoldSchema = z.object({ root: z.string(), name: extensionNameSchema });
 
 export interface DimsumApi {
@@ -112,9 +153,54 @@ export interface DimsumApi {
     load: (id: string, root?: string) => Promise<ExtensionLoadResult>;
     /** Asks the person to trust the workspace's programs and extensions. Rejects when they decline. */
     trust: (root: string) => Promise<void>;
+    /** Has the main process ask the person to allow a user extension as it is now. False when they decline. */
+    requestApproval: (id: string) => Promise<boolean>;
+    /** Lets a user extension's edits run as they are saved, until the app closes: asks the person first. Resolves with whether it is on. */
+    develop: (id: string, on: boolean) => Promise<boolean>;
     /** Creates `.dimsum/extensions/<name>/` with a starter extension, its types, and the guide for agents. */
     scaffold: (root: string, name: string) => Promise<{ entry: string }>;
     /** Writes the extension's `.status.json` so an agent editing it can see whether it runs. Does nothing if its folder is gone. */
     reportStatus: (id: string, root: string | undefined, report: ExtensionStatusReport) => Promise<void>;
+  };
+  /** Extension packages in `~/.dimsum/extensions/`. The main process decides everything about them. */
+  packages: {
+    list: () => Promise<PackageListing[]>;
+    /** Has the main process ask the person to allow the package as it is now. False when they decline. */
+    requestApproval: (folder: string) => Promise<boolean>;
+    /** Hears every change of the list. Returns unsubscribe. */
+    onChanged: (listener: (packages: PackageListing[]) => void) => () => void;
+    /** The program a command names, and its version, which runs it once with `--version`. Rejects, with the reason, for one no extension may use. */
+    findProgram: (command: string) => Promise<FoundProgram>;
+    /** Makes the folder of a new agent CLI package, with a starter that passes the checks, and opens it. */
+    create: (request: { command: string; documentation?: string }) => Promise<PreparedBuild>;
+    /** Opens a package's folder again, with what to ask the agent next, going by where the package stands. */
+    continueBuild: (folder: string) => Promise<PreparedBuild>;
+    /** Shows the package's folder in the system's file manager. */
+    reveal: (folder: string) => Promise<void>;
+    /** The path of the folder that `remove` would move. Rejects, with the reason, while it is being recorded or reviewed. */
+    removable: (folder: string) => Promise<string>;
+    /** Moves the package's folder to the Trash, which turns it off. */
+    remove: (folder: string) => Promise<void>;
+    /** Has the main process ask the person to record the approved package's program again. Resolves once that has ended; false when they decline. */
+    record: (folder: string) => Promise<boolean>;
+    /** What was recorded of a package's program, with the screens. */
+    recordings: (folder: string) => Promise<RecordedScene[]>;
+    /** Everything a review of the version in the folder would send, and who could do it. Sends nothing. */
+    reviewPlan: (folder: string) => Promise<ReviewPlan>;
+    /** Has the main process ask the person whether to send it. `seen` is the `id` of the plan they looked at. Resolves once the review goes on; false when they decline. */
+    startReview: (folder: string, reviewer: string, seen: string) => Promise<boolean>;
+    stopReview: (folder: string) => Promise<void>;
+  };
+  /** The recording going on in this window, which `onEvent` tells about. One at a time. */
+  recording: {
+    attach: (id: string) => Promise<RecordingSnapshot>;
+    /** What the person types. It reaches the program only while it is their turn. */
+    input: (id: string, data: string) => void;
+    /** The person has answered the program in the terminal. */
+    proceed: (id: string) => Promise<void>;
+    /** What the person says the frozen screen shows. */
+    answer: (id: string, ask: number, choice: string) => Promise<void>;
+    stop: (id: string) => Promise<void>;
+    onEvent: (listener: (event: RecordingEvent) => void) => () => void;
   };
 }

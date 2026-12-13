@@ -1,7 +1,7 @@
 import { app, BrowserWindow } from "electron";
 import path from "node:path";
 import { AI_USAGE_IPC, AI_USAGE_PROVIDERS, aiUsageConfigureSchema } from "../../shared/ai-usage";
-import type { AgentProviderAdapter } from "../agent-provider";
+import type { AgentProviderRegistry } from "../agent-provider-registry";
 import { handle } from "../ipc";
 import { AiUsageService } from "./ai-usage-service";
 import { ClaudeUsageSource } from "./sources/claude-usage-source";
@@ -14,10 +14,11 @@ import type { UsageSource } from "./usage-source";
  *
  * Reading usage is not AI use: it sends no prompt and spends nothing, so it doesn't go through InternalAiService.
  */
-export function createAiUsage(providers: AgentProviderAdapter[]): AiUsageService {
+export function createAiUsage(providers: AgentProviderRegistry): AiUsageService {
   const folder = () => path.join(app.getPath("userData"), "ai-usage");
-  // The sources this build knows, for whichever of their providers are registered.
-  const sources = providers.flatMap((provider): UsageSource[] => {
+  // The sources this build knows, for whichever of their providers are registered. Only built-in providers have one, and
+  // those stay for as long as the app runs, so the list is made once.
+  const sources = providers.list().flatMap((provider): UsageSource[] => {
     if (provider.id === AI_USAGE_PROVIDERS.claude) return [new ClaudeUsageSource(provider.id, provider.label, folder)];
     if (provider.id === AI_USAGE_PROVIDERS.codex) return [new CodexUsageSource(provider.id, provider.label, provider.executable)];
     return [];

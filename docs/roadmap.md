@@ -51,3 +51,4 @@ What we do differently:
 5. **Command argument schemas**: done (`options.args`, any Standard Schema; agents see it as JSON Schema through `dimsum command list`). Still open: the palette describing and prompting for arguments.
 6. **Extraction.** Move `src/sdk` into its own package, publish its types instead of copying them into `.dimsum/.sdk`, and turn the host folders into the framework runtime.
 7. **The full rename.** Change the product name, bundle id, userData folder and `WORKBENCH_*` environment variables to DimSum. All on-disk names already come from `app-identity.ts`.
+8. **Generated extensions**: planned in [`plans/generated-extensions/`](../plans/generated-extensions/README.md). An agent builds an integration (first an agent CLI, later syntax themes and language services) as a global extension, which must pass recorded tests, an adversarial AI review and the person's approval before it can be turned on.

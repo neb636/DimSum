@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { EXTENSIONS_DIR, EXTENSION_STATUS_FILE } from "../../shared/app-identity";
-import type { ExtensionStatusReport } from "../../shared/dimsum";
+import type { ExtensionStatusReport, PackageStatusReport } from "../../shared/dimsum";
 import { assertInsideRoot, ignorePersonalFiles } from "../config-layers";
 import { layerFolder } from "./catalog";
 
@@ -11,7 +11,7 @@ import { layerFolder } from "./catalog";
  * it runs. It is a report, never configuration: nothing reads it back. An extension whose folder is gone gets no file,
  * and a workspace's is written only inside that workspace (and kept out of Git).
  */
-export async function writeExtensionStatus(id: string, root: string | undefined, report: ExtensionStatusReport): Promise<void> {
+export async function writeExtensionStatus(id: string, root: string | undefined, report: ExtensionStatusReport | PackageStatusReport): Promise<void> {
   const workspace = id.startsWith("workspace:");
   const base = layerFolder(workspace ? "workspace" : "user", root);
   const folder = path.join(base, EXTENSIONS_DIR, id.slice(id.indexOf(":") + 1));

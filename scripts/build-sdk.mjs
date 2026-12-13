@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { build } from "esbuild";
 
 const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
 rmSync("dist-electron/sdk", { recursive: true, force: true });
@@ -18,3 +19,6 @@ mkdirSync("dist-electron/sdk/reference", { recursive: true });
 for (const file of readdirSync("src/agent-reference").filter((name) => name.endsWith(".md"))) {
   copyFileSync(`src/agent-reference/${file}`, `dist-electron/sdk/reference/${file}`);
 }
+// What an agent CLI package's logic imports, as one module: main bundles it into each (src/main/extension-packages/kinds/agent-provider).
+// Beside main's own code, so it is sealed in the packaged app's archive like the rest.
+await build({ entryPoints: ["src/sdk/agent-provider.ts"], outfile: "dist-electron/main/extension-packages/kinds/agent-provider/sdk.js", bundle: true, format: "esm", platform: "neutral", target: "es2022" });

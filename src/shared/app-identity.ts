@@ -11,6 +11,8 @@ export const LOCAL_SUFFIX = ".local";
 export const SDK_MODULE = "@dimsum/sdk";
 /** Extensions live in `<layer folder>/extensions/<name>/index.ts(x)`. */
 export const EXTENSIONS_DIR = "extensions";
+/** What makes a folder in `~/.dimsum/extensions/` an extension package instead of a page extension. */
+export const PACKAGE_MANIFEST_FILE = "extension.json";
 /** Written into an extension's folder after every build and activation: whether it is running, and why not. Never committed. */
 export const EXTENSION_STATUS_FILE = ".status.json";
 /** Inside `.dimsum`: the SDK's types, copied from the running app for editors and type checking. Never committed. */

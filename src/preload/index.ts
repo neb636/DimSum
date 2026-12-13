@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from "electron";
 import { IPC } from "../shared/ipc";
 import { AI_USAGE_IPC, type UsageSnapshot } from "../shared/ai-usage";
 import { DIMSUM_IPC } from "../shared/dimsum";
+import type { PackageListing } from "../shared/extension-packages";
+import type { RecordingEvent } from "../shared/recordings";
 import { QUICK_COMMANDS_IPC } from "../shared/quick-commands";
 import { SECRETS_IPC, SERVICES_IPC, TASKS_IPC } from "../shared/tasks";
 import { AGENT_COMMANDS_IPC, type AgentCommandRequest } from "../shared/agent-commands";
@@ -105,6 +107,40 @@ const api: WorkbenchApi = {
     trust: (root) => ipcRenderer.invoke(DIMSUM_IPC.extensionsTrust, { root }),
     scaffold: (root, name) => ipcRenderer.invoke(DIMSUM_IPC.extensionsScaffold, { root, name }),
     reportStatus: (id, root, report) => ipcRenderer.invoke(DIMSUM_IPC.extensionsStatus, { id, root, ...report }),
+    requestApproval: (id) => ipcRenderer.invoke(DIMSUM_IPC.extensionsRequestApproval, { id }),
+    develop: (id, on) => ipcRenderer.invoke(DIMSUM_IPC.extensionsDevelop, { id, on }),
+  },
+  packages: {
+    list: () => ipcRenderer.invoke(DIMSUM_IPC.packagesList),
+    requestApproval: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRequestApproval, { folder }),
+    onChanged: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, packages: PackageListing[]) => listener(packages);
+      ipcRenderer.on(DIMSUM_IPC.packagesChanged, wrapped);
+      return () => ipcRenderer.removeListener(DIMSUM_IPC.packagesChanged, wrapped);
+    },
+    findProgram: (command) => ipcRenderer.invoke(DIMSUM_IPC.packagesFindProgram, { command }),
+    create: (request) => ipcRenderer.invoke(DIMSUM_IPC.packagesCreate, request),
+    continueBuild: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesContinue, { folder }),
+    reveal: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesReveal, { folder }),
+    removable: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRemovable, { folder }),
+    remove: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRemove, { folder }),
+    record: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRecord, { folder }),
+    recordings: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRecordings, { folder }),
+    reviewPlan: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesReviewPlan, { folder }),
+    startReview: (folder, reviewer, seen) => ipcRenderer.invoke(DIMSUM_IPC.packagesReviewStart, { folder, reviewer, seen }),
+    stopReview: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesReviewStop, { folder }),
+  },
+  recording: {
+    attach: (id) => ipcRenderer.invoke(DIMSUM_IPC.recordingAttach, { id }),
+    input: (id, data) => { void ipcRenderer.invoke(DIMSUM_IPC.recordingInput, { id, data }).catch(() => undefined); },
+    proceed: (id) => ipcRenderer.invoke(DIMSUM_IPC.recordingContinue, { id }),
+    answer: (id, ask, choice) => ipcRenderer.invoke(DIMSUM_IPC.recordingAnswer, { id, ask, choice }),
+    stop: (id) => ipcRenderer.invoke(DIMSUM_IPC.recordingStop, { id }),
+    onEvent: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, payload: RecordingEvent) => listener(payload);
+      ipcRenderer.on(DIMSUM_IPC.recordingEvent, wrapped);
+      return () => ipcRenderer.removeListener(DIMSUM_IPC.recordingEvent, wrapped);
+    },
   },
   persistence: {
     load: () => ipcRenderer.invoke(IPC.persistenceLoad) as Promise<PersistedState>,

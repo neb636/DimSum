@@ -3,8 +3,8 @@ import type { AgentProvider } from "../../core/session-provider-registry";
 import type { AgentSessionEvent, AgentSessionStatus, AgentTurn } from "../../../shared/models";
 import { onAgentSessionEvent } from "../../core/session-events";
 
-export function cliAgentProvider(id: string, label: string, description?: string, icon?: ComponentType<{ size?: number }>): AgentProvider {
-  return { id, label, description, icon, kind: "agent", async create(context) {
+export function cliAgentProvider(id: string, label: string, icon?: ComponentType<{ size?: number }>): AgentProvider {
+  return { id, label, icon, kind: "agent", async create(context) {
     if (!context.viewId) throw new Error("Agent sessions require an owning view.");
     const sessionId = await window.workbench.agent.create({ providerId: id, workspacePath: context.workspacePath,
       viewId: context.viewId, cols: context.cols ?? 100, rows: context.rows ?? 24, resume: context.resume, settings: context.settings });

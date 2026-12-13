@@ -1,12 +1,15 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir } from "node:fs/promises";
-import type { AgentProviderAdapter } from "../agent-provider";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
+import type { AgentProviderRegistry } from "../agent-provider-registry";
 import { executablePath } from "../executables";
 
 const TIMEOUT_MS = 60_000;
 const OUTPUT_LIMIT = 256 * 1024;
 const MINUTE = 60_000;
+/** A strong model thinks for minutes about a long review. */
+export const REVIEW_REQUEST = { timeoutMs: 10 * MINUTE };
 
 /** The most times a request may be sent. In-flight duplicates share one send and aren't counted. */
 export const IDENTICAL_REQUEST_LIMIT = { sends: 3, windowMs: 5 * MINUTE };
@@ -22,7 +25,7 @@ export interface OneShotCommand {
 }
 export interface RunningOneShot {
   result: Promise<string>;
-  cancel: () => void;
+  cancel: (reason?: string) => void;
 }
 export type OneShotRunner = (command: OneShotCommand) => RunningOneShot;
 
@@ -32,11 +35,31 @@ export interface InternalAiRequest {
   /** The CLI the user chose; omitted when they haven't chosen one. */
   providerId?: string;
   prompt: string;
+  /** What the guard compares, for a prompt with a part that is new every time. The prompt itself otherwise. */
+  identity?: string;
+  /**
+   * "review": the CLI's review model, without any tools, in a new empty folder, with minutes to answer. Only with a CLI
+   * the person chose. The quick-task model otherwise.
+   */
+  effort?: "review";
+  /** Stops the request. */
+  signal?: AbortSignal;
+}
+
+/** A CLI that can review, and the model it does that with. */
+export interface Reviewer {
+  id: string;
+  label: string;
+  model: string;
+  effort?: string;
+  /** Why it can't be used now. */
+  unavailable?: string;
 }
 
 /**
  * The only way the app itself uses AI (agent sessions are the user's own and run elsewhere). Each request is one run
- * of the CLI, and the guard here stops a hook or loop from spending the user's tokens on repeats.
+ * of the CLI, and the guard here stops a hook or loop from spending the user's tokens on repeats. The one thing that
+ * can't be such a run is recording a CLI; it passes the same guard (`admitWatched`).
  */
 export class InternalAiService {
   private readonly inFlight = new Map<string, Promise<string>>();
@@ -46,7 +69,7 @@ export class InternalAiService {
   private closed = false;
 
   constructor(
-    private readonly providers: AgentProviderAdapter[],
+    private readonly providers: AgentProviderRegistry,
     private readonly workingDirectory: () => string,
     private readonly runner: OneShotRunner = runOneShot,
     private readonly now: () => number = Date.now,
@@ -60,23 +83,39 @@ export class InternalAiService {
     this.disabled = new Set(ids);
   }
 
+  /** The built-in CLIs that can review, usable now or not. Sends nothing. */
+  reviewers(): Reviewer[] {
+    return this.providers.list().filter((provider) => this.providers.sourceOf(provider) === "builtin").flatMap((provider): Reviewer[] => {
+      if (!provider.oneShot) return [];
+      const unavailable = this.disabled.has(provider.id) ? "Turned off in AI providers" : this.findExecutable(provider.executable) ? undefined : "Not installed";
+      return [{ id: provider.id, label: provider.label, ...provider.oneShot.review.model, ...(unavailable ? { unavailable } : {}) }];
+    });
+  }
+
   /** Everything up to registering the request is synchronous, so two calls in one tick can't both send. */
   async run(request: InternalAiRequest): Promise<string> {
     if (this.closed) throw new Error("The app is closing.");
+    const review = request.effort === "review";
+    if (review && !this.reviewers().some(({ id, unavailable }) => id === request.providerId && !unavailable)) throw new Error("This CLI can't review now. Choose another one.");
+    if (request.signal?.aborted) throw new Error("Stopped.");
     const { provider, executable, oneShot } = this.resolve(request.providerId);
-    const model = oneShot.quickTaskModel;
-    const key = createHash("sha256").update(JSON.stringify([request.purpose, provider.id, model, request.prompt])).digest("hex");
+    const model = review ? oneShot.review.model : oneShot.quickTaskModel;
+    const key = createHash("sha256").update(JSON.stringify([request.purpose, provider.id, model, request.identity ?? request.prompt])).digest("hex");
     const existing = this.inFlight.get(key);
     if (existing) return existing;
     this.admit(key);
+    // A review's folder is made for it and is empty: anything could have put instructions for the CLI in the shared one.
+    const cwd = review ? path.join(this.workingDirectory(), randomUUID()) : this.workingDirectory();
     const running = this.runner({
       executable,
-      args: [...oneShot.args(), ...(provider.modelArgs?.(model) ?? [])],
-      cwd: this.workingDirectory(),
+      args: [...oneShot.args(), ...(review ? oneShot.review.args?.() ?? [] : []), ...(provider.modelArgs?.(model) ?? [])],
+      cwd,
       prompt: request.prompt,
-      timeoutMs: TIMEOUT_MS,
+      timeoutMs: review ? REVIEW_REQUEST.timeoutMs : TIMEOUT_MS,
     });
     this.running.add(running);
+    const stop = () => running.cancel("Stopped.");
+    request.signal?.addEventListener("abort", stop, { once: true });
     const result = running.result.then(
       (output) => {
         const answer = output.trim();
@@ -84,9 +123,24 @@ export class InternalAiService {
         return answer;
       },
       (error: unknown) => { throw new Error(`${provider.label}: ${error instanceof Error ? error.message : String(error)}`); },
-    ).finally(() => { this.running.delete(running); this.inFlight.delete(key); });
+    ).finally(() => {
+      this.running.delete(running);
+      this.inFlight.delete(key);
+      request.signal?.removeEventListener("abort", stop);
+      if (review) void rm(cwd, { recursive: true, force: true }).catch(() => undefined);
+    });
     this.inFlight.set(key, result);
     return result;
+  }
+
+  /**
+   * Counts a prompt that the app sends by itself in a terminal the person watches, or refuses it: recording an extension
+   * package's CLI. That can't be a one-shot run, and the CLI may be none that runs built-in AI, but the same limits
+   * apply. Call it right before the prompt is sent. `target` is what gets it.
+   */
+  admitWatched(purpose: string, target: string, prompt: string): void {
+    if (this.closed) throw new Error("The app is closing.");
+    this.admit(createHash("sha256").update(JSON.stringify([purpose, target, prompt])).digest("hex"));
   }
 
   terminateAll(): void {
@@ -96,7 +150,7 @@ export class InternalAiService {
 
   /** A chosen CLI is used or the request fails: a diff never goes to a vendor the user didn't pick. */
   private resolve(providerId: string | undefined) {
-    const capable = this.providers.filter((provider) => provider.oneShot);
+    const capable = this.providers.list().filter((provider) => provider.oneShot);
     const candidates = capable.filter((provider) => !this.disabled.has(provider.id));
     if (providerId && this.disabled.has(providerId)) throw new Error("The Default CLI is turned off in AI providers. Choose another in Settings.");
     if (!candidates.length) throw new Error("Every CLI that runs built-in AI actions is turned off. Turn one on in Settings › AI providers.");
@@ -107,11 +161,14 @@ export class InternalAiService {
       if (!executable) throw new Error(`${provider.label} isn't installed. Choose another Default CLI in Settings.`);
       return { provider, executable, oneShot: provider.oneShot };
     }
-    for (const provider of candidates) {
+    // Nobody chose, so only a built-in CLI may be picked: an extension's gets a prompt when the person names it.
+    const automatic = candidates.filter((provider) => this.providers.sourceOf(provider) === "builtin");
+    for (const provider of automatic) {
       const executable = this.findExecutable(provider.executable);
       if (executable && provider.oneShot) return { provider, executable, oneShot: provider.oneShot };
     }
-    throw new Error(`Install ${candidates.map((provider) => provider.label).join(" or ")} to use built-in AI actions.`);
+    if (!automatic.length) throw new Error("Choose a Default CLI in Settings to use built-in AI actions.");
+    throw new Error(`Install ${automatic.map((provider) => provider.label).join(" or ")} to use built-in AI actions.`);
   }
 
   /** Counts a send, or refuses it. Failed runs count too: a loop retrying a failure still spends tokens. */
@@ -147,14 +204,14 @@ function describeWait(ms: number): string {
 export function runOneShot(command: OneShotCommand): RunningOneShot {
   let child: ChildProcess | undefined;
   let stop: ((reason: Error) => void) | undefined;
-  let cancelled = false;
+  let cancelled: string | undefined;
   const killGroup = () => {
     if (!child?.pid) return;
     try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
   };
   const start = async () => {
     await mkdir(command.cwd, { recursive: true });
-    if (cancelled) throw new Error("Stopped because the app is closing.");
+    if (cancelled) throw new Error(cancelled);
     return new Promise<string>((resolve, reject) => {
       const stdout: Buffer[] = [];
       let stdoutBytes = 0;
@@ -182,6 +239,6 @@ export function runOneShot(command: OneShotCommand): RunningOneShot {
   };
   return {
     result: start(),
-    cancel: () => { cancelled = true; stop?.(new Error("Stopped because the app is closing.")); },
+    cancel: (reason = "Stopped because the app is closing.") => { cancelled = reason; stop?.(new Error(reason)); },
   };
 }

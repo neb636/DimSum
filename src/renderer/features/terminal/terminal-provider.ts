@@ -1,9 +1,10 @@
 import type { TerminalSessionProvider } from "../../core/session-provider-registry";
 import { onPtyData, onPtyExit } from "../../core/session-events";
+import { TERMINAL_PROVIDER_ID } from "../../../shared/provider-ids";
 
 /** The main process keeps each terminal's screen, so a view can let go of it on a tab switch and attach again later. */
 export const localTerminalProvider: TerminalSessionProvider = {
-  id: "terminal.local",
+  id: TERMINAL_PROVIDER_ID,
   label: "Local terminal",
   kind: "terminal",
   async create(context) {

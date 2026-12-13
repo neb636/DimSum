@@ -1,4 +1,4 @@
-import type { AgentDetection, ScreenObservation } from "../agent-provider";
+import type { AgentDetection, ScreenObservation } from "../../shared/agent-screen";
 
 /** Bracketed paste is sent in pieces of at most this many UTF-8 bytes, so a large prompt never floods the CLI's reader. */
 export const PASTE_CHUNK_BYTES = 2048;

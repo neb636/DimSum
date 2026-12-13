@@ -6,6 +6,8 @@ import type { ServiceManager } from "../tasks/service-manager";
 import { ANSI } from "../tasks/service-manager";
 import type { TaskService } from "../tasks/task-service";
 import type { AgentCommandsBridge } from "./commands";
+import type { ExtensionCommands } from "./extension";
+import { UsageError } from "./usage-error";
 
 export interface AgentCliHost {
   roots: WorkspaceRoots;
@@ -15,10 +17,8 @@ export interface AgentCliHost {
   /** Every task and service event; returns unsubscribe. */
   onTaskEvent: (listener: (event: TaskEvent) => void) => () => void;
   commands: AgentCommandsBridge;
+  extensions: ExtensionCommands;
 }
-
-/** Thrown for a mistake in how `dimsum` was called: exit status 2, with the message. */
-class UsageError extends Error {}
 
 const USAGE = `dimsum: DimSum's command for agent sessions. It acts only in this session's workspace folder.
 Run ordinary checks (lint, tests, builds) directly in your shell instead.
@@ -38,6 +38,8 @@ Run ordinary checks (lint, tests, builds) directly in your shell instead.
   dimsum service stop <id>               Lets go of it: it stops once nothing else shows it
   dimsum command list [--json]           Commands extensions offer to agents
   dimsum command call <id> ['<json>']    Runs one with JSON arguments and prints its JSON result
+
+  dimsum extension help                  For a session in the folder of an extension package you are building
 
 The person may be asked to allow a run in DimSum first; dimsum waits for their answer.
 `;
@@ -176,10 +178,12 @@ export class AgentCli {
   private async dispatch(caller: AgentCaller, argv: string[], out: CliOutput): Promise<CliResult> {
     const [group, action, ...rest] = argv;
     const help = !group || ["help", "--help", "-h"].includes(group);
-    if (help || !["task", "service", "command"].includes(group)) {
+    if (help || !["task", "service", "command", "extension"].includes(group)) {
       out.write(USAGE);
       return help ? { code: 0 } : { code: 2, error: `Unknown command ${group}.` };
     }
+    // A package's folder is its own place, whether or not a workspace holds it.
+    if (group === "extension") return this.host.extensions.call(caller, action, rest, out);
     if (!action || action === "help" || action === "--help") { out.write(USAGE); return { code: 0 }; }
     const root = await this.host.roots.rootOf(caller.cwd);
     if (!root) throw new Error("This session's folder isn't in a workspace DimSum has open.");

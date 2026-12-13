@@ -11,7 +11,7 @@ import { getPreferences, monoFontStack, usePreferences } from "../../state/prefe
 
 export interface TerminalSurfaceHandle { focus: () => void; }
 
-export function TerminalSurface({ controller, ref, workspaceId, root, onOpenPath }: {
+export function TerminalSurface({ controller, ref, workspaceId, root, onOpenPath, fixed = false }: {
   controller: AgentSessionController | TerminalSessionController;
   ref?: Ref<TerminalSurfaceHandle>;
   /** The workspace whose terminal this is: it remembers whether web links in the output may open without asking. */
@@ -19,6 +19,8 @@ export function TerminalSurface({ controller, ref, workspaceId, root, onOpenPath
   /** The folder the session runs in: paths in the output that are its files become links (`onOpenPath` opens them). */
   root?: string;
   onOpenPath?: (path: string, line?: number) => void;
+  /** Keeps the size the session has, whatever the view's, and scrolls instead. Its queries are answered elsewhere, as an agent's are. */
+  fixed?: boolean;
 }) {
   const [exited, setExited] = useState(false);
   const menu = useContextMenu("Terminal actions");
@@ -89,6 +91,7 @@ export function TerminalSurface({ controller, ref, workspaceId, root, onOpenPath
       if (terminal.buffer.active.viewportY === terminal.buffer.active.baseY) followOutput = true;
     });
     const resize = () => {
+      if (fixed) return;
       if (active && attached && host.clientWidth && host.clientHeight) {
         fit.fit(); controller.resize(terminal.cols, terminal.rows);
         if (followOutput) terminal.scrollToBottom();
@@ -98,6 +101,8 @@ export function TerminalSurface({ controller, ref, workspaceId, root, onOpenPath
     let offStatus: (() => void) | undefined;
     if (controller.kind === "agent") {
       offStatus = controller.onStatus((status) => setExited(status.lifecycle === "exited" || status.lifecycle === "failed" || status.inputState === "unavailable"));
+    }
+    if (controller.kind === "agent" || fixed) {
       // Device attributes, status reports, window reports and mode requests (DECRQM, DECRQSS).
       for (const identifier of [{ final: "c" }, { prefix: ">", final: "c" }, { final: "n" }, { prefix: "?", final: "n" }, { final: "t" },
         { intermediates: "$", final: "p" }, { prefix: "?", intermediates: "$", final: "p" }]) {
@@ -112,9 +117,11 @@ export function TerminalSurface({ controller, ref, workspaceId, root, onOpenPath
     const detach = controller.attach((snapshot) => {
       terminal.resize(snapshot.cols, snapshot.rows);
       terminal.write(snapshot.screen, () => {
+        // xterm finishes a write after the surface is gone, and can't scroll by then.
+        if (!active) return;
         attached = true; resize(); terminal.scrollToBottom();
         // After the screen, so an exit seen again on a later attach is noted below it, once.
-        if (controller.kind === "terminal" && active) offExit = controller.onExit((code) => { setExited(true); write(`\r\nProcess exited with code ${code}\r\n`); });
+        if (controller.kind === "terminal") offExit = controller.onExit((code) => { setExited(true); write(`\r\nProcess exited with code ${code}\r\n`); });
       });
     }, write, (message) => write(`\r\n${message}\r\n`));
     const input = terminal.onData((data) => { if (attached) { followOutput = true; controller.input(data); } });
@@ -126,7 +133,7 @@ export function TerminalSurface({ controller, ref, workspaceId, root, onOpenPath
       host.removeEventListener("wheel", wheel, { capture: true }); host.removeEventListener("pointerdown", pointer, { capture: true });
       host.removeEventListener("keydown", key, { capture: true }); terminal.dispose();
     };
-  }, [controller, root, workspaceId]);
+  }, [controller, fixed, root, workspaceId]);
   // A new font from Settings applies in place: the grid refits and the session learns its new size.
   useEffect(() => {
     const terminal = terminalRef.current;
@@ -137,7 +144,7 @@ export function TerminalSurface({ controller, ref, workspaceId, root, onOpenPath
     terminal.options.fontSize = fontSize;
     refit.current?.();
   }, [fontFamily, fontSize]);
-  return <><div className="terminal-host" ref={hostRef} aria-label="Native CLI terminal" {...menu.bind(() => {
+  return <><div className={fixed ? "terminal-host is-fixed" : "terminal-host"} ref={hostRef} aria-label="Native CLI terminal" {...menu.bind(() => {
     const terminal = terminalRef.current;
     return [
       { id: "copy", label: "Copy Selection", disabled: !terminal?.hasSelection(), run: () => navigator.clipboard.writeText(terminal?.getSelection() ?? "") },

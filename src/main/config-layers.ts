@@ -145,12 +145,21 @@ async function writeIgnoreFile(folder: string, root: string): Promise<void> {
 let homeWatcher: FSWatcher | undefined;
 let homeTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Tells every window when anything in `~/.dimsum` changes, so instructions, settings and user extensions reload. */
-export function watchDimsumHome(): void {
+/**
+ * Watches `~/.dimsum`. Every change runs `changed`, once things settle, and tells every window, so instructions,
+ * settings and page extensions reload, unless `only` says the changed path (relative; unknown on some systems) concerns
+ * nobody but the main process.
+ */
+export function watchDimsumHome(changed: () => void, only: (path: string) => boolean): void {
   if (homeWatcher) return;
-  const notify = () => {
+  let windows = false;
+  const notify = (path: string | undefined) => {
+    windows ||= path === undefined || !only(path);
     clearTimeout(homeTimer);
     homeTimer = setTimeout(() => {
+      changed();
+      if (!windows) return;
+      windows = false;
       for (const window of BrowserWindow.getAllWindows()) if (!window.webContents.isDestroyed()) window.webContents.send(DIMSUM_IPC.userChanged);
     }, 150);
   };
@@ -159,7 +168,7 @@ export function watchDimsumHome(): void {
       homeWatcher = watch(dimsumHome(), { recursive: true }, (_event, filename) => {
         // An extension's status file is written after every load: reacting to it would reload the extension, forever.
         if (filename && path.basename(String(filename)).startsWith(EXTENSION_STATUS_FILE)) return;
-        notify();
+        notify(filename ? String(filename) : undefined);
       });
       homeWatcher.on("error", () => { homeWatcher?.close(); homeWatcher = undefined; });
     } catch { /* No folder yet: watched once something creates it. */ }

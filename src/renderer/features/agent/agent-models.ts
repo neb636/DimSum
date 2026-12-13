@@ -8,12 +8,17 @@ import { useWorkbenchStore } from "../../state/workbench-store";
 export const useAgentModels = create<Record<string, AgentModelChoice[]>>(() => ({}));
 
 export function rememberAgentModels(providers: AgentProviderInfo[]): void {
-  useAgentModels.setState(Object.fromEntries(providers.filter((item) => item.models?.length).map((item) => [item.id, item.models!])));
+  // Replaced, not merged: a provider that went takes its models along, so nothing offers to start it with another one.
+  useAgentModels.setState(Object.fromEntries(providers.filter((item) => item.models?.length).map((item) => [item.id, item.models!])), true);
 }
 
-/** The harness a view starts with until one is chosen: the one last chosen in its workspace when installed, else the first installed. */
+/**
+ * The harness a view starts with until one is chosen: the one last chosen in its workspace when installed, else the
+ * first installed. One that an extension adds is never picked for the person, only offered.
+ */
 export function defaultHarness(providers: AgentProviderInfo[], preferred?: string): string | undefined {
-  return (providers.find((provider) => provider.id === preferred && provider.available) ?? providers.find((provider) => provider.available) ?? providers[0])?.id;
+  const builtin = providers.filter((provider) => provider.source === "builtin");
+  return (providers.find((provider) => provider.id === preferred && provider.available) ?? builtin.find((provider) => provider.available) ?? builtin[0])?.id;
 }
 
 /** Harnesses not turned off in Settings › AI providers, in discovery order. */

@@ -3,7 +3,7 @@ import { windowBackground } from "./appearance";
 import { mergePersonalFiles } from "./worktree-adoption";
 import { conversationsIn, hasConversations, withConversations } from "./worktree-conversations";
 import { worktreeContainer } from "./worktree-location";
-import type { AgentProviderAdapter } from "./agent-provider";
+import type { AgentProviderRegistry } from "./agent-provider-registry";
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, Notification, shell, Menu, type WebContents } from "electron";
 import { promises as fs } from "node:fs";
 import { FileOperations } from "./file-operations";
@@ -76,6 +76,8 @@ export interface WorkspaceServices {
   sourceControl: SourceControlService;
   commitMessages: CommitMessages;
   reviews: ReviewService;
+  /** Whether something that isn't running now may have conversations nobody can be asked about. */
+  conversationsUnknown: () => Promise<boolean>;
 }
 
 /** File watches are owned by the window that asked for them and end with it. */
@@ -177,7 +179,7 @@ export function handle(channel: string, listener: (event: Electron.IpcMainInvoke
 }
 
 /** `folderRuntimes`: other things running in workspace folders (task runs), ended with the folder's worktree. */
-export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSessionManager, workspace: WorkspaceServices, attachments: PromptAttachments, resources: ResourceMonitor, agentProviders: readonly AgentProviderAdapter[], internalAi: InternalAiService, folderRuntimes: { terminateIn: (folder: string) => Promise<void> }[] = []): void {
+export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSessionManager, workspace: WorkspaceServices, attachments: PromptAttachments, resources: ResourceMonitor, agentProviders: AgentProviderRegistry, internalAi: InternalAiService, folderRuntimes: { terminateIn: (folder: string) => Promise<void> }[] = []): void {
   resolveExecutionRoot = (root) => workspace.roots.resolve(root);
   handle(IPC.revokeExecutionTrust, () => revokeExecutionTrust());
   handle(IPC.appSetTheme, (_event, input) => {
@@ -461,7 +463,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   handle(IPC.sourceControlWorktreeContainer, async (_event, input: unknown) =>
     worktreeContainer(await fs.realpath(await allowedRoot(workspaceRootSchema.parse(input).root))));
   handle(IPC.sourceControlWorktrees, async (_event, input: unknown) =>
-    withConversations(agentProviders, await workspace.sourceControl.worktrees(await allowedRoot(workspaceRootSchema.parse(input).root))));
+    withConversations(agentProviders.list(), await workspace.sourceControl.worktrees(await allowedRoot(workspaceRootSchema.parse(input).root))));
   // Only a checkout the repository itself lists can be opened or removed through these.
   const listedWorktree = async (root: string, requested: string) => {
     const listed = await workspace.sourceControl.worktrees(root);
@@ -478,10 +480,10 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     // A workspace of its own becoming this worktree: its personal files join the repository's, which it reads from now.
     if (adopting) await mergePersonalFiles(match.path, root);
     const folder = await fs.realpath(match.path).catch(() => match.path);
-    return { path: match.path, conversations: await conversationsIn(agentProviders, [...new Set([match.path, folder])]) };
+    return { path: match.path, conversations: await conversationsIn(agentProviders.list(), [...new Set([match.path, folder])]) };
   });
   handle(IPC.sourceControlWorktreeDetails, async (_event, input: unknown) =>
-    withConversations(agentProviders, await workspace.sourceControl.worktreeDetails(await allowedRoot(workspaceRootSchema.parse(input).root))));
+    withConversations(agentProviders.list(), await workspace.sourceControl.worktreeDetails(await allowedRoot(workspaceRootSchema.parse(input).root))));
   handle(IPC.sourceControlRemoveWorktree, async (_event, input: unknown) => {
     const { root, path: requested, force } = removeWorktreeSchema.parse(input);
     const allowed = await allowedRoot(root);
@@ -502,7 +504,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     const folder = await fs.realpath(match.path);
     await Promise.all([ptyManager, agentSessionManager, ...folderRuntimes].flatMap((owner) => [owner.terminateIn(folder), owner.terminateIn(match.path)]));
     // An agent conversation there, even one from before the app last started, is work worth keeping the checkout for.
-    if (await hasConversations(agentProviders, [...new Set([match.path, folder])])) return false;
+    if (await workspace.conversationsUnknown() || await hasConversations(agentProviders.list(), [...new Set([match.path, folder])])) return false;
     return workspace.sourceControl.removeUnusedWorktree(allowed, match.path);
   });
   handle(IPC.sourceControlBranches, async (_event, input: unknown) =>

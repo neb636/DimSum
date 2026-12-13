@@ -6,6 +6,8 @@ DimSum runs on your computer and has no account. It sends no telemetry.
 
 DimSum itself connects to the network only to read your [plan usage](/guide/ai-usage-resources), using the credentials the CLI already has. Everything else on the network is done by the agent CLIs, under their own settings and terms.
 
+That includes what DimSum asks your CLIs to do for a feature, such as a commit message. One of these sends more than the rest: the [review of an extension package](/configure/settings#extensions) gives Claude Code or Codex the package's files and the recorded screens of its program. DimSum shows you all of it first, and sends it only when you say so.
+
 A workspace's [services](/guide/tasks#services) (development servers) listen only on your own computer, unless you choose **Share on network** for one. It is then open to every device on your local network until you stop sharing it or it stops.
 
 ## What is stored where
@@ -19,6 +21,9 @@ A workspace's [services](/guide/tasks#services) (development servers) listen onl
 | The output of each quick command's last run | `quick-commands/<id>.log` in your profile |
 | Secrets for tasks, encrypted with the system's key store | `secrets.json` in your profile |
 | Task commands you allowed, per repository | `task-approvals.json` in your profile |
+| Which version of each of your own extensions you allowed | `page-extension-approvals.json` in your profile, sealed with the key in `approval-key`, which the system's key store encrypts |
+| Recordings of an extension package's program, which you allow one by one, and what its tests found. Your home folder, account and computer name, email addresses and likely secrets are replaced before they are stored | `extension-evidence/<package>/` in your profile, sealed with the same key |
+| What reviewers said about each version of an extension package | `extension-evidence/<package>/reviews/` in your profile, sealed with the same key |
 | The output of recent task runs (secret values replaced) | `tasks/<run>.log` in your profile; the newest 200 are kept |
 | A workspace's shared and local configuration | `<workspace>/.dimsum/` |
 | Agent conversations | Wherever each CLI keeps them, managed by the CLI |

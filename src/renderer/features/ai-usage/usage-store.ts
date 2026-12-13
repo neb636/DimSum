@@ -5,6 +5,7 @@ import { AI_USAGE_PROVIDERS, type UsageSnapshot } from "../../../shared/ai-usage
 import type { AgentProviderInfo } from "../../../shared/models";
 import { services } from "../../core/services";
 import { useWorkbenchStore } from "../../state/workbench-store";
+import { useAgentProviders } from "../agent/agent-providers";
 
 export const FEATURE_ID = "ai-usage";
 
@@ -28,15 +29,8 @@ const meteredProviders = new Set<string>(Object.values(AI_USAGE_PROVIDERS));
 
 /** Installed agent CLIs with a plan usage source, kept current as installs change. */
 export function useInstalledAgents(): AgentProviderInfo[] {
-  const [agents, setAgents] = useState<AgentProviderInfo[]>([]);
-  useEffect(() => {
-    let active = true;
-    const keep = (providers: AgentProviderInfo[]) => { if (active) setAgents(providers.filter((provider) => provider.available && meteredProviders.has(provider.id) && services.sessions.get(provider.id)?.kind === "agent")); };
-    window.workbench.agent.providers().then(keep).catch(() => undefined);
-    const off = window.workbench.agent.onProvidersChanged(keep);
-    return () => { active = false; off(); };
-  }, []);
-  return agents;
+  const { items = [] } = useAgentProviders();
+  return items.filter((provider) => provider.available && meteredProviders.has(provider.id) && services.sessions.get(provider.id)?.kind === "agent");
 }
 
 export const useAiUsage = create<{ snapshot?: UsageSnapshot }>(() => ({}));

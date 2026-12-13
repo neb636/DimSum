@@ -218,12 +218,31 @@ export interface AgentModelSettings {
   effort?: string;
 }
 
+/** Where a provider comes from: DimSum itself, or an extension, which can be turned off or removed at any time. */
+export type AgentProviderSource = "builtin" | "extension";
+
+/** A provider's mark as data: DimSum draws the shapes itself, so no image or SVG document is ever loaded for one. */
+export interface AgentProviderIcon {
+  viewBox: string;
+  paths: { d: string; fill: string }[];
+}
+
 export interface AgentProviderInfo {
   id: string;
   label: string;
+  source: AgentProviderSource;
+  /** Who makes the CLI. */
+  vendor: string;
+  /** Absent for the built-in providers, whose marks the window draws itself. */
+  icon?: AgentProviderIcon;
   available: boolean;
   reason?: string;
+  /** Whether the CLI can show its conversations to pick one from. One saved with its id resumes without that. */
   resume: boolean;
+  /** What the person should know before starting a session, such as a CLI version the extension wasn't tested with. */
+  note?: string;
+  /** The note goes once the program is recorded again: the folder of the extension package to record. */
+  recordAgain?: string;
   /** Whether the CLI can run built-in AI actions through InternalAiService. */
   supportsInternalAi: boolean;
   capabilities?: { planning: boolean };
@@ -643,6 +662,8 @@ export interface WorkbenchApi {
   secrets: SecretsApi;
   config: DimsumApi["config"];
   extensions: DimsumApi["extensions"];
+  packages: DimsumApi["packages"];
+  recording: DimsumApi["recording"];
   persistence: {
     load: () => Promise<PersistedState>;
     save: (state: PersistedState) => Promise<void>;

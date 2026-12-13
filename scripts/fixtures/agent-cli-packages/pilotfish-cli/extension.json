@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 1,
+  "kind": "agent-provider",
+  "name": "Pilotfish CLI",
+  "description": "A simulated agent CLI for QA, with the screens of GitHub Copilot CLI.",
+  "logic": "provider.ts",
+  "icon": { "viewBox": "0 0 24 24", "paths": [{ "d": "M3 12c4-6 11-6 14 0-3 6-10 6-14 0Z", "fill": "currentColor" }, { "d": "M16 12l5-4v8Z", "fill": "currentColor" }] },
+  "provider": {
+    "id": "pilotfish-cli.agent",
+    "vendor": "Reef Labs",
+    "executable": { "command": "pilotfish", "version": ["--version"], "tested": ["1.0.114"] },
+    "launch": {
+      "base": [],
+      "newConversation": ["--session-id=${conversationId}"],
+      "resumeConversation": ["--resume=${conversationId}"],
+      "resumePicker": ["--resume"],
+      "model": ["--model=${model}"],
+      "effort": ["--reasoning-effort=${effort}"]
+    },
+    "models": {
+      "list": ["help", "config"],
+      "fallback": [{ "id": "auto", "label": "Auto", "efforts": [] }]
+    },
+    "input": { "interrupt": "ctrl+c" },
+    "startup": { "settleMs": 1000 }
+  }
+}

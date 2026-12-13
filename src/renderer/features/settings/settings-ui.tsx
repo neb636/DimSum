@@ -4,12 +4,13 @@ import { FONT_SIZE_RANGE, isFontInstalled, monoFontStack, monoFonts } from "../.
 import { ChevronDownIcon, MinusIcon, PlusIcon } from "../../ui/icons";
 
 /** One bento card of settings: a title, a line on what it covers, then its rows. */
-export function SettingsCard({ title, description, icon, children }: { title: string; description?: string; icon?: ReactNode; children: ReactNode }) {
+export function SettingsCard({ title, description, icon, action, children }: { title: string; description?: string; icon?: ReactNode; /** A button at the end of the title. */ action?: ReactNode; children: ReactNode }) {
   const id = `settings-card-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return <section className="settings-card" aria-labelledby={id}>
     <header className="settings-card-header">
       {icon && <span className="settings-card-icon" aria-hidden="true">{icon}</span>}
       <div><h3 id={id}>{title}</h3>{description && <p>{description}</p>}</div>
+      {action && <div className="settings-card-action">{action}</div>}
     </header>
     <div className="settings-card-body">{children}</div>
   </section>;

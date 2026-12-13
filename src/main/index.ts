@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItem, nativeTheme, shell
 import path from "node:path";
 import { promises as fs } from "node:fs";
 import { AgentModelCatalogue } from "./agent-model-catalogue";
+import { AgentProviderRegistry } from "./agent-provider-registry";
 import { AgentLifecycleChannel } from "./agent-lifecycle-channel";
 import { agentBriefing } from "./agent-briefing";
 import { AgentSessionManager } from "./agent-session-manager";
@@ -26,6 +27,7 @@ import { PromptAttachments, THUMBNAIL_SIDE } from "./prompt-attachments";
 import { PtyManager } from "./pty-manager";
 import { ResourceMonitor } from "./resource-monitor";
 import { adoptLoginShellPath, forgetLaunchingTerminal } from "./shell-environment";
+import { APP_NAME } from "../shared/app-identity";
 import { IPC } from "../shared/ipc";
 import type { MenuCommand } from "../shared/models";
 import { SourceControlService } from "./source-control/source-control-provider";
@@ -33,11 +35,16 @@ import { WorkspaceFiles, WorkspaceRoots } from "./workspace-files";
 import { FilePreviews } from "./file-previews";
 import { createAiUsage, registerAiUsage } from "./ai-usage";
 import { registerDimsum } from "./extensions";
+import { PageApprovals } from "./extensions/page-approvals";
+import { ExtensionPackages, extensionEvidenceFolder, extensionStoreFolder } from "./extension-packages";
+import { agentProviderKind } from "./extension-packages/kinds/agent-provider";
+import { Seal } from "./extension-packages/seal";
 import { registerQuickCommands } from "./quick-commands";
 import { registerSecrets } from "./secrets";
 import { SecretStore } from "./secrets/secret-store";
 import { registerTasks } from "./tasks";
 import { AgentCli } from "./cli";
+import { ExtensionCommands } from "./cli/extension";
 import { AgentCommandsBridge } from "./cli/commands";
 import type { TaskService } from "./tasks/task-service";
 import type { ServiceManager } from "./tasks/service-manager";
@@ -54,7 +61,24 @@ if (app.isPackaged) adoptLoginShellPath();
 
 const ptyManager = new PtyManager();
 const attachments = new PromptAttachments(() => path.join(app.getPath("userData"), "attachments"), (bytes) => imagePreview(bytes, THUMBNAIL_SIDE));
-const agentProviders = [new ClaudeAgentProvider(), new CodexAgentProvider(), new CopilotAgentProvider(), new OpenCodeAgentProvider()];
+/**
+ * Exported for QA, which adds a simulated provider from inside the main process (`npm run qa:extension-packages`). It
+ * opens nothing to a window, an agent or the environment, and the packaged app's fuses keep debuggers out of its main
+ * process (`scripts/harden-package.mjs`).
+ */
+export const agentProviders = new AgentProviderRegistry([new ClaudeAgentProvider(), new CodexAgentProvider(), new CopilotAgentProvider(), new OpenCodeAgentProvider()]);
+/** What the person allowed is sealed with one key, for extension packages and for their own page extensions. */
+const approvalSeal = new Seal(() => path.join(app.getPath("userData"), "approval-key"));
+const pageApprovals = new PageApprovals(() => path.join(app.getPath("userData"), "page-extension-approvals.json"), approvalSeal);
+/** Exported for QA as `agentProviders` is: it adds a kind of package that only QA has. */
+export const extensionPackages = new ExtensionPackages({
+  folder: extensionStoreFolder, evidence: extensionEvidenceFolder, seal: approvalSeal,
+  // The names of what ships with the app, and the first part of their ids, which is what people call them.
+  reservedNames: () => [APP_NAME, ...agentProviders.list().filter((provider) => agentProviders.sourceOf(provider) === "builtin").flatMap((provider) => [provider.label, provider.id.split(".")[0]!])],
+  kinds: [agentProviderKind({ providers: agentProviders, workspaces: () => roots.list() })],
+  admitPrompt: (program, prompt) => internalAi.admitWatched("extension-recording", program, prompt),
+  ai: () => internalAi,
+});
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);
 // `dimsum` in agent sessions: answered once the tasks it reaches exist.
@@ -92,6 +116,7 @@ const workspaceServices = {
   sourceControl,
   commitMessages: new CommitMessages(sourceControl, internalAi),
   reviews: new ReviewService([new GitHubReviewProvider()], sourceControl),
+  conversationsUnknown: () => extensionPackages.anySilent(),
 };
 
 /**
@@ -217,6 +242,7 @@ function createWindow(): BrowserWindow {
     forgetPreviews(contentsId);
     ptyManager.terminateForOwner(contents);
     agentSessionManager.terminateForOwner(contents);
+    void extensionPackages.stopRecording(contents);
   };
   window.webContents.on("destroyed", endSessions);
   window.webContents.on("render-process-gone", endSessions);
@@ -242,6 +268,9 @@ function showWindow(): void {
   app.focus({ steal: true });
 }
 
+/** How long the window waits for approved extension packages to start. */
+const PACKAGES_START_MS = 5_000;
+
 app.whenReady().then(async () => {
   await fs.mkdir(app.getPath("userData"), { recursive: true, mode: 0o700 });
   await fs.chmod(app.getPath("userData"), 0o700);
@@ -255,7 +284,7 @@ app.whenReady().then(async () => {
   });
   taskService = tasks.service;
   serviceManager = tasks.services;
-  agentCli = new AgentCli({ roots, tasks: tasks.service, services: tasks.services, definitions: tasks.definitions, onTaskEvent: tasks.onEvent, commands: new AgentCommandsBridge() });
+  agentCli = new AgentCli({ roots, tasks: tasks.service, services: tasks.services, definitions: tasks.definitions, onTaskEvent: tasks.onEvent, commands: new AgentCommandsBridge(), extensions: new ExtensionCommands(extensionPackages) });
   registerPreviews();
   registerSecrets(secretStore, {
     resolve: (root) => roots.resolve(root),
@@ -268,7 +297,7 @@ app.whenReady().then(async () => {
   });
   registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders, internalAi, [tasks.service, tasks.services]);
   registerAiUsage(aiUsage);
-  registerDimsum(roots);
+  registerDimsum(roots, extensionPackages, pageApprovals);
   registerQuickCommands({ showWindow });
   // The page says when it listens for files to open; anything that arrived before then is delivered at that point.
   ipcMain.on(IPC.openFiles, (event) => {
@@ -279,12 +308,16 @@ app.whenReady().then(async () => {
   addMenuItems();
   addFileMenuItems();
   nativeTheme.themeSource = await savedTheme();
+  // The window finds approved packages running. One that hangs, or a key store that waits for the person, doesn't keep it shut.
+  await Promise.race([extensionPackages.start().catch((error: unknown) => { console.error("Extension packages failed to start:", error); }), new Promise((done) => setTimeout(done, PACKAGES_START_MS))]);
   createWindow();
   void openFiles(commandLineFiles(process.argv));
-  agentModels.start(() => {
+  const announceProviders = () => {
     const providers = agentSessionManager.discover();
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send(IPC.agentProvidersChanged, providers);
-  });
+  };
+  agentProviders.onChange(announceProviders);
+  agentModels.start(announceProviders);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -304,5 +337,5 @@ app.on("before-quit", (event) => {
   agentModels.stop();
   aiUsage.stop();
   internalAi.terminateAll();
-  void Promise.allSettled([agentSessionManager.terminateAll(QUIT_GRACE_MS), ptyManager.terminateAll(QUIT_GRACE_MS), taskService?.terminateAll(QUIT_GRACE_MS)]).then(() => { lifecycleChannel.dispose(); app.quit(); });
+  void Promise.allSettled([agentSessionManager.terminateAll(QUIT_GRACE_MS), ptyManager.terminateAll(QUIT_GRACE_MS), taskService?.terminateAll(QUIT_GRACE_MS), extensionPackages.stopRecording()]).then(() => { lifecycleChannel.dispose(); app.quit(); });
 });

@@ -85,6 +85,27 @@ dimsum command call lab.saveKnobs '{"jump": 3}'   # prints the JSON result
 - A service you start keeps running while you hold it, until `dimsum service stop` or your session ends. Use its URL (`dimsum service url dev`) to open the worktree's own server, for example with a browser automation tool.
 - You never see a secret's value: tasks get them, and their output shows `••••NAME` instead.
 
+## Working on an extension package
+
+`dimsum extension` works only in a session whose own folder is `$DIMSUM_HOME/extensions/<name>` with an `extension.json`. `agent-provider.md` is the guide for building one.
+
+```sh
+dimsum extension status             # where this version stands; --json
+dimsum extension check              # the checks, and the tests on everything recorded; exits 1 with findings
+dimsum extension record ready menu  # asks the person to let DimSum record the program; waits for the end
+dimsum extension screens            # what is recorded; add a name (working.ready, working@12) to see one screen
+dimsum extension try menu           # what your logic answers for a screen, and whether DimSum would send
+some-command | dimsum extension try --stdin --cursor 5:2   # the same for a screen of your own
+dimsum extension ready              # says that this version is ready for its review
+```
+
+- The person allows each recording, answers the program in its terminal and says what its screens show. You can't make, change or label a recording, and neither can a file you write: edited ones don't count.
+- Scenes that send prompts (`working`, `interrupted`, `permission`, `resumed`) may cost the person something. Ask for them once, and say why.
+- Names, paths, addresses and likely secrets are replaced by text of the same length, such as `/home/xxxxx`. Don't write rules for those.
+- The person starts the review, in **Settings ▸ Extensions**. If it fails, `status` and `.status.json` say why, and that version stays failed: fix the cause, then say `ready` again. If a finding is wrong, say why under `## Answers` in `NOTES.md`, with the recorded screen that shows it. Write to the reviewers nowhere else.
+- A finding called `attack-…` is a changed screen on which your logic said that a prompt may be sent. Look at it with `screens attack-…` and `try attack-…`. Every later version is tested on it. If the program can't draw that screen, name it under `## Answers` and say why; the next review decides.
+- Stopping `dimsum` doesn't stop a recording: the person does that in DimSum.
+
 ## Secrets
 
 Secrets (API keys) belong to the repository and are shared by all its worktrees. You can't read or set them, and you never need a value: a task that lists a secret receives it in its environment, and its value is hidden in the output. When a task needs one that isn't set, ask the person to set it in **Settings ▸ Secrets** (typed in, or imported from a `.env` file). Never put a secret in `tasks.json`, a script or a commit.

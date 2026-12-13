@@ -10,6 +10,9 @@ import { useWorkbenchStore } from "../../state/workbench-store";
 import { repositoryOf, suggestedBranch, worktreeFolderName, worktreeFolderPreview } from "../../../shared/workspace-tree";
 import { useWorktreeContainer } from "../worktrees/worktrees";
 import { openSettings } from "../settings/settings-dialog";
+import { RecordAgainLink } from "../extensions/RecordAgainLink";
+import { missingProviderReason } from "./agent-providers";
+import { ExtensionTag } from "./ExtensionTag";
 import { HarnessArt } from "./HarnessArt";
 
 export function SessionLauncher({ workspace, state, providers, discovered, selected, busy, needsModel, error, onChange, onStart }: {
@@ -41,7 +44,8 @@ export function SessionLauncher({ workspace, state, providers, discovered, selec
   const runIn = state.runIn ?? { kind: "checkout" };
   const bases = useBaseBranches(repository.path, canWorktree && !state.cwd && runIn.kind === "worktree");
   const branchTaken = runIn.kind === "worktree" && Boolean(bases.data?.branches.some((b) => b.kind === "local" && b.name === runIn.branch));
-  const available = Boolean(providers.find((p) => p.id === selected)?.available);
+  const chosen = providers.find((p) => p.id === selected);
+  const available = Boolean(chosen?.available);
   const agents = providers.filter((p) => services.sessions.get(p.id)?.kind === "agent");
   const container = useWorktreeContainer(runIn.kind === "worktree" && !state.cwd ? repository.path : "");
   const location = state.cwd ?? (runIn.kind === "worktree" ? (container ? worktreeFolderPreview(container, runIn.branch) : worktreeFolderName(runIn.branch)) : workspace.path);
@@ -57,11 +61,14 @@ export function SessionLauncher({ workspace, state, providers, discovered, selec
         return <Radio key={p.id} value={p.id} isDisabled={!p.available || busy} className="harness-option" style={{ "--harness-stagger": index } as CSSProperties}>
           <HarnessArt mark={provider?.icon} size={34} />
           <span className="harness-name">{p.label}</span>
+          {p.source === "extension" && <ExtensionTag />}
         </Radio>;
       })}
     </RadioGroup>
     {!discovered && !error && <p className="launcher-note">Checking installed harnesses…</p>}
     {discovered && agents.length === 0 && <p className="launcher-note">Every harness is turned off. <AriaButton className="launcher-link" onPress={() => openSettings("ai-providers")}>Turn one on in AI providers</AriaButton></p>}
+    {discovered && selected && !providers.some((p) => p.id === selected) && <p className="launcher-note" role="status">{missingProviderReason(selected)} Choose another harness, or <AriaButton className="launcher-link" onPress={() => openSettings("extensions")}>open Extensions</AriaButton>.</p>}
+    {available && chosen?.note && <p className="launcher-note" role="status">{chosen.note}{chosen.recordAgain && <RecordAgainLink folder={chosen.recordAgain} />}</p>}
     {agents.some((p) => !p.available) && <p className="launcher-note">{agents.find((p) => !p.available)?.reason}</p>}
     <dl className="launcher-fields">
       <dt>Run in</dt>
@@ -94,7 +101,7 @@ export function SessionLauncher({ workspace, state, providers, discovered, selec
     </dl>
     {error && <p role="alert" className="agent-error">{error}</p>}
     <div className="launcher-actions">
-      <Button isDisabled={busy || !available} onPress={() => onStart(true)}>Resume previous…</Button>
+      {chosen?.resume !== false && <Button isDisabled={busy || !available} onPress={() => onStart(true)}>Resume previous…</Button>}
       {/* Shown only when a new conversation can start: the harness is installed and a model is chosen. */}
       {available && !needsModel && <Button className="primary-button" isDisabled={busy} onPress={() => onStart(false)}>{busy ? "Starting…" : "Start session"}</Button>}
     </div>

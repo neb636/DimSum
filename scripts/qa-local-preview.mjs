@@ -122,6 +122,11 @@ const last = () => window.locator(".qa-last").textContent();
 const until = async (check, what) => { for (let i = 0; i < 100; i++) { if (await check().catch(() => false)) return; await window.waitForTimeout(100); } throw new Error(`Timed out waiting for ${what}`); };
 
 try {
+  // The person's own extension runs once they allow it; the dialog is answered as they would.
+  await window.getByRole("heading", { name: "View unavailable" }).waitFor();
+  await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false }); });
+  assert.equal(await window.evaluate(() => globalThis.workbench.extensions.requestApproval("user:preview")), true);
+  await window.reload();
   const game = window.frameLocator('iframe[title="Local game"]');
   await game.getByText(/connected from /).waitFor();
   // In the packaged app the parent is workbench://app; under `npm run dev` it would be the Vite origin.

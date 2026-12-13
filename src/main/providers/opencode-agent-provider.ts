@@ -1,4 +1,5 @@
-import type { AgentDetection, AgentModelListing, AgentProviderAdapter, AgentSubmission, ModeSwitch, ScreenObservation } from "../agent-provider";
+import type { AgentModelListing, AgentProviderAdapter, AgentSubmission, ModeSwitch } from "../agent-provider";
+import type { AgentDetection, ScreenObservation } from "../../shared/agent-screen";
 import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume } from "../../shared/models";
 import { pasteChunks } from "./cli-screen";
 import { openCodeConversations } from "./opencode-conversations";
@@ -107,6 +108,7 @@ function detectOpenCodeScreen(screen: ScreenObservation): AgentDetection {
 export class OpenCodeAgentProvider implements AgentProviderAdapter {
   readonly id = "opencode.cli";
   readonly label = "OpenCode";
+  readonly vendor = "Open source";
   readonly executable = process.env.WORKBENCH_OPENCODE_PATH ?? "opencode";
   readonly interrupt = "\x1b";
   // "Press esc again to interrupt": one Esc only asks.

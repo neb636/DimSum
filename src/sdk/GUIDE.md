@@ -11,7 +11,7 @@ The app ships this guide. Each new version of the app refreshes it, so trust it 
 | Folder | Who it is for | Runs |
 | --- | --- | --- |
 | `<workspace>/.dimsum/extensions/<name>/index.tsx` | Everyone who works in this workspace (check it in) | Only after the person trusts the workspace |
-| `~/.dimsum/extensions/<name>/index.tsx` | The person, in every workspace | Always |
+| `~/.dimsum/extensions/<name>/index.tsx` | The person, in every workspace | Only the version the person allowed |
 | `<workspace>/.dimsum/<name>.json` | Shared settings, checked in (`instructions.json`, `settings.json`, `tasks.json`) | n/a |
 | `<workspace>/.dimsum/<name>.local.json` | The person's own settings for this workspace, never committed | n/a |
 | `~/.dimsum/<name>.json` | The person's own settings everywhere | n/a |
@@ -19,6 +19,11 @@ The app ships this guide. Each new version of the app refreshes it, so trust it 
 `settings.json` turns extensions off with `{ "version": 1, "extensions": { "disabled": ["workspace:hello"] } }`. A
 workspace extension can be turned off in any of the three files; a user extension (`user:<name>`) runs once for every
 workspace, so only `~/.dimsum/settings.json` turns it off.
+
+The person's own extensions run with the app's access in every workspace, so DimSum asks them before one runs and again
+after every change: **Allow…** on its row in Settings ▸ Extensions. Until then, the version they allowed goes on running
+in the open window. While you work on one together, they can turn on **Develop** there: every save then runs at once,
+until DimSum closes. Only the person can do either. Ask them, and say what you changed.
 
 Inside a terminal or agent session the app sets `DIMSUM_HOME` (the `~/.dimsum` folder) and `DIMSUM_GUIDE` (this
 file).
@@ -85,7 +90,8 @@ Rules:
   doesn't compile keeps the last version that did.
 - **Did it run?** After every build and activation the app writes `.status.json` into the extension's folder
   (`.dimsum/extensions/<name>/.status.json`, or the same under `~/.dimsum`). After saving, read it to see whether
-  your extension is running: `{ "status": "running" | "failed" | "waiting-for-trust" | "disabled", "error"?, "stack"?, "at" }`.
+  your extension is running: `{ "status": "running" | "failed" | "waiting-for-trust" | "waiting-for-approval" | "disabled", "error"?, "stack"?, "at" }`.
+  `waiting-for-approval` means the saved version compiles and waits for the person to allow it.
   `error` is the compile or activation message; `at` is when it was written, so wait for it to change after a save.
   The file is only a report, is kept out of Git, and is never something to edit.
 
@@ -509,6 +515,17 @@ The types are in `.dimsum/.sdk/` and `.dimsum/tsconfig.json` maps `@dimsum/sdk` 
 person runs and are kept out of Git, so don't commit them. To type-check, run
 `npm install` and then `npm run typecheck` inside `.dimsum/`. That step is optional, because the app compiles the
 extension itself.
+
+## Packages
+
+A folder in `~/.dimsum/extensions/` with an `extension.json` is an extension *package*, not an extension as described
+here: DimSum checks it, runs its code in a sandbox and never in the app's page. The one kind so far connects an agent
+CLI that DimSum doesn't support, with types from `@dimsum/sdk/agent-provider`.
+
+The person starts one with **Add a CLI…** in Settings ▸ AI providers. That makes the folder, with a guide of its own as
+`AGENTS.md`, and opens a session in it. Don't make the folder yourself. DimSum can record the CLI and test the package on
+the recordings (`dimsum extension help`, in a session in the package's folder). Then the person starts a review, in which
+other agents try to prove the package wrong, and allows the version that passed. You can do neither for them.
 
 ## Trust
 

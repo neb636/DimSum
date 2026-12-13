@@ -108,7 +108,17 @@ Status includes the detector rule, observation time, input-editor state, and rea
 
 Claude Code's adapter gives its hooks (`SessionStart`, `UserPromptSubmit`, `Pre/PostToolUse`, `PermissionRequest`, `Stop`, `StopFailure` and others) in `--settings` for that session only. Each hook is a `curl` to the channel that prints nothing and always exits 0, because hook output can enter the conversation and a failing hook can block it. Hooks from every settings source merge, so the person's own hooks still run. Claude Code applies only the last `--settings`, so the adapter's `mergeArgs` folds every inline `--settings` (the hooks, the AI usage status line) into one. Subagent tool events are ignored, since a background subagent can run after the turn ends. Mode switching still reads the footer.
 
-To add a harness, implement AgentProviderAdapter in main, register it at the composition root, and register its generic renderer provider. Do not add harness checks to AgentView or Workbench core. To add composer behavior, register a prompt menu, a prompt contributor, a send guard, or a widget in the `agent.composer.toolbar` slot.
+**Providers come and go.** `AgentProviderRegistry` (`main/agent-provider-registry.ts`) is the one list of agent providers. The built-in adapters are given to it at startup, come first and can't be removed; `add(adapter)` returns the function that removes it again, and an id in use is refused. The session manager, model catalogue, AI usage, agent briefing, internal AI and IPC ask the registry when they need a provider instead of keeping a list. A session holds the adapter it started with, so it keeps working after its provider goes. Beside the built-in ones, only the agent CLI kind of [extension package](#agent-cli-packages) adds providers.
+
+`AgentProviderInfo` tells the window a provider's `source` (`builtin` or `extension`, decided by how the adapter was registered), `vendor` and `icon` (plain shapes the window draws). `features/agent/agent-providers.ts` holds the window's one copy of the list, follows `onProvidersChanged`, and registers and removes the extension providers in `services.sessions`; the built-in ones register in `register-first-party.ts` with their own marks. An extension provider:
+
+- carries an **Extension** tag in the launcher, in AI providers and on a saved conversation;
+- is never picked for the person: not as the default harness, nor as the Default CLI, where `InternalAiService` enforces it. The harness the person last chose in a workspace still counts as their choice;
+- can be missing. A saved conversation then says so and opens Settings ▸ Extensions, a chosen harness that went isn't swapped for another, and a prompt written for that conversation is never sent elsewhere.
+
+The types an adapter's screen rules use (`ScreenObservation`, `AgentDetection`) are in `shared/agent-screen.ts`, so the SDK can export them.
+
+To add a built-in harness, implement AgentProviderAdapter in main, register it at the composition root, and register its generic renderer provider. Do not add harness checks to AgentView or Workbench core. To add composer behavior, register a prompt menu, a prompt contributor, a send guard, or a widget in the `agent.composer.toolbar` slot.
 
 ## SDK, extensions and layered configuration
 
@@ -175,11 +185,15 @@ Extensions live in two places:
 3. **Serving.** The bundle is served from memory at `workbench://ext/<token>.js`, which the CSP allows. Nothing on disk is served.
 4. **Activation.** The renderer runs the script and activates the extension.
 
-**Trust.** Workspace extensions are bundled only for a workspace the person trusts, through the same execution trust that source-control hooks use (the dialog names both). User extensions always run.
+**Trust.** Workspace extensions are bundled only for a workspace the person trusts, through the same execution trust that source-control hooks use (the dialog names both). 
 
-**Reloading.** A change under `.dimsum/` reloads that workspace's extensions. A build error keeps the version already running and shows the error in the Extensions panel.
+**Approval.** The person's own extensions need no workspace's trust, but any agent can write to `~/.dimsum/extensions/`, so each version needs their answer (`extensions/page-approvals.ts`). Main builds the extension and hands its script to the window only when the script's SHA-256 is the one they allowed, in a system dialog that main opens. The window has no call that approves: `extensions.requestApproval` only has the person asked. What they answer is about the script that was built before the question, so a save meanwhile waits for another answer. **Develop** lets one extension's edits run as they are saved. It asks once, main keeps it in memory only, and it ends when the app closes.
 
-**Turning off.** The Extensions panel lists each extension's state and turns it off or on in `settings.json`: the `local` layer for a workspace extension, the `user` layer for a user one.
+After an edit, the version already running in the window goes on until the window reloads. DimSum keeps no copy of the old script, so from then on the extension waits. `features/extensions/approval-notice.ts` says which ones wait, so an extension that used to start by itself doesn't just go missing.
+
+**Reloading.** A change under `.dimsum/` reloads that workspace's extensions, and one under `~/.dimsum/` the person's own, unless it is inside a package's folder. A build error keeps the version already running and shows the error in the Extensions panel.
+
+**Turning off.** The Extensions panel and Settings ▸ Extensions (`features/extensions/`, sharing their rows) list each extension's state and turn it off or on in `settings.json`: the `local` layer for a workspace extension, the `user` layer for a user one.
 
 **Scaffolding.** It writes:
 
@@ -189,6 +203,91 @@ Extensions live in two places:
 - a `tsconfig.json`.
 
 Terminals and agent CLIs get `DIMSUM_HOME` and `DIMSUM_GUIDE` in their environment.
+
+### Extension packages
+
+A folder in `~/.dimsum/extensions/` with an `extension.json` is an extension **package**, whatever else it holds: its code never runs in the app's page. `main/extension-packages/` decides everything about it, and the window only shows states (`shared/extension-packages.ts`). The agent CLI is the only kind so far ([plan](../plans/generated-extensions/README.md)).
+
+1. **Snapshot** (`snapshot.ts`). The folder is read once, into memory: plain files only, no links, within size limits, readable text without invisible characters. The guide and every name that starts with a dot are left out, unread: DimSum, Finder and harnesses keep things of their own there. The digest is the SHA-256 of the sorted names, sizes and file hashes. Every later step uses that snapshot.
+2. **Checks** (`manifest.ts`, `text.ts`, `logic.ts`, the kind's own). The strict manifest, names that can't be mistaken for a built-in's, and logic that bundles from the snapshot alone and loads in the sandbox. Findings go to the folder's `.status.json`.
+3. **Store** (`store.ts`). What passed is copied to `<userData>/extension-store/<folder>/<digest>/`. Reading a copy hashes it again.
+4. **Recordings and tests** (`recorder.ts`, `evidence.ts`, the kind's `evidence`). See [below](#recordings-and-tests-of-a-package).
+5. **Review** (`review.ts`, the kind's `review`). See [below](#the-review-of-a-package).
+6. **Approval** (`approval.ts`, `receipts.ts`). A system dialog for that digest, then a receipt. The receipt names the recordings and the review the version passed. For a kind that runs a program, the dialog shows its full path and the receipt holds it: a program found somewhere else later needs a new answer. Receipts, and the approvals of page extensions, are sealed (`seal.ts`) with an HMAC key that `safeStorage` encrypts in `<userData>/approval-key`. The seal covers what the file is for, so a receipt doesn't count for another package.
+7. **Start** (`index.ts`, `apply`). Only an approved copy that is whole, passes today's checks, matches the kind's current rules, has a receipt that covers all it had to pass (`notCovered`), and isn't turned off in `~/.dimsum/settings.json`. The approved version goes on running while the folder holds another one. Packages start before the window opens; one that hangs holds it up for at most five seconds.
+
+A package with logic, or whose kind runs a program, needs steps 4 and 5. That goes by what it has, never by what it says. There is no switch or variable that skips one: QA passes a review with a simulated reviewer, from inside the main process (`scripts/fixtures/passing-review.cjs`). When only the program of an approved version has moved, its receipt still covers what it passed, and the person is asked about the new place alone.
+
+A **kind** (`kinds/index.ts`) is app code: its manifest schema, files, checks, the program it runs, how one is built (`authoring`), what the approval dialog says, and `activate`. It owns the sandbox it is given and disposes it. The composition root (`main/index.ts`) hands the kinds to `ExtensionPackages`.
+
+#### Building one from the app
+
+**Add a CLI…** (Settings ▸ AI providers) and **New ▸ Agent CLI** (Settings ▸ Extensions) open one dialog.
+
+```text
+AddCliDialog -> packages.findProgram(command) -> the kind's authoring.find: name, P5, then the program once with --version
+  -> packages.create(command, documentation) -> checked again -> folder -> grant of that folder -> { path, prompt }
+  -> build-session.ts: workspace, agent view, prompt in the composer. Nothing is sent.
+```
+
+- **`authoring.ts`** makes the folder beside the others under a name nothing reads, then renames it, so no half of one is ever seen. It also writes what the agent works with and is no part of the package: the guide (`AGENTS.md`, from `src/agent-reference/`), the SDK's types and the manifest's JSON schema (`.sdk/`). **Continue building** renews those, replacing what is there and never following a link.
+- **The kind's part** (`kinds/agent-provider/authoring.ts`) finds the program, names the folder, and has the starter files and the prompt. The starter passes the checks and recognizes nothing.
+- **What the person types is data.** The command has to be a bare name that P5 accepts before anything runs, and no shell is involved. The link becomes one normalized http(s) address without credentials, or is refused. Both stand in the prompt as data. Prompts for **Continue building** depend only on the package's state: what reviewers found is read with `dimsum extension status`, never put in the person's words.
+- **The grant.** Main gives the window that one folder as a workspace root, after making sure that it is really right inside `~/.dimsum/extensions/`. Never the folder above it.
+- **Remove…** closes the workspace the folder is open in, then moves the source to the Trash. Main refuses while it is being recorded or reviewed, and says so before anything is closed. Recordings, reviews and receipts stay in the profile, where they only count for the same version.
+
+#### Agent CLI packages
+
+`kinds/agent-provider/` turns a package into an `AgentProviderAdapter` ([the contract](../plans/generated-extensions/provider-api.md)). Everything with an effect comes from the manifest and is done by DimSum: the program (`programs.ts`), its arguments (`arguments.ts`), keys by name. The logic (`provider.ts`, types in `src/sdk/agent-provider.ts`) runs in the sandbox and only says what a screen shows. `adapter.ts` checks each answer; one that is late or of the wrong shape counts as unknown. After three in a session, or one that ends the sandbox, the logic isn't asked again: the session goes on as a terminal and the package is **Stopped**.
+
+**Stricter delivery.** `AgentSessionManager` marks a session `guarded` when the registry says that its provider came from an extension, never from what the adapter says. For those it applies `agent-delivery-rules.ts`, whatever the logic answers: no prompt while the screen seems to ask something; Enter only when the pasted text, or the CLI's declared marker for it, has appeared near the cursor; no prompt in a mode that can't be read; no way back from Plan into a mode that skips permissions. The built-in harnesses keep their own rules and don't pass through these.
+
+The program is found and judged again at every launch. The installed version is compared with the tested ones in the background, and a different one shows a note. A package can't report conversations, hook into the CLI, answer its trust question, or run DimSum's built-in AI.
+
+**The sandbox** (`sandbox.ts`, `sandbox-worker.ts`) runs a package's logic in QuickJS compiled to WebAssembly: no files, network, processes, clock, randomness or `eval`, 16 MB of memory and a 64 KB stack. JSON goes in and comes out. QuickJS stops a loop at the call's deadline, but its built-in functions never look at the clock (`[].includes.call({ length: 2 ** 53 - 1 })` runs for years). So each package has a worker thread of its own. `call` stays synchronous: main waits with `Atomics.wait` for the deadline plus 200 ms at most, then ends the thread. After that, or after an error that got out of QuickJS, every call to that sandbox fails.
+
+#### Recordings and tests of a package
+
+A kind with `evidence` has its program recorded, and its packages' logic tested on the recordings. A recording is made only by main, and only after the person allows that one in a system dialog that names the program, its command lines and the prompts it sends.
+
+```text
+dimsum extension record / Record it again -> ExtensionPackages.record -> system dialog -> Recorder
+  -> extension.recording view (the terminal, the questions) <-> person
+  -> Redaction -> Evidence (<userData>/extension-evidence/<package>/<scene>.json, sealed) -> tests -> state
+```
+
+- **`recorder.ts`** owns the PTY, a headless terminal and one empty temporary folder for the whole recording. It holds every rule about typing: nothing is typed, and Enter isn't pressed, while DimSum's question check sees something, unless the person says that the screen asks nothing. Nothing is pasted into a program without bracketed paste, where a line break could be an Enter. What the person types reaches the program only between a question and **Continue**, and main drops it otherwise. No frame is kept from their first key until they continue. Nothing starts before the window shows the view, and the program ends with the view, the window or the app. The program gets no session token. A recording can't be a one-shot run, so it doesn't go through `InternalAiService.run`, but that service's guard admits or refuses every Enter (`admitWatched`): the same prompt at most three times in five minutes, and ten in a minute.
+- **`kinds/agent-provider/scenarios.ts`** has the steps of each scene. They never ask the package's logic. The person says what the screens show; DimSum itself only labels what it has just typed.
+- **`recording.ts`** is the format: the screens as the logic would get them, not the raw output, with changed rows only. **`redact.ts`** replaces home and temporary paths, account, full and host names, email addresses and likely secrets before anything is stored, keeping every column.
+- **`evidence.ts`** decides what counts. A recording belongs to the program's path (stored as a hash), its version, and the arguments and keys of its scene. With one of them different, it is out of date. Recordings are per package, not per version of it, so a new `provider.ts` is tested on the ones there are. Verdicts are sealed as well, for a digest, the kind's rules and the exact recordings.
+- **`kinds/agent-provider/tests.ts`** has T1 to T8 ([what each is for](../plans/generated-extensions/security-and-review.md#step-3-tests)). They run on `check`, on `ready` and after a recording; an ordinary look at the packages only reads the verdict.
+
+The states before a review are **needs-recordings**, **needs-tests**, **tested** and, once the agent says so, **ready-for-review**. After it comes **waiting-for-approval** or **review-failed**. `dimsum extension` (`main/cli/extension.ts`) is the agent's side: main compares the session's real folder with `~/.dimsum/extensions/<name>` on every call, and there is no command that supplies a recording, starts a review or turns anything on. One recording runs at a time in the whole app.
+
+#### The review of a package
+
+Independent AI reviewers try to break a version that is ready. Only the person starts it: the window shows everything that would be sent (`ReviewPlan`), main asks in a system dialog, and main refuses when anything differs from what the person looked at. The command channel of agent sessions has no way to it.
+
+```text
+Settings > Extensions > Review -> ExtensionPackages.startReview -> system dialog -> Reviews.start
+  -> one request per pass: extension-review.ts -> InternalAiService.run (purpose "extension-review") -> the CLI, one shot
+  -> Reviews decides -> <userData>/extension-evidence/<package>/reviews/<digest>.json, sealed -> state, .status.json
+```
+
+- **`internal-ai/extension-review.ts`** writes a request and reads its answer, and knows nothing about what an answer means. The package and the recordings are data between marks that are new in every request. An answer of any other form is no answer.
+- **`InternalAiService`** runs it with `effort: "review"`: the adapter's `oneShot.review` model and arguments, a new empty folder that is deleted afterwards, and ten minutes. Only a built-in harness can review. The guard compares the request without its marks, so a repeat still counts as one.
+- **`kinds/agent-provider/review.ts`** has the criteria, the first five passes, what reviewers see of the recordings, how an attack screen is tried, and the flaws DimSum can plant. A change there that asks more of a package raises the kind's `rules`.
+- **`review.ts`** decides. Five passes and the control run together, then the challenge, which gets what the others said. The control is one of the five again on a copy with a planted flaw. A reviewer that misses it makes the review **void**. Otherwise one objection fails the version: a criterion that isn't a pass, a blocker or major finding, or an attack screen on which the logic says that a prompt may be sent. Without an objection, a pass that has no answer that counts leaves the review **incomplete**: a timeout, a missing criterion, or a pass with a quotation that isn't there. Only those are asked again, by the same reviewer.
+- **A failed version stays failed**, whatever is recorded or asked later. A result that can't be read blocks its version too.
+- **Attacks that worked** are kept (`attacks.json`, sealed), also from a void review, and every later version is tested on them. One that `NOTES.md` disputes by name under "Answers" is put to the challenge instead.
+
+A passed review counts for one digest, with the recordings it was made with and the kind's rules at that time.
+
+#### After the approval
+
+A version of the CLI that the package doesn't name as tested shows a note with **Record it again…**. Once the approved version passes on recordings of the installed one, the note goes.
+
+A package that was approved here but isn't running can't say whether it has conversations in a worktree, so removing unused worktrees treats it as "can't tell" (`anySilent`) and leaves them.
 
 ### Layered configuration (`main/config-layers.ts`)
 
@@ -280,6 +379,8 @@ agent's shell tool -> dimsum (sh + curl) -> Unix socket, Bearer <session token>
   so trust, approval, `confirm` and secrets apply, and the dialog says an agent asked. Closing the call (Ctrl+C, a
   tool's time limit) cancels the run it started. A service the session starts is a lease under a negative owner id,
   released by `service stop` or when the session ends.
+- **`dimsum extension`** is for a session whose own folder is an extension package, whether or not a workspace holds it.
+  `try --stdin` is the one command that reads its standard input: the script sends it along as the last argument.
 - **Commands** live in the window, so `AgentCommandsBridge` (`main/cli/commands.ts`) sends `agent-commands:request` to
   the session's owner and waits for its `agent-commands:reply` (from that window only; a reload fails the call). The
   renderer (`features/agent/agent-commands.ts`) uses `CommandRegistry.agentCommands` / `executeForAgent`: only
@@ -452,4 +553,4 @@ A `selection` target is text selected in a file tab (its location, text, and 1-b
 
 Folder search carries a relative directory scope through provider search options, with a local filesystem fallback for folders without a search provider. Terminal views persist an optional working directory and continue to acquire/dispose terminal controllers through the provider registry.
 
-Run `npm run qa:extensions` for the extension and layered-configuration checks: instruction migration into `.dimsum` files, trust, reload and build errors, worktree scoping, the `harness()` condition, send guards, turning an extension off, and scaffolding. It uses the simulated CLI. Run `npm run qa:send-selection` for the simulated-CLI checks of sending selected code to an existing and a new session. Run `npm run qa:context-menus` for the hidden Electron interaction checks against temporary workspaces. It requires no real agent CLI or model calls. `npm run qa:composer` remains the broader simulated-CLI regression suite. Finder/Explorer file-clipboard interoperability, persistent history, and undoing Trash are intentionally outside this release.
+Run `npm run qa:extensions` for the extension and layered-configuration checks: instruction migration into `.dimsum` files, trust, reload and build errors, worktree scoping, the `harness()` condition, send guards, turning an extension off, and scaffolding. It uses the simulated CLI. Run `npm run qa:send-selection` for the simulated-CLI checks of sending selected code to an existing and a new session. Run `npm run qa:context-menus` for the hidden Electron interaction checks against temporary workspaces. It requires no real agent CLI or model calls. Run `npm run qa:extension-packages` for agent providers that come and go and for Settings ▸ Extensions: it adds and removes a simulated provider while one of its sessions runs, from inside the main process (which only a debugger reaches, and the packaged app's fuses turn debuggers off). It then runs `qa-extension-packages-store.mjs`: the sandbox's limits measured inside Electron, every package in `scripts/fixtures/hostile-packages/`, altered and borrowed receipts and copies, and the approval of page extensions. Then comes `qa-extension-packages-agent-cli.mjs`: the question and echo checks on every recorded screen in `tests/fixtures/`, agent CLI packages that must be refused, the Copilot adapter rewritten as a package against every step of `qa:copilot`, and a simulated CLI that asks at the worst moments while its package says "ready" (`scripts/fixtures/pitfall-cli.mjs`). Last, `qa-extension-packages-evidence.mjs` records a simulated CLI (`scripts/fixtures/tidepool-cli.mjs`) from start to finish in the window, reads what was stored, and breaks the package's logic once for each test. No script records a real CLI. `npm run qa:composer` remains the broader simulated-CLI regression suite. Finder/Explorer file-clipboard interoperability, persistent history, and undoing Trash are intentionally outside this release.
