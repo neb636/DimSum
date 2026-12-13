@@ -29,6 +29,7 @@ export const DIMSUM_IPC = {
   packagesCreate: "dimsum:packages-create",
   packagesContinue: "dimsum:packages-continue",
   packagesReveal: "dimsum:packages-reveal",
+  packagesRemovable: "dimsum:packages-removable",
   packagesRemove: "dimsum:packages-remove",
   packagesRecord: "dimsum:packages-record",
   packagesRecordings: "dimsum:packages-recordings",
@@ -176,8 +177,10 @@ export interface DimsumApi {
     continueBuild: (folder: string) => Promise<PreparedBuild>;
     /** Shows the package's folder in the system's file manager. */
     reveal: (folder: string) => Promise<void>;
-    /** Moves the package's folder to the Trash, which turns it off. Resolves with the path it had. */
-    remove: (folder: string) => Promise<string>;
+    /** The path of the folder that `remove` would move. Rejects, with the reason, while it is being recorded or reviewed. */
+    removable: (folder: string) => Promise<string>;
+    /** Moves the package's folder to the Trash, which turns it off. */
+    remove: (folder: string) => Promise<void>;
     /** Has the main process ask the person to record the approved package's program again. Resolves once that has ended; false when they decline. */
     record: (folder: string) => Promise<boolean>;
     /** What was recorded of a package's program, with the screens. */

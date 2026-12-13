@@ -524,7 +524,7 @@ try {
   // The window has no way to approve, start or vouch for anything: it can only have the person asked
   // (`record` and `startReview` do too), read what was recorded or would be sent, and stop a review.
   assert.deepEqual(await page.evaluate(() => [Object.keys(window.workbench.packages).sort(), Object.keys(window.workbench.extensions).sort()]),
-    [["continueBuild", "create", "findProgram", "list", "onChanged", "record", "recordings", "remove", "requestApproval", "reveal", "reviewPlan", "startReview", "stopReview"], ["develop", "list", "load", "reportStatus", "requestApproval", "scaffold", "trust"]]);
+    [["continueBuild", "create", "findProgram", "list", "onChanged", "record", "recordings", "removable", "remove", "requestApproval", "reveal", "reviewPlan", "startReview", "stopReview"], ["develop", "list", "load", "reportStatus", "requestApproval", "scaffold", "trust"]]);
 
   assert.deepEqual(errors, []);
   console.log(`Extension package store QA passed. Screenshots: ${shots}`);

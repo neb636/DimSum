@@ -225,7 +225,7 @@ try {
   assert.equal(result.code, 0, result.stdout + result.stderr);
   await compile();
   let looked = false;
-  result = await person(dimsum("record", ...FREE, ...PAID), {}, async () => { if (!looked) { looked = true; await shot("65-recording"); } });
+  result = await person(dimsum("record", ...FREE, ...PAID), {}, async () => { if (!looked) { looked = true; await shot("65-recording"); for (const name of ["removable", "remove"]) await assert.rejects(ask(name, NAME), /is being recorded/); } });
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.equal(await stateNow(), "tested");
   await section("Extensions");
@@ -367,10 +367,35 @@ try {
   await shot("75-actions");
   await page.getByRole("menuitem", { name: "Show in Finder" }).click();
   await until(async () => (await shelled()).length === 1, "Finder");
-  await settings().getByRole("button", { name: "Tidepool CLI actions" }).click();
-  await page.getByRole("menuitem", { name: "Remove…" }).click();
-  await page.getByRole("button", { name: "Move to Trash" }).waitFor();
+  // A file with unsaved changes asks first, and a no keeps the package, its file and its sessions.
+  await closeSettings();
+  await button("Show side panel").click();
+  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
+  await page.getByRole("complementary", { name: "Side panels" }).getByText("NOTES.md", { exact: true }).dblclick();
+  await page.locator(".cm-content").click();
+  await page.keyboard.type("Unsaved. ");
+  await button("Hide side panel").click();
+  const answerConfirm = (yes) => page.evaluate((answer) => { window.qaConfirms = []; window.confirm = (text) => { window.qaConfirms.push(text); return answer; }; }, yes);
+  const questions = () => page.evaluate(() => window.qaConfirms);
+  await answerConfirm(false);
+  const removing = async () => {
+    await section("Extensions");
+    await settings().getByRole("button", { name: "Tidepool CLI actions" }).click();
+    await page.getByRole("menuitem", { name: "Remove…" }).click();
+    await page.getByRole("button", { name: "Move to Trash" }).waitFor();
+  };
+  await removing();
   await shot("76-remove");
+  await page.getByRole("button", { name: "Move to Trash" }).click();
+  await until(async () => (await questions()).length === 1, "the question about the unsaved file");
+  assert.match((await questions())[0], /NOTES\.md has unsaved changes/);
+  await page.waitForTimeout(500);
+  assert.equal((await listing()).state, "on");
+  assert.equal((await shelled()).length, 1, "nothing went to the Trash");
+  await closeSettings();
+  assert.equal(await tab("Build Tidepool CLI").count(), 2, "the sessions are still there");
+  await answerConfirm(true);
+  await removing();
   await page.getByRole("button", { name: "Move to Trash" }).click();
   await until(async () => await listing() === undefined, "the package to go");
   assert.deepEqual(await shelled(), [["show", folder], ["trash", folder]]);

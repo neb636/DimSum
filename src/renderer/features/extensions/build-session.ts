@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { AgentViewState } from "../../../shared/models";
 import { APP_DIR, EXTENSIONS_DIR } from "../../../shared/app-identity";
 import type { PackageListing, PreparedBuild } from "../../../shared/extension-packages";
+import { isViewDirty } from "../../core/dirty-views";
 import { useAgentRuntimes } from "../../core/agent-runtimes";
 import { services } from "../../core/services";
 import { useWorkbenchStore } from "../../state/workbench-store";
@@ -46,16 +47,18 @@ export async function continueBuilding(folder: string, providerId?: string): Pro
   await openBuild(await window.workbench.packages.continueBuild(folder), providerId);
 }
 
-/** Moves a package's folder to the Trash once the person agrees, and closes the workspace it was open in. */
+/** Closes the workspace a package is open in and moves its folder to the Trash, once the person agrees. */
 export async function removePackage({ folder, title }: PackageListing, icon: ReactNode): Promise<void> {
+  const path = await window.workbench.packages.removable(folder);
   if (!await confirmDestructive({
     title: "Remove extension?", message: "Its folder goes to the Trash.", confirmLabel: "Move to Trash",
     warning: "New sessions can't use it any more, and its workspace and the sessions in it are closed. Put the folder back to have it again: what was recorded and allowed is kept.",
     subject: { icon, name: title, detail: `~/${APP_DIR}/${EXTENSIONS_DIR}/${folder}` },
   })) return;
-  const path = await window.workbench.packages.remove(folder);
   const workspace = useWorkbenchStore.getState().workspaces.find((item) => item.path === path);
-  if (!workspace) return;
-  for (const { id: viewId } of workspace.views) if (!await services.commands.execute<boolean>("view.close", { workspaceId: workspace.id, viewId, confirmed: true })) return;
-  closeWorkspace(workspace.id);
+  // Before the folder goes, and files with unsaved changes first: they ask about them, and a no there keeps everything.
+  const views = [...workspace?.views ?? []].sort((a, b) => Number(isViewDirty(b.id)) - Number(isViewDirty(a.id)));
+  for (const { id: viewId } of views) if (!await services.commands.execute<boolean>("view.close", { workspaceId: workspace!.id, viewId, confirmed: true })) return;
+  await window.workbench.packages.remove(folder);
+  if (workspace) closeWorkspace(workspace.id);
 }

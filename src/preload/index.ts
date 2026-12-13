@@ -122,6 +122,7 @@ const api: WorkbenchApi = {
     create: (request) => ipcRenderer.invoke(DIMSUM_IPC.packagesCreate, request),
     continueBuild: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesContinue, { folder }),
     reveal: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesReveal, { folder }),
+    removable: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRemovable, { folder }),
     remove: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRemove, { folder }),
     record: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRecord, { folder }),
     recordings: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRecordings, { folder }),

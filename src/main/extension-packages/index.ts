@@ -247,14 +247,17 @@ export class ExtensionPackages {
     return { folder, title: listing.title, path: source, prompt };
   }
 
-  /** Moves a package's folder to the Trash, which ends it. What was recorded and allowed stays, for the case that the same version returns. */
-  async remove(folder: string): Promise<string> {
+  /** The folder `remove` would move, for the window to close what is open in it first. Throws while it can't be removed. */
+  async removable(folder: string): Promise<string> {
     if (this.recording?.folder === folder) throw new Error("This extension is being recorded. Stop that first.");
     if (this.startingReview === folder || this.reviews.reviewing === folder) throw new Error("This extension is being reviewed. Stop that first.");
-    const source = await packageSource(folder);
-    await shell.trashItem(source);
+    return packageSource(folder);
+  }
+
+  /** Moves a package's folder to the Trash, which ends it. What was recorded and allowed stays, for the case that the same version returns. */
+  async remove(folder: string): Promise<void> {
+    await shell.trashItem(await this.removable(folder));
     await this.refresh();
-    return source;
   }
 
   // The review ---------------------------------------------------------------------------------------------------------
@@ -737,6 +740,7 @@ export function registerExtensionPackages(packages: ExtensionPackages, grant: (f
   handle(DIMSUM_IPC.packagesCreate, (_event, input) => opened(packages.create(packageCreateSchema.parse(input))));
   handle(DIMSUM_IPC.packagesContinue, (_event, input) => opened(packages.continueBuild(packageRequestSchema.parse(input).folder)));
   handle(DIMSUM_IPC.packagesReveal, async (_event, input) => { shell.showItemInFolder(await packageSource(packageRequestSchema.parse(input).folder)); });
+  handle(DIMSUM_IPC.packagesRemovable, (_event, input) => packages.removable(packageRequestSchema.parse(input).folder));
   handle(DIMSUM_IPC.packagesRemove, (_event, input) => packages.remove(packageRequestSchema.parse(input).folder));
   handle(DIMSUM_IPC.packagesRecord, (event, input) => packages.record(packageRequestSchema.parse(input).folder, { which: "approved", owner: event.sender, askedBy: "You asked for it." }));
   handle(DIMSUM_IPC.packagesReviewPlan, (_event, input) => packages.reviewPlan(packageRequestSchema.parse(input).folder));

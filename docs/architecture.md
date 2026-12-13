@@ -234,7 +234,7 @@ AddCliDialog -> packages.findProgram(command) -> the kind's authoring.find: name
 - **The kind's part** (`kinds/agent-provider/authoring.ts`) finds the program, names the folder, and has the starter files and the prompt. The starter passes the checks and recognizes nothing.
 - **What the person types is data.** The command has to be a bare name that P5 accepts before anything runs, and no shell is involved. The link becomes one normalized http(s) address without credentials, or is refused. Both stand in the prompt as data. Prompts for **Continue building** depend only on the package's state: what reviewers found is read with `dimsum extension status`, never put in the person's words.
 - **The grant.** Main gives the window that one folder as a workspace root, after making sure that it is really right inside `~/.dimsum/extensions/`. Never the folder above it.
-- **Remove…** moves the source to the Trash. Recordings, reviews and receipts stay in the profile, where they only count for the same version.
+- **Remove…** closes the workspace the folder is open in, then moves the source to the Trash. Main refuses while it is being recorded or reviewed, and says so before anything is closed. Recordings, reviews and receipts stay in the profile, where they only count for the same version.
 
 #### Agent CLI packages
 
