@@ -20,7 +20,7 @@ Beside the status of a running Claude Code or Codex session, DimSum shows what i
 The cost is an estimate at API prices. On a subscription it is what the same work would cost through the API, not something you are charged.
 
 - **Claude Code** works out the cost itself and reports it through its status line. If you have a status line of your own, it still shows.
-- **Codex** keeps token counts in its own files, and DimSum multiplies them by OpenAI's published API prices, including those for the priority tier and very long prompts. Subagents and `/review` count too. Codex's automatic approval reviews don't, because their model has no published price. If a price is missing, you see tokens instead of a guess.
+- **Codex** keeps token counts in its own files, and DimSum multiplies them by OpenAI's published API prices, including those for the priority tier and very long prompts. Subagents and `/review` count too. Codex's automatic approval reviews don't, because their model has no published price. If a price is missing, or one of the files can't be read, you see tokens instead of a guess.
 
 Nothing shows until there is something to report, when DimSum can't tell which conversation a session is running, or on Windows. GitHub Copilot CLI, OpenCode and CLIs added as extensions don't have it.
 

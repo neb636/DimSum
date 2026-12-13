@@ -229,7 +229,7 @@ export class AgentSessionManager {
       this.emitPending(session);
       if (session.working) { session.working = false; this.turns?.ended(session.id, "failed"); }
       session.lifecycle?.close();
-      session.usageReader?.close();
+      session.usageReader?.finish();
       session.release();
       session.status = { ...session.status, lifecycle: exitCode === 0 ? "exited" : "failed", activity: "unknown", canSubmit: false, inputState: "unavailable",
         reason: `CLI exited with code ${exitCode}.`, rule: "process.exit", observedAt: Date.now(), exitCode };

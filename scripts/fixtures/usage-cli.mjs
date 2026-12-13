@@ -4,6 +4,8 @@
 //   COST <n>    Claude: the session's cost so far, on a subscription
 //   USE <model> <tier> <input> <cached> <output>   Codex: one request, its record written twice and in two pieces
 //   SUBAGENT    Codex: a subagent's rollout, with one request by gpt-9-qa, and an automatic review's
+//   LATE        Codex: a subagent's request, written a few seconds after the turn ends
+//   QUIT        Codex: one more request, then exits at once
 //   NEW         Codex: leaves the conversation, as /new does
 import { appendFileSync, closeSync, mkdirSync, openSync, readdirSync, readFileSync, writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -27,7 +29,8 @@ function statusLine(payload) {
   appendFileSync(process.env.USAGE_QA_LOG, JSON.stringify({ statusLine: stdout }) + "\n");
 }
 
-const folder = join(process.env.CODEX_HOME ?? ".", "sessions", "2026", "12", "13");
+const now = new Date();
+const folder = join(process.env.CODEX_HOME ?? ".", "sessions", ...[now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")));
 let thread, fd;
 const entry = (type, payload) => JSON.stringify({ timestamp: new Date().toISOString(), ordinal: 0, type, payload }) + "\n";
 const rollout = (id, session, source) => {
@@ -50,6 +53,15 @@ function codex(prompt) {
     writeSync(fd, line + line.slice(0, 80));
     setTimeout(() => writeSync(fd, line.slice(80) + entry("event_msg", { type: "token_count", info: null, rate_limits: { plan_type: "plus" } })), 300);
   }
+  if (prompt.includes("LATE")) {
+    const id = randomUUID(), session = thread;
+    setTimeout(() => {
+      const file = rollout(id, session, { subagent: { thread_spawn: {} } });
+      writeSync(file, settings("default") + record(id, "gpt-9-qa", 100_000, 0, 0));
+      closeSync(file);
+    }, 5000);
+  }
+  if (prompt.includes("QUIT")) { writeSync(fd, record(thread, "gpt-9-qa", 100_000, 0, 0)); process.exit(0); }
   if (prompt.includes("SUBAGENT")) {
     for (const [source, model] of [[{ subagent: { thread_spawn: {} } }, "gpt-9-qa"], [{ subagent: { other: "guardian" } }, "codex-auto-review"]]) {
       const id = randomUUID();
@@ -62,7 +74,7 @@ function codex(prompt) {
 
 if (argv[0] === "resume") {
   // The conversation that used the most, so QA knows which.
-  const [name] = readdirSync(folder).sort((a, b) => readFileSync(join(folder, b)).length - readFileSync(join(folder, a)).length);
+  const [name] = readdirSync(folder).filter((file) => file.endsWith(".jsonl")).sort((a, b) => readFileSync(join(folder, b)).length - readFileSync(join(folder, a)).length);
   thread = name.replace(/^rollout-.{19}-|\.jsonl$/g, "");
   fd = openSync(join(folder, name), "a");
 }

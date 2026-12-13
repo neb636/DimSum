@@ -1,8 +1,9 @@
 /* global window */
 import { _electron as electron } from "playwright";
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { zstdCompressSync } from "node:zlib";
 import assert from "node:assert/strict";
 import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 
@@ -11,7 +12,9 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 //   plan usage on and off; the subscription wording.
 // - Codex: the conversation each process holds open, with two sessions in one folder; records repeated or half-written;
 //   cached input; the priority and long-prompt rates; subagents counted and automatic reviews named; a model with no
-//   price shows tokens; /new clears the figure; a resumed conversation shows its whole usage.
+//   price shows tokens; /new clears the figure; a resumed conversation shows its whole usage, compressed files included;
+//   a file that goes away keeps its count and holds up nothing; a subagent that outlives the turn; the last request
+//   before the CLI exits; a compressed file that can't be read means no cost.
 // - The control by keyboard, and beside a collapsed composer; the price setting, which stops and allows the download.
 const directory = await realpath(await mkdtemp(join(tmpdir(), "workbench-session-usage-qa-")));
 const shots = process.env.QA_SHOTS ?? directory;
@@ -45,8 +48,8 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   const usage = () => page.getByRole("button", { name: /^Session usage: / });
-  const shows = async (text) => {
-    for (let i = 0; i < 150; i++) { if ((await usage().innerText({ timeout: 200 }).catch(() => "")) === text) return; await page.waitForTimeout(100); }
+  const shows = async (text, tries = 150) => {
+    for (let i = 0; i < tries; i++) { if ((await usage().innerText({ timeout: 200 }).catch(() => "")) === text) return; await page.waitForTimeout(100); }
     await page.screenshot({ path: join(shots, "failure.png") });
     throw new Error(`Expected "${text}", found "${await usage().innerText({ timeout: 200 }).catch(() => "nothing")}"`);
   };
@@ -137,17 +140,48 @@ try {
   await panel.close();
   await page.getByRole("button", { name: "Show composer" }).click();
 
+  // A subagent's file goes away: what it used stays counted, and the conversation's own new requests still are.
+  const rollouts = async () => Promise.all((await readdir(join(codexHome, "sessions"), { recursive: true })).filter((name) => name.endsWith(".jsonl"))
+    .map(async (name) => { const path = join(codexHome, "sessions", name); return { path, text: await readFile(path, "utf8") }; }));
+  const spawned = (await rollouts()).find((file) => file.text.includes("thread_spawn"));
+  await rm(spawned.path);
+  await send("USE gpt-9-qa default 10000 0 0");
+  await shows("~$4.54");
+  // Back, but compressed, as Codex leaves files it hasn't written to for days.
+  await writeFile(`${spawned.path}.zst`, zstdCompressSync(spawned.text));
+
   // Resumed elsewhere, the conversation's whole usage shows, subagents included.
   await send("NEW");
   await usage().waitFor({ state: "detached" });
   await open("Codex Three");
   await page.getByRole("button", { name: /Resume previous/ }).click();
-  await shows("~$4.53");
+  await shows("~$4.54");
   // One request without a price, and there is no estimate rather than a wrong one.
   await send("USE gpt-9-unknown default 100000 0 0");
   await shows("1.8M tokens");
   await open("Codex Two");
   await shows("~$0.05");
+  // A subagent still at work after the turn counts, and so does what the CLI wrote just before it exited.
+  await send("LATE");
+  await page.waitForTimeout(4000);
+  await shows("~$0.15", 250);
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("QUIT");
+  await page.getByRole("button", { name: "Send prompt", exact: true }).click();
+  await shows("~$0.25");
+
+  // A file that can't be read: tokens and a note, not a cost that leaves it out.
+  await open("Codex One");
+  await send("USE gpt-9-qa default 50000 0 0");
+  await shows("~$0.05");
+  const own = (await rollouts()).sort((a, b) => b.text.split("\n")[0].localeCompare(a.text.split("\n")[0]))[0];
+  const meta = JSON.parse(own.text.split("\n")[0]);
+  const whole = zstdCompressSync([JSON.stringify({ ...meta, payload: { ...meta.payload, id: "broken" } }), ...Array.from({ length: 40_000 }, () => JSON.stringify({ filler: Math.random() }))].join("\n"));
+  await writeFile(join(own.path, "..", "rollout-2026-12-13T10-00-00-broken.jsonl.zst"), whole.subarray(0, whole.length / 2));
+  await send("Nothing new");
+  await shows("50K tokens");
+  panel = await details();
+  assert.match(panel.text, /files couldn’t be read/);
+  await panel.close();
   assert.equal(JSON.parse(await readFile(join(directory, "model-prices.json"), "utf8")).models["gpt-9-qa"].output_cost_per_token, 1e-5, "the list is kept for a day");
   assert.deepEqual(errors, []);
   console.log(`Session usage QA passed. Screenshots in ${shots}`);

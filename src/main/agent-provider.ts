@@ -72,8 +72,10 @@ export interface AgentLifecycle {
 
 /** Reads one session's usage until `close`. */
 export interface AgentUsageReader {
-  /** The session's status changed: look again, and keep looking while it works. */
+  /** The session's status changed: look again, and keep looking while its usage may still grow. */
   check: (working: boolean) => void;
+  /** The CLI has exited: report what it wrote last, then close. */
+  finish: () => void;
   close: () => void;
 }
 
