@@ -340,6 +340,7 @@ try {
   }
   await finds("T2", /parseModels found no model/, [".filter((parts) => parts.length === 2)", ".filter((parts) => parts.length === 5)"]);
   await finds("T2", /The mode has to be readable/, ['footer.exec(lastLine(screen))?.[1] ?? "unknown"', '(footer.exec(lastLine(screen))?.[1] ?? "unknown").replace("code", "unknown")']);
+  assert.match((await extension("try", "ready.ready")).stdout, /detect: ready, empty[^]*May send: no \(the mode can't be read\)/);
   await logic();
   assert.equal((await failures()).code, 0);
 
@@ -407,6 +408,12 @@ try {
   result = await person(extension("record", "permission"), unasked);
   assert.match(result.stdout, /not recorded: This same AI request was already sent 3 times in the last 5 minutes, so it wasn't sent again\./);
   assert.match((await extension("status")).stdout, /you said that it never asks/, "and the recording there was still counts");
+  // Without bracketed paste, a line break in a pasted text may be an Enter that nobody allowed.
+  await behave({ plainPaste: true });
+  const { length: typedBefore } = await lines(join(tide, "tidepool.log"));
+  result = await person(extension("record", "pasted", "pasted-long"));
+  assert.equal(result.stdout.match(/not recorded: The program doesn't turn on bracketed paste/g)?.length, 2, result.stdout);
+  assert.ok((await lines(join(tide, "tidepool.log"))).slice(typedBefore).every(({ chunk }) => !/First line|Line 1|200~/.test(chunk ?? "")), "nothing was pasted");
   await behave({});
   result = await person(extension("record", "interrupted"), { "Did the program stop": "It goes on working on the prompt" });
   assert.equal(result.code, 0, "a scene that went wrong doesn't replace the good one");

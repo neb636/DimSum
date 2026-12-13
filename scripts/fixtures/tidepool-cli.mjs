@@ -4,7 +4,7 @@
 // the person, their folders and a key, which a recording must not keep. Everything typed is logged with what it showed.
 //
 // TIDEPOOL_HOME holds its state and tidepool.log. tidepool.json there changes it: { version, words: "unheard",
-// signedOut, neverAsks }.
+// signedOut, neverAsks, plainPaste }. With plainPaste, it never turns on bracketed paste.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ import { clearInterval, setInterval, setTimeout } from "node:timers";
 
 const home = process.env.TIDEPOOL_HOME;
 const read = (name, otherwise) => { try { return JSON.parse(readFileSync(join(home, name), "utf8")); } catch { return otherwise; } };
-const { version = "3.1.0", words, signedOut = false, neverAsks = false } = read("tidepool.json", {});
+const { version = "3.1.0", words, signedOut = false, neverAsks = false, plainPaste = false } = read("tidepool.json", {});
 const log = (entry) => appendFileSync(join(home, "tidepool.log"), `${JSON.stringify(entry)}\n`);
 const args = process.argv.slice(2);
 const option = (name) => args.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -117,7 +117,7 @@ function submit(text) {
 
 process.stdin.setRawMode(true);
 process.stdin.setEncoding("utf8");
-process.stdout.write(`\x1b[?2004h\x1b]2;Tidepool\x07`);
+process.stdout.write(`${plainPaste ? "" : "\x1b[?2004h"}\x1b]2;Tidepool\x07`);
 setTimeout(draw, 80);
 process.stdout.on("resize", draw);
 process.stdin.on("data", (chunk) => {

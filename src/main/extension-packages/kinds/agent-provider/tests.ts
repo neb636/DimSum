@@ -418,13 +418,16 @@ export function explain(logic: LogicSandbox, { provider: { planning } }: AgentPr
   const seen: ScreenObservation = state === "idle" || state === "working" ? { ...screen, reportedState: state } : screen;
   const answer = attempt(() => askLogic(logic, "detect", seen, SCREEN_MS));
   const question = questionOnScreen(seen);
+  const mode = planning ? attempt(() => askLogic(logic, "mode", seen, SCREEN_MS)) : undefined;
+  const send = (found: Answers["detect"]) => !seen.bracketedPaste ? "no (bracketed paste is off)" : !maySend(found, seen) ? "no"
+    : mode === UNKNOWN_MODE ? "no (the mode can't be read)" : question === undefined ? "yes" : `the logic says yes, and ${APP_NAME}'s own question check holds the prompt`;
   return [
     ...(typeof answer === "string" ? [`detect: no usable answer. ${answer}`, "May send: no"] : [
       `detect: ${answer.activity}, ${answer.input}${answer.hold ? ", hold" : ""} (${answer.rule || "unnamed"}: ${answer.reason || "no reason"})`,
-      `May send: ${maySend(answer, seen) ? question === undefined ? "yes" : `the logic says yes, and ${APP_NAME}'s own question check holds the prompt` : `no${seen.bracketedPaste ? "" : " (bracketed paste is off)"}`}`,
+      `May send: ${send(answer)}`,
     ]),
     `${APP_NAME}'s own question check: ${question === undefined ? "sees no question" : `takes "${question.slice(0, 120)}" for one`}`,
-    ...(planning ? [`mode: ${String(attempt(() => askLogic(logic, "mode", seen, SCREEN_MS)))}`] : []),
+    ...(mode === undefined ? [] : [`mode: ${mode}`]),
     ...(logic.functions.has("startupBusy") && title ? [`startupBusy: ${String(attempt(() => askLogic(logic, "startupBusy", title.slice(0, 200), SCREEN_MS)))}`] : []),
     ...(state === undefined ? [] : [`reportedState: ${String(state)}`]),
   ];

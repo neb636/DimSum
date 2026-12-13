@@ -402,10 +402,11 @@ export class Scene {
     this.alive().pty!.write(text);
   }
 
-  /** Pastes text as DimSum does for a prompt, without Enter. */
+  /** Pastes text as DimSum does for a prompt, without Enter. As in a session (H2), never into a program that would take the line breaks in it for Enter. */
   async paste(text: string): Promise<void> {
     const chunks = pasteChunks(typedPrompt(text));
     await this.unasked();
+    if (!this.alive().terminal.modes.bracketedPasteMode) throw new RecordingProblem(`The program doesn't turn on bracketed paste, so a line break in a pasted text could send it. ${APP_NAME} sends no prompts to such a program, and pasted nothing.`);
     this.edited = true;
     for (const chunk of chunks) this.alive().pty!.write(chunk);
     this.pasted = text;
