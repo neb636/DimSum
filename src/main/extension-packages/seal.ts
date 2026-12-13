@@ -66,13 +66,13 @@ const envelope = z.strictObject({ body: z.string(), seal: z.string() });
 
 /** A JSON file that only counts with a valid seal for `purpose`, which keeps one file from standing in for another. */
 export class SealedFile<T> {
-  constructor(private readonly seal: Seal, private readonly file: string, private readonly purpose: string, private readonly schema: z.ZodType<T>) {}
+  constructor(private readonly seal: Seal, private readonly file: string, private readonly purpose: string, private readonly schema: z.ZodType<T>, private readonly limit = READ_LIMIT) {}
 
   /** Undefined when it is missing, altered, sealed for something else, or not what it should hold. */
   async read(): Promise<T | undefined> {
     try {
       const stat = await fs.lstat(this.file);
-      if (!stat.isFile() || stat.size > READ_LIMIT) return undefined;
+      if (!stat.isFile() || stat.size > this.limit) return undefined;
       const { body, seal } = envelope.parse(JSON.parse(await fs.readFile(this.file, "utf8")));
       return await this.seal.verify(this.purpose, body, seal) ? this.schema.parse(JSON.parse(body)) : undefined;
     } catch { return undefined; }

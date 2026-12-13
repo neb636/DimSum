@@ -8,6 +8,7 @@ import { useActiveExtensions, type ExtensionRecord } from "../../extensions/host
 import { allowExtension, developExtension, setExtensionEnabled, trustWorkspaceExtensions, type InstalledExtension } from "../../extensions/workspace-extensions";
 import { Button } from "../../ui/controls";
 import { providerMark } from "../agent/provider-mark";
+import { openRecordings } from "./recording-store";
 
 const STATE_LABEL: Record<InstalledExtension["state"], string> = {
   "needs-trust": "Waiting for trust", "needs-approval": "Waiting for you to allow it", disabled: "Off", loading: "Starting…", active: "Running", failed: "Failed",
@@ -46,10 +47,13 @@ export function ExtensionRow({ item, icon, onProblem }: { item: InstalledExtensi
 }
 
 const PACKAGE_LABEL: Record<PackageListing["state"], string> = {
-  draft: "Draft", "needs-review": "Checked. Needs a review", "waiting-for-approval": "Waiting for you to allow it", on: "On", off: "Off", failed: "Failed", stopped: "Stopped",
+  draft: "Draft", "needs-recordings": "Checked. Needs recordings of its program", "needs-tests": "Recorded. Hasn't passed its tests", tested: "Tested. Not finished yet",
+  "ready-for-review": "Ready for review", "needs-review": "Checked. Needs a review", "waiting-for-approval": "Waiting for you to allow it", on: "On", off: "Off", failed: "Failed", stopped: "Stopped",
 };
 const NEXT_LABEL: Record<NonNullable<PackageListing["next"]>, string> = {
-  draft: "The approved version is kept. The folder has a newer draft", "needs-review": "The approved version is kept. The newer one needs a review",
+  draft: "The approved version is kept. The folder has a newer draft", "needs-recordings": "The approved version is kept. The newer one needs recordings",
+  "needs-tests": "The approved version is kept. The newer one hasn't passed its tests", tested: "The approved version is kept. The newer one passed its tests",
+  "ready-for-review": "The approved version is kept. The newer one is ready for review", "needs-review": "The approved version is kept. The newer one needs a review",
   "waiting-for-approval": "The approved version is kept. The newer one waits for you",
 };
 const findingText = ({ message, file, line }: PackageFinding) => `${file ? `${file}${line ? `:${line}` : ""}: ` : ""}${message}`;
@@ -66,11 +70,12 @@ export function PackageRow({ item, icon, onProblem }: { item: PackageListing; ic
       <span className="extension-row-title">{item.title}</span>
       <small className={`extension-state is-${look}`}>{[item.kind, PACKAGE_LABEL[item.state], `${EXTENSIONS_DIR}/${item.folder}`].filter(Boolean).join(" · ")}</small>
       {item.next && <small>{NEXT_LABEL[item.next]}.</small>}
-      {!waiting && (item.state === "needs-review" || item.next === "needs-review") && <small>This version of {APP_NAME} can't do that review yet, so the extension can't be turned on.</small>}
+      {!waiting && [item.state, item.next].some((state) => state === "needs-review" || state === "ready-for-review") && <small>This version of {APP_NAME} can't do that review yet, so the extension can't be turned on.</small>}
       {item.state === "stopped" && <small>It gave no usable answers, so {APP_NAME} stopped using it. Sessions still running in it go on in the terminal. Turn it off and on to try again.</small>}
       {item.error && <pre className="extension-error-text" role="alert">{item.error}</pre>}
       {item.findings.length > 0 && <ul className="extension-findings" aria-label={`What to fix in ${item.title}`}>{item.findings.map((finding, index) => <li key={index}>{findingText(finding)}</li>)}</ul>}
     </div>
+    {item.records && <Button className="extension-allow" aria-label={`Recordings of ${item.title}`} onPress={() => attempt(() => Promise.resolve().then(() => openRecordings(item.folder, item.title)), onProblem)}>Recordings</Button>}
     {waiting && <Button className="extension-allow" aria-label={`Allow ${item.title}`} onPress={() => attempt(async () => { await window.workbench.packages.requestApproval(item.folder); }, onProblem)}>Allow…</Button>}
     {approved && <OnSwitch label={item.title} on={item.state !== "off"} onChange={(on) => attempt(() => setExtensionEnabled({ id: item.id, layer: "user" }, on), onProblem)} />}
   </li>;

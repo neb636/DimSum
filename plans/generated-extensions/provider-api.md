@@ -146,7 +146,7 @@ These hold whatever the logic answers and whatever the review missed. H1 to H6 p
 | **H9** | A package's provider is never picked automatically, neither as the default harness nor as the Default CLI. Built-in harnesses are listed first. The harness the person last chose in a workspace counts as their choice, so a new session there starts with it. Built in milestone 1. |
 | **H10** | The provider carries an **Extension** tag wherever it is named or chosen. Built in milestone 1 for the launcher, AI providers and saved conversations. |
 | **H11** | DimSum never writes the CLI's configuration or answers its trust question for a package. The CLI asks in the terminal. |
-| **H12** | A CLI version that wasn't tested still runs, with a note in the launcher and in AI providers, and (from milestone 4) an offer to record it again. DimSum asks the program for its version when the package starts and at each launch. CLIs update themselves often, and blocking each update would teach people to click through. |
+| **H12** | A CLI version that wasn't tested still runs, with a note in the launcher and in AI providers, and an offer to record it again. The note goes once the approved version passes its tests on recordings of that version. DimSum asks the program for its version when the package starts and at each launch. CLIs update themselves often, and blocking each update would teach people to click through. |
 
 H3 will sometimes refuse a prompt that was fine, and the person then uses the terminal. The likeliest case: an answer, or
 the last prompt, quotes a question such as "Do you want to proceed?" right above the editor. The next prompt waits until

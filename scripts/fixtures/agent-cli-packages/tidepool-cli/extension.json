@@ -1,0 +1,23 @@
+{
+  "manifestVersion": 1,
+  "kind": "agent-provider",
+  "name": "Tidepool CLI",
+  "description": "A simulated agent CLI for QA that can be recorded from start to finish.",
+  "logic": "provider.ts",
+  "icon": { "viewBox": "0 0 24 24", "paths": [{ "d": "M3 13c3-5 6-5 9 0s6 5 9 0v6H3Z", "fill": "currentColor" }] },
+  "provider": {
+    "id": "tidepool-cli.agent",
+    "vendor": "Reef Labs",
+    "executable": { "command": "tidepool", "version": ["--version"], "tested": ["3.1.0"] },
+    "launch": {
+      "base": [],
+      "newConversation": ["--session=${conversationId}"],
+      "resumeConversation": ["--resume=${conversationId}"],
+      "resumePicker": ["--resume"],
+      "model": ["--model=${model}"]
+    },
+    "models": { "list": ["models"] },
+    "input": { "interrupt": "escape" },
+    "planning": { "enter": { "cycle": "shift+tab" }, "leave": { "cycle": "shift+tab" }, "unsafeModes": ["auto"] }
+  }
+}

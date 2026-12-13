@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog } from "electron";
+import path from "node:path";
 import { APP_NAME } from "../../shared/app-identity";
-import type { ApprovalSummary } from "./kinds";
+import type { ApprovalSummary, Scenario } from "./kinds";
 import { forDialog } from "./text";
 
 /**
@@ -43,5 +44,27 @@ export function askAboutPackage(name: string, digest: string, summary: ApprovalS
       `${APP_NAME} asks again when the extension changes.`,
     ].join("\n\n"),
     allow: "Allow",
+  });
+}
+
+/** Asks whether a package's program may be started and recorded. Every time: a recording may cost something, and runs a program the package names. */
+export function askAboutRecording({ name, program, scenes, versionArgs, askedBy }: { name: string; program: string; scenes: readonly Scenario[]; versionArgs?: readonly string[]; askedBy: string }): Promise<boolean> {
+  const prompts = scenes.reduce((sum, scene) => sum + scene.prompts, 0);
+  const commands = [...new Set(scenes.flatMap((scene) => scene.commands))];
+  return askPerson({
+    title: "Record program?",
+    message: `Run the program of "${forDialog(name, 40)}" and record its screen?`,
+    detail: [
+      [
+        `Program: ${forDialog(program, 500)}`,
+        ...commands.map((command) => `Runs: ${forDialog(command, 500)}`),
+        ...(versionArgs ? [`Runs now and later, to see whether the recording still fits its version: ${forDialog([path.basename(program), ...versionArgs].join(" "), 200)}`] : []),
+        `Records: ${forDialog(scenes.map(({ label }) => label).join(", "), 800)}`,
+        prompts ? `Sends ${prompts === 1 ? "1 prompt" : `${prompts} prompts`}, which your account with it may be charged for.` : "Sends no prompt.",
+      ].join("\n"),
+      `It runs in a new, empty folder, with your account's access, like anything you run in a terminal. You see it run. ${APP_NAME} types fixed texts and never answers what it asks: you do.`,
+      `The recording stays on this computer. Names, paths, email addresses and likely secrets are replaced in it, and the agent that works on this extension can read it. ${askedBy}`,
+    ].join("\n\n"),
+    allow: prompts ? `Run and Send ${prompts === 1 ? "1 Prompt" : `${prompts} Prompts`}` : "Run",
   });
 }

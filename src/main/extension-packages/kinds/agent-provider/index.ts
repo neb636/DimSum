@@ -11,6 +11,8 @@ import { argumentProblems, commandLines, configuringArguments, shownArguments } 
 import { agentProviderManifest, type AgentProviderManifest, type Launch } from "./manifest";
 import { noteFindings, NOTES_FILE } from "./notes";
 import { commandProblem, locateProgram } from "./programs";
+import { gaps, play, scenarios, SHOWS, type Shows } from "./scenarios";
+import { explain, testLogic } from "./tests";
 
 const MANIFEST_FILE = "extension.json";
 /** The module a package's logic imports. scripts/build-sdk.mjs puts it beside this file, as one module. */
@@ -77,13 +79,18 @@ export function agentProviderKind({ providers, workspaces }: { providers: AgentP
         consequence: `${APP_NAME} will type your prompts into this program. The program has your account's access, like anything you run in a terminal. Its sessions show an "Extension" tag.`,
       };
     },
-    activate({ manifest, folder, logic, program, moved, stopped }) {
+    evidence: {
+      scenarios, play, gaps, explain, test: testLogic,
+      versionArgs: (manifest) => manifest.provider.executable.version,
+      words: (shows) => SHOWS[shows as Shows] ?? shows,
+    },
+    activate({ manifest, folder, logic, program, moved, stopped, tested }) {
       if (!logic || !program) throw new Error("An agent CLI needs its logic and an approved program.");
-      const { adapter, dispose } = packageAdapter({ manifest, folder, logic, program, host: {
-        locate: () => locate(manifest), moved, stopped, noteChanged: () => providers.refreshed(adapter),
+      const { adapter, dispose, recorded } = packageAdapter({ manifest, folder, logic, program, host: {
+        locate: () => locate(manifest), moved, stopped, tested, noteChanged: () => providers.refreshed(adapter),
       } });
       const remove = providers.add(adapter);
-      return { dispose: () => { remove(); dispose(); } };
+      return { dispose: () => { remove(); dispose(); }, recorded };
     },
   };
 }

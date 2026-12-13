@@ -132,8 +132,9 @@ export class AgentSessionManager {
       const available = Boolean(program);
       const source = this.providers.sourceOf(provider);
       const note = provider.note?.();
+      const recordAgain = provider.recordAgain?.();
       return { id: provider.id, label: provider.label, source, vendor: provider.vendor, icon: provider.icon, capabilities: provider.capabilities, available, resume: provider.resumePicker !== false,
-        supportsInternalAi: Boolean(provider.oneShot), models: provider.modelArgs ? this.catalogue.modelsFor(provider) : undefined, ...(note ? { note } : {}),
+        supportsInternalAi: Boolean(provider.oneShot), models: provider.modelArgs ? this.catalogue.modelsFor(provider) : undefined, ...(note ? { note } : {}), ...(recordAgain ? { recordAgain } : {}),
         reason: available ? undefined : problem ?? (source === "extension" ? `Install ${provider.label}: DimSum can't find its command, ${provider.executable}.`
           : `Install ${provider.label}, or configure its WORKBENCH executable path before starting the app.`) };
     });

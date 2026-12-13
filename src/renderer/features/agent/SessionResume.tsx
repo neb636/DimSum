@@ -2,6 +2,7 @@ import type { AgentProviderInfo } from "../../../shared/models";
 import { services } from "../../core/services";
 import { Button } from "../../ui/controls";
 import { openSettings } from "../settings/settings-dialog";
+import { RecordAgainLink } from "../extensions/RecordAgainLink";
 import { agentProviderName, missingProviderReason } from "./agent-providers";
 import { emptyComposerRuntime, useComposerState } from "./composer-state";
 import { ExtensionTag } from "./ExtensionTag";
@@ -34,7 +35,7 @@ export function SessionResume({ workspaceId, viewId, location, providerId, provi
     </dl>
     {missing && <p className="launcher-note" role="status">{missingProviderReason(providerId)}</p>}
     {provider && !provider.available && <p className="launcher-note">{provider.reason}</p>}
-    {provider?.available && provider.note && <p className="launcher-note" role="status">{provider.note}</p>}
+    {provider?.available && provider.note && <p className="launcher-note" role="status">{provider.note}{provider.recordAgain && <RecordAgainLink folder={provider.recordAgain} />}</p>}
     {resumeError && <p role="alert" className="agent-error">{resumeError}</p>}
     <div className="launcher-actions">
       <Button isDisabled={launching} onPress={() => void services.commands.execute("agent.session.forget", target)}>Start new session</Button>

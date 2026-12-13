@@ -39,3 +39,29 @@
 .extension-settings .extension-row-title { font-size: var(--wb-font-size-md); }
 .extension-settings .extension-row-copy small { white-space: normal; }
 .extension-settings .extension-trust { margin-bottom: var(--wb-space-2); background: var(--wb-bg-raised); }
+/* A package's program being recorded, and what was recorded. */
+.recording-view { display: flex; flex-direction: column; gap: var(--wb-space-2); height: 100%; min-height: 0; padding: var(--wb-space-2) var(--wb-space-3) var(--wb-space-3); }
+.recording-live { display: flex; flex: 1; gap: var(--wb-space-3); min-height: 0; }
+.recording-stage { display: flex; flex: 1; flex-direction: column; gap: var(--wb-space-2); min-width: 0; min-height: 0; }
+.recording-step { display: grid; flex: none; justify-items: start; gap: var(--wb-space-2); padding: var(--wb-space-3); border-radius: var(--wb-radius-md); background: var(--wb-bg-field); color: var(--wb-text-primary); }
+.recording-step.is-ask, .recording-step.is-answer { box-shadow: inset 0 0 0 1.5px var(--wb-accent); }
+.recording-step p { margin: 0; font-weight: 500; line-height: 18px; }
+.recording-step small { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); }
+.recording-choices { display: flex; flex-wrap: wrap; gap: var(--wb-space-1-5); }
+.recording-terminal { min-height: 160px; }
+.recording-scenes { display: grid; flex: 0 0 200px; align-content: start; gap: 2px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.recording-scenes li { display: grid; gap: 1px; padding: var(--wb-space-1) var(--wb-space-2); border-radius: var(--wb-radius-sm); color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); }
+.recording-scenes li[data-state="recording"] { background: var(--wb-bg-field); color: var(--wb-text-primary); font-weight: 500; }
+.recording-scenes li[data-state="recorded"] small { color: var(--wb-status-ready); }
+.recording-scenes li[data-state="failed"] small { color: var(--wb-status-error); overflow-wrap: anywhere; }
+.recording-scenes small { color: var(--wb-text-muted); font-size: var(--wb-font-size-xs); font-weight: 400; }
+.recording-ended { margin: 0; padding: var(--wb-space-2) var(--wb-space-3); border-radius: var(--wb-radius-md); background: var(--wb-bg-field); color: var(--wb-text-primary); }
+.recording-ended.is-failed { background: var(--wb-danger-soft); color: var(--wb-danger-strong-text); }
+.recording-list { flex: 1; min-height: 0; overflow: auto; }
+.recording-list ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--wb-space-1); margin: var(--wb-space-2) 0 0; padding: 0; list-style: none; }
+.recording-list li { border-radius: var(--wb-radius-md); background: var(--wb-bg-field); }
+.recording-list summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--wb-space-3); padding: var(--wb-space-2) var(--wb-space-3); border-radius: var(--wb-radius-md); color: var(--wb-text-primary); font-weight: 500; cursor: default; }
+.recording-list summary small, .recording-list figcaption { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-weight: 400; }
+.recording-list figure { margin: 0 var(--wb-space-3) var(--wb-space-3); }
+.recording-list pre { margin: var(--wb-space-1) 0 0; padding: var(--wb-space-3); overflow: auto; border-radius: var(--wb-radius-sm); background: var(--wb-terminal-bg); color: var(--wb-terminal-fg); font: var(--wb-font-size-xs)/15px var(--wb-font-mono); }
+.recording-list details > pre { margin: 0 var(--wb-space-3) var(--wb-space-3); }

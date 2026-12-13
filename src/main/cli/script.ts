@@ -48,6 +48,13 @@ if [ -z "$DIMSUM_AGENT_CHANNEL" ] || [ -z "$DIMSUM_AGENT_TOKEN" ]; then
   exit 2
 fi
 
+# A screen to try comes in on the standard input, and goes along as the last argument.
+if [ "$1" = extension ] && [ "$2" = try ]; then
+  for argument in "$@"; do
+    if [ "$argument" = --stdin ]; then set -- "$@" "$(cat)"; break; fi
+  done
+fi
+
 job=$(od -An -N16 -tx1 /dev/urandom | tr -dc '0-9a-f')
 if [ -t 1 ]; then tty=1; else tty=0; fi
 printf '%s\\0' "$@" | "$curl" -fsN --unix-socket "$DIMSUM_AGENT_CHANNEL" -H "Authorization: Bearer $DIMSUM_AGENT_TOKEN" \\

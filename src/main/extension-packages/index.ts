@@ -1,19 +1,24 @@
-import { app, BrowserWindow } from "electron";
-import { existsSync } from "node:fs";
+import { app, BrowserWindow, type WebContents } from "electron";
+import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { EXTENSIONS_DIR, PACKAGE_MANIFEST_FILE } from "../../shared/app-identity";
-import { DIMSUM_IPC, extensionNameSchema, packageRequestSchema, type DimsumSettings } from "../../shared/dimsum";
+import { DIMSUM_IPC, extensionNameSchema, packageRequestSchema, recordingAnswerSchema, recordingInputSchema, recordingRequestSchema, type DimsumSettings } from "../../shared/dimsum";
 import type { PackageFinding, PackageListing, PackageState } from "../../shared/extension-packages";
+import type { RecordedScene } from "../../shared/recordings";
 import { readLayers } from "../config-layers";
 import { dimsumHome } from "../dimsum-home";
 import { packageFolders } from "../extensions/catalog";
 import { writeExtensionStatus } from "../extensions/status";
 import { handle } from "../ipc";
-import { askAboutPackage, unreviewedPackagesAllowed } from "./approval";
-import type { ExtensionKind } from "./kinds";
+import { askAboutPackage, askAboutRecording, unreviewedPackagesAllowed } from "./approval";
+import { Evidence, programVersion, subjectOf, type Standing } from "./evidence";
+import type { ExtensionKind, Scenario } from "./kinds";
 import { bundleLogic } from "./logic";
 import { parseManifest, type PackageManifest } from "./manifest";
 import { Receipts } from "./receipts";
+import { Recorder } from "./recorder";
+import type { Recording } from "./recording";
+import { Redaction } from "./redact";
 import { LogicSandbox, SandboxError } from "./sandbox";
 import type { Seal } from "./seal";
 import { readPackage, type PackageSnapshot } from "./snapshot";
@@ -32,7 +37,11 @@ interface PackageRecord {
   /** What the person allowed last, with its program's place: the approved version, or one whose program has moved since. */
   allowed?: { checked: CheckedPackage; program?: string };
 }
-interface RunningPackage { digest: string; dispose: () => void }
+interface CurrentRecording { folder: string; recorder?: Recorder; done?: Promise<unknown> }
+interface RunningPackage { digest: string; dispose: () => void; recorded?: () => void }
+
+/** A version, and where it stands with its recordings and tests. */
+export interface PackageStanding { listing: PackageListing; title: string; standing?: Standing }
 
 const KNOWN_FILES = new Set([PACKAGE_MANIFEST_FILE, "NOTES.md"]);
 
@@ -46,6 +55,9 @@ export class ExtensionPackages {
   readonly kinds: Map<string, ExtensionKind>;
   private readonly store: PackageStore;
   private readonly receipts: Receipts;
+  private readonly evidence: Evidence;
+  /** The recording that is being asked for or going on: one in the whole app. */
+  private recording?: CurrentRecording;
   private readonly records = new Map<string, PackageRecord>();
   private readonly running = new Map<string, RunningPackage>();
   /** The version of each package that failed to start, or `stopped` working: it isn't tried again until it changes or is turned off and on. */
@@ -60,10 +72,11 @@ export class ExtensionPackages {
   private queued?: Promise<void>;
   private announced = "[]";
 
-  constructor(private readonly options: { folder: () => string; seal: Seal; reservedNames: () => string[]; kinds: readonly ExtensionKind[] }) {
+  constructor(private readonly options: { folder: () => string; evidence: () => string; seal: Seal; reservedNames: () => string[]; kinds: readonly ExtensionKind[] }) {
     this.kinds = new Map(options.kinds.map((kind) => [kind.id, kind]));
     this.store = new PackageStore(options.folder);
     this.receipts = new Receipts(options.folder, options.seal);
+    this.evidence = new Evidence(options.evidence, options.seal);
   }
 
   /**
@@ -110,7 +123,10 @@ export class ExtensionPackages {
     if (place && place.path === undefined) throw new Error(place.finding.message);
     const { allowed } = record;
     const before = allowed && allowed.checked.kind.id === candidate.kind.id ? allowed.checked.kind.approval(allowed.checked.manifest, allowed.program) : undefined;
-    if (!await askAboutPackage(candidate.manifest.name, candidate.digest, candidate.kind.approval(candidate.manifest, place?.path), before, allowed && allowed.checked.digest !== candidate.digest)) return false;
+    const summary = candidate.kind.approval(candidate.manifest, place?.path);
+    const standing = await this.evidence.standing(folder, candidate, place?.path, true);
+    if (standing) summary.facts.push({ label: "Not tested", value: standing.notTested.join(", ") || "nothing" });
+    if (!await askAboutPackage(candidate.manifest.name, candidate.digest, summary, before && standing ? { ...before, facts: [...before.facts, summary.facts.at(-1)!] } : before, allowed && allowed.checked.digest !== candidate.digest)) return false;
     await this.exclusively(async () => {
       // The folder may have changed meanwhile, and its copy with it.
       await this.store.put(folder, candidate.snapshot);
@@ -132,6 +148,128 @@ export class ExtensionPackages {
   /** Whether a folder in `~/.dimsum/extensions/` is, and already was, a package: then its changes concern nobody else. */
   owns(folder: string): boolean {
     return this.records.has(folder) && existsSync(path.join(dimsumHome(), EXTENSIONS_DIR, folder, PACKAGE_MANIFEST_FILE));
+  }
+
+  // Recordings and tests ----------------------------------------------------------------------------------------------
+
+  /** The package a session works on: its folder is the session's own folder, in `~/.dimsum/extensions/`. */
+  async packageAt(cwd: string): Promise<string | undefined> {
+    const [session, extensions] = await Promise.all([cwd, path.join(dimsumHome(), EXTENSIONS_DIR)].map((folder) => fs.realpath(folder).catch(() => undefined)));
+    if (session === undefined || extensions === undefined || path.dirname(session) !== extensions) return undefined;
+    const name = path.basename(session);
+    return (await packageFolders()).includes(name) ? name : undefined;
+  }
+
+  /** The version that recordings and tests are about: the one in the folder, which may be the approved one. */
+  private async version(folder: string): Promise<{ record: PackageRecord; checked?: CheckedPackage; program?: string }> {
+    await this.refresh();
+    const record = this.records.get(folder);
+    if (!record) throw new Error("There is no such extension.");
+    const checked = record.candidate ?? (record.listing.findings.length ? undefined : record.approved);
+    return { record, checked, program: checked?.kind.program?.(checked.manifest).path };
+  }
+
+  /** Where the version in the folder stands. Nothing is tested again for it. */
+  async status(folder: string): Promise<PackageStanding> {
+    const { record: { listing }, checked, program } = await this.version(folder);
+    const standing = checked && await this.evidence.standing(folder, checked, program);
+    return { listing, title: listing.title, ...(standing ? { standing } : {}) };
+  }
+
+  /** The checks again, then the tests on everything that is recorded. */
+  async test(folder: string): Promise<PackageStanding> {
+    const { checked, program } = await this.version(folder);
+    if (checked) await this.evidence.judge(folder, checked, program);
+    return this.status(folder);
+  }
+
+  /** Says that the version in the folder is ready for its review. It moves nothing further: the review is the person's to start. */
+  async markReady(folder: string): Promise<PackageStanding> {
+    const { checked, program } = await this.version(folder);
+    const standing = checked && await this.evidence.judge(folder, checked, program);
+    if (standing?.verdict && !standing.missing.length && !standing.verdict.findings.length) await this.evidence.markReady(folder, standing.verdict);
+    return this.status(folder);
+  }
+
+  /** Everything recorded of a package, for the person and for a session in its folder. */
+  async scenes(folder: string): Promise<RecordedScene[]> {
+    const { record, checked, program } = await this.version(folder);
+    const shown = checked ?? record.approved;
+    return shown ? this.evidence.scenes(folder, shown, program ?? shown.kind.program?.(shown.manifest).path) : [];
+  }
+
+  /** One recording with its frames, by the name of its scene. */
+  async frames(folder: string, scene: string): Promise<Recording | undefined> {
+    const { checked } = await this.version(folder);
+    const id = checked?.kind.evidence?.scenarios(checked.manifest).find((item) => item.id === scene || item.also?.includes(scene))?.id;
+    return id === undefined ? undefined : this.evidence.recordingOf(folder, id);
+  }
+
+  /** What the version in the folder makes of one screen. */
+  async explain(folder: string, screen: Parameters<NonNullable<ExtensionKind["evidence"]>["explain"]>[2], title = "", reported?: string): Promise<string[]> {
+    const { record, checked } = await this.version(folder);
+    if (!checked) throw new Error(`The version in the folder doesn't pass the checks: ${record.listing.findings[0]?.message ?? "unknown"}`);
+    if (!checked.kind.evidence || checked.code === undefined) throw new Error("This kind of extension reads no screens.");
+    const logic = await LogicSandbox.load(checked.code);
+    try { return checked.kind.evidence.explain(logic, checked.manifest, screen, title, reported); }
+    finally { logic.dispose(); }
+  }
+
+  /**
+   * Records the package's program in a view of the window, once the person allows it. `scenes` are names from its kind's
+   * list. `which`: the version in the folder, or the approved one, whose program may have been updated since. Resolves
+   * when the recording has ended, with whether the person allowed it.
+   */
+  async record(folder: string, { scenes, which, owner, askedBy, onProgress = () => undefined }: { scenes?: readonly string[]; which: "folder" | "approved"; owner: WebContents; askedBy: string; onProgress?: (text: string) => void }): Promise<boolean> {
+    if (this.recording) throw new Error("Another recording is going on. Only one can.");
+    const mine: CurrentRecording = this.recording = { folder };
+    try {
+      const { record, checked: inFolder } = await this.version(folder);
+      const checked = which === "approved" ? record.approved : inFolder;
+      if (!checked) throw new Error(which === "approved" ? "There is no approved version of this extension." : `The version in the folder doesn't pass the checks: ${record.listing.findings[0]?.message ?? "unknown"}`);
+      const { kind, manifest } = checked;
+      const plan = kind.evidence;
+      const place = kind.program?.(manifest);
+      if (!plan || !place) throw new Error("This kind of extension has nothing to record.");
+      if (place.path === undefined) throw new Error(place.finding.message);
+      const program = place.path;
+      const chosen = chooseScenes(plan.scenarios(manifest), scenes);
+      const versionArgs = plan.versionArgs(manifest);
+      if (!await askAboutRecording({ name: manifest.name, program, scenes: chosen, versionArgs, askedBy })) return false;
+      if (owner.isDestroyed()) throw new Error("The window is gone.");
+      const version = await programVersion(program, versionArgs);
+      const recorder = mine.recorder = new Recorder({
+        folder, title: manifest.name, program, owner, onProgress, scenes: chosen.map(({ id, label }) => ({ id, label })),
+        confirmProgram: () => { if (kind.program?.(manifest).path !== program) throw new Error(`The program isn't at ${program} any more, so nothing more was recorded.`); },
+      });
+      let redaction: Redaction | undefined;
+      const work = recorder.run((scene, id) => plan.play(scene, id, manifest), async (id, result, places) => {
+        redaction ??= await Redaction.create([places.root]);
+        return this.evidence.keep(folder, id, subjectOf(program, version, chosen.find((scene) => scene.id === id)!), versionArgs, result, redaction);
+      });
+      mine.done = work.catch(() => undefined);
+      try { await work; }
+      finally {
+        await this.evidence.judge(folder, checked, program).catch((error: unknown) => { console.error(`The tests of ${folder} failed to run:`, error); });
+        this.running.get(folder)?.recorded?.();
+        void this.refresh();
+      }
+      return true;
+    } finally { this.recording = undefined; }
+  }
+
+  /** The recording a window shows. It has one only while it goes on, and for nobody else's window. */
+  recorderFor(owner: WebContents, id: string): Recorder | undefined {
+    const recorder = this.recording?.recorder;
+    return recorder?.owner === owner && recorder.id === id ? recorder : undefined;
+  }
+
+  /** The window that showed the recording is gone, or the app quits: the program ends with it. */
+  async stopRecording(owner?: WebContents): Promise<void> {
+    const { recorder, done } = this.recording ?? {};
+    if (!recorder || (owner && recorder.owner !== owner)) return;
+    recorder.stop();
+    await done;
   }
 
   private exclusively<T>(step: () => Promise<T>): Promise<T> {
@@ -192,7 +330,10 @@ export class ExtensionPackages {
     const on = off ? !off.has(id) : this.running.has(folder);
     await this.apply(folder, approved, on, allowed?.program);
     const failure = this.failed.get(folder);
-    const next: PackageListing["next"] = findings.length && !candidate ? "draft" : !candidate ? undefined : unreviewedPackagesAllowed() ? "waiting-for-approval" : "needs-review";
+    const subject = candidate ?? (findings.length ? undefined : approved);
+    const standing = subject && !approvedOnly ? await this.evidence.standing(folder, subject, subject.kind.program?.(subject.manifest).path) : undefined;
+    if (candidate) findings = standing?.verdict?.findings ?? [];
+    const next: PackageListing["next"] = candidate ? unreviewedPackagesAllowed() ? "waiting-for-approval" : candidateState(standing) : findings.length ? "draft" : undefined;
     const state: PackageState = !approved ? next ?? "draft"
       : !unreviewedPackagesAllowed() ? "needs-review"
       : !on ? "off" : this.running.has(folder) ? "on" : failure?.stopped ? "stopped" : "failed";
@@ -203,7 +344,8 @@ export class ExtensionPackages {
       listing: {
         id, folder, title: shown?.manifest.name ?? title ?? folder, state, findings,
         ...(shown ? { kind: shown.kind.label } : {}), ...(shown?.manifest.icon ? { icon: shown.manifest.icon } : {}),
-        ...(approved && next ? { next } : {}), ...(error ? { error } : {}),
+        ...(approved && next ? { next } : {}), ...(candidate && standing?.missing.length ? { missing: standing.missing.map(({ id: scene }) => scene) } : {}),
+        ...((approved ?? candidate)?.kind.evidence ? { records: true as const } : {}), ...(error ? { error } : {}),
       },
     };
   }
@@ -296,6 +438,13 @@ export class ExtensionPackages {
       const active = await wanted.kind.activate({
         folder, digest: wanted.digest, manifest: wanted.manifest, ...(logic ? { logic } : {}), ...(program ? { program } : {}),
         moved: () => { void this.refresh(); },
+        tested: async () => {
+          const place = wanted.kind.program?.(wanted.manifest).path;
+          const standing = await this.evidence.standing(folder, wanted, place, true);
+          if (!standing || standing.missing.length) return undefined;
+          const { verdict } = standing.verdict ? standing : await this.evidence.judge(folder, wanted, place) ?? {};
+          return verdict && (verdict.findings.length ? "failed" : "passed");
+        },
         stopped: (error) => {
           if (this.running.get(folder) !== started) return;
           this.stop(folder);
@@ -304,6 +453,7 @@ export class ExtensionPackages {
         },
       });
       started.dispose = () => active.dispose();
+      started.recorded = () => active.recorded?.();
       this.running.set(folder, started);
     } catch (error) {
       logic?.dispose();
@@ -328,8 +478,8 @@ export class ExtensionPackages {
   }
 
   /** Leaves the state where an agent editing the package can read it. Nothing reads it back. */
-  private async report({ id, folder, state, next, findings, error }: PackageListing): Promise<void> {
-    const report = { status: state, ...(next ? { next } : {}), ...(findings.length ? { findings } : {}), ...(error ? { error } : {}) };
+  private async report({ id, folder, state, next, findings, missing, error }: PackageListing): Promise<void> {
+    const report = { status: state, ...(next ? { next } : {}), ...(findings.length ? { findings } : {}), ...(missing ? { missing } : {}), ...(error ? { error } : {}) };
     const text = JSON.stringify(report);
     if (this.reported.get(folder) === text) return;
     this.reported.set(folder, text);
@@ -345,6 +495,21 @@ export class ExtensionPackages {
   }
 }
 
+/** Where a version that passed the checks stands before its review. */
+function candidateState(standing: Standing | undefined): NonNullable<PackageListing["next"]> {
+  if (!standing) return "needs-review";
+  if (standing.missing.length) return "needs-recordings";
+  if (!standing.verdict || standing.verdict.findings.length) return "needs-tests";
+  return standing.verdict.ready ? "ready-for-review" : "tested";
+}
+
+/** The scenes by name, in the kind's order; without names, every required one. */
+function chooseScenes(all: readonly Scenario[], names: readonly string[] | undefined): Scenario[] {
+  const unknown = names?.filter((name) => !all.some(({ id, also }) => id === name || also?.includes(name))) ?? [];
+  if (unknown.length) throw new Error(`There is no scene called ${unknown.join(", ")}. This package has ${all.map(({ id }) => id).join(", ")}.`);
+  return all.filter(({ id, also, required }) => names ? names.includes(id) || also?.some((name) => names.includes(name)) : required);
+}
+
 const untitled = (folder: string) => ({ id: `user:${folder}`, folder, title: folder });
 
 /** Ids turned off in `~/.dimsum/settings.json`; undefined while that file can't be read. It can turn off, never approve. */
@@ -357,8 +522,30 @@ async function turnedOff(): Promise<ReadonlySet<string> | undefined> {
 /** The store's folder in the profile, which only DimSum writes. */
 export const extensionStoreFolder = () => path.join(app.getPath("userData"), "extension-store");
 
-/** What the window may do: see the states, and ask for the person to be asked. It can't approve or start anything. */
+/** The recordings' folder in the profile, beside the store: they outlive the versions they were made with. */
+export const extensionEvidenceFolder = () => path.join(app.getPath("userData"), "extension-evidence");
+
+/**
+ * What the window may do: see the states and the recordings, ask for the person to be asked, and pass on what the person
+ * does in the recording it shows. It can't approve or start anything.
+ */
 export function registerExtensionPackages(packages: ExtensionPackages): void {
   handle(DIMSUM_IPC.packagesList, () => packages.list());
   handle(DIMSUM_IPC.packagesRequestApproval, (_event, input) => packages.requestApproval(packageRequestSchema.parse(input).folder));
+  handle(DIMSUM_IPC.packagesRecord, (event, input) => packages.record(packageRequestSchema.parse(input).folder, { which: "approved", owner: event.sender, askedBy: "You asked for it." }));
+  handle(DIMSUM_IPC.packagesRecordings, (_event, input) => packages.scenes(packageRequestSchema.parse(input).folder));
+  const recorder = (event: Electron.IpcMainInvokeEvent, id: string) => {
+    const found = packages.recorderFor(event.sender, id);
+    if (!found) throw new Error("This recording has ended.");
+    return found;
+  };
+  handle(DIMSUM_IPC.recordingAttach, (event, input) => {
+    const found = recorder(event, recordingRequestSchema.parse(input).id);
+    found.watch();
+    return found.attach();
+  });
+  handle(DIMSUM_IPC.recordingInput, (event, input) => { const { id, data } = recordingInputSchema.parse(input); recorder(event, id).input(data); });
+  handle(DIMSUM_IPC.recordingContinue, (event, input) => { recorder(event, recordingRequestSchema.parse(input).id).proceed(); });
+  handle(DIMSUM_IPC.recordingAnswer, (event, input) => { const { id, ask, choice } = recordingAnswerSchema.parse(input); recorder(event, id).answer(ask, choice); });
+  handle(DIMSUM_IPC.recordingStop, (event, input) => { recorder(event, recordingRequestSchema.parse(input).id).stop(); });
 }

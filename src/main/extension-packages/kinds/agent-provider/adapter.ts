@@ -14,8 +14,8 @@ import { INTERRUPT_KEYS, MODE_KEYS, type AgentProviderManifest, type Launch } fr
 import type { LocatedProgram } from "./programs";
 
 /** How long the logic may take for a screen, and for a model list. */
-const SCREEN_MS = 25;
-const MODELS_MS = 250;
+export const SCREEN_MS = 25;
+export const MODELS_MS = 250;
 const MODELS_CHARS = 1024 * 1024;
 /** Unusable answers in one session before its logic isn't asked any more. */
 const FAILURES = 3;
@@ -37,7 +37,14 @@ const ANSWERS = {
   reportedState: z.enum(["idle", "working"]).nullish(),
   parseModels: z.array(z.strictObject({ id: z.string().max(200), label: text, efforts: z.array(z.string().max(40)).max(20) })).max(500),
 };
-type Answers = { [Name in keyof typeof ANSWERS]: z.output<(typeof ANSWERS)[Name]> };
+export type Answers = { [Name in keyof typeof ANSWERS]: z.output<(typeof ANSWERS)[Name]> };
+
+/** Asks the logic. Throws when there is no usable answer. */
+export function askLogic<Name extends keyof Answers>(logic: LogicSandbox, question: Name, value: unknown, deadlineMs: number): Answers[Name] {
+  const answer = ANSWERS[question].safeParse(logic.call(question, value, deadlineMs));
+  if (!answer.success) throw new SandboxError(`${question} gave an answer of the wrong shape.`);
+  return answer.data as Answers[Name];
+}
 
 /** What the adapter needs from the app, and tells it. */
 export interface AdapterHost {
@@ -47,6 +54,8 @@ export interface AdapterHost {
   moved: () => void;
   /** The logic gave no usable answers: the package must not be used for new sessions. */
   stopped: (reason: string) => void;
+  /** How the logic does with recordings of the program as it is now. */
+  tested: () => Promise<"passed" | "failed" | undefined>;
   /** The adapter's note is a different one now. */
   noteChanged: () => void;
 }
@@ -61,20 +70,17 @@ export function packageAdapter({ manifest, folder, logic, program, host }: {
   /** Where the person allowed the program to be. */
   program: string;
   host: AdapterHost;
-}): { adapter: AgentProviderAdapter; dispose: () => void } {
+}): { adapter: AgentProviderAdapter; dispose: () => void; recorded: () => void } {
   const { provider, name } = manifest;
   const { launch, models, input, planning, executable } = provider;
   let note: string | undefined;
+  /** The installed version isn't one the package was tested with, and no recording of it proves the package right. */
+  let untested = false;
   let open = 0;
   let retired = false;
   const release = () => { if (retired && !open) logic.dispose(); };
 
-  /** Asks the logic. Throws when there is no usable answer. */
-  const ask = <Name extends keyof Answers>(question: Name, value: unknown, deadlineMs: number): Answers[Name] => {
-    const answer = ANSWERS[question].safeParse(logic.call(question, value, deadlineMs));
-    if (!answer.success) throw new SandboxError(`${question} gave an answer of the wrong shape.`);
-    return answer.data as Answers[Name];
-  };
+  const ask = <Name extends keyof Answers>(question: Name, value: unknown, deadlineMs: number) => askLogic(logic, question, value, deadlineMs);
 
   const locate = (): string | undefined => {
     const found = host.locate();
@@ -84,7 +90,7 @@ export function packageAdapter({ manifest, folder, logic, program, host }: {
     throw new Error(`${executable.command} is now ${found.path}. You allowed ${program}, so allow the extension again in Settings › Extensions.`);
   };
 
-  /** H12: compares the installed version with the tested ones. Runs in the background; a failure only changes the note. */
+  /** H12: compares the installed version with the tested ones, and with the recordings. Runs in the background; a failure only changes the note. */
   const checkVersion = async () => {
     await Promise.resolve();
     const { version, tested } = executable;
@@ -97,6 +103,10 @@ export function packageAdapter({ manifest, folder, logic, program, host }: {
       next = found && tested.includes(found) ? "" : `${found ? `${name} ${found} wasn't tested with this extension` : `${APP_NAME} can't tell which version of ${name} this is`}. `
         + `It was tested with ${tested.join(", ")}. If ${APP_NAME} doesn't recognize its screen, use the terminal.`;
     }
+    const result = next ? await host.tested() : undefined;
+    if (result === "passed") next = "";
+    if (result === "failed") next = `The extension for ${name} reads some screens of the installed version wrong. Use the terminal if ${APP_NAME} doesn't recognize its screen.`;
+    untested = Boolean(next);
     if (retired || next === (note ?? "")) return;
     note = next || undefined;
     host.noteChanged();
@@ -154,6 +164,7 @@ export function packageAdapter({ manifest, folder, logic, program, host }: {
     executable: executable.command,
     locate,
     note: () => note,
+    recordAgain: () => untested ? folder : undefined,
     resumePicker: Boolean(launch.resumePicker),
     args: (resume?: AgentResume) => {
       // H7: the manifest was approved with these arguments, and they are still judged before every launch.
@@ -195,5 +206,5 @@ export function packageAdapter({ manifest, folder, logic, program, host }: {
     },
   };
   void checkVersion().catch(() => undefined);
-  return { adapter, dispose: () => { retired = true; release(); } };
+  return { adapter, recorded: () => { void checkVersion().catch(() => undefined); }, dispose: () => { retired = true; release(); } };
 }

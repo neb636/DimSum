@@ -20,6 +20,7 @@ A workspace's [services](/guide/tasks#services) (development servers) listen onl
 | Secrets for tasks, encrypted with the system's key store | `secrets.json` in your profile |
 | Task commands you allowed, per repository | `task-approvals.json` in your profile |
 | Which version of each of your own extensions you allowed | `page-extension-approvals.json` in your profile, sealed with the key in `approval-key`, which the system's key store encrypts |
+| Recordings of an extension package's program, which you allow one by one, and what its tests found. Your home folder, account and computer name, email addresses and likely secrets are replaced before they are stored | `extension-evidence/<package>/` in your profile, sealed with the same key |
 | The output of recent task runs (secret values replaced) | `tasks/<run>.log` in your profile; the newest 200 are kept |
 | A workspace's shared and local configuration | `<workspace>/.dimsum/` |
 | Agent conversations | Wherever each CLI keeps them, managed by the CLI |

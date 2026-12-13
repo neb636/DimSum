@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { PackageFinding, PackageListing, PackageState } from "./extension-packages";
+import type { RecordedScene, RecordingEvent, RecordingSnapshot } from "./recordings";
 import { repoInstructionsFileSchema } from "./schemas";
 import { tasksFileSchema } from "./tasks";
 
@@ -24,6 +25,14 @@ export const DIMSUM_IPC = {
   packagesList: "dimsum:packages-list",
   packagesRequestApproval: "dimsum:packages-request-approval",
   packagesChanged: "dimsum:packages-changed",
+  packagesRecord: "dimsum:packages-record",
+  packagesRecordings: "dimsum:packages-recordings",
+  recordingAttach: "dimsum:recording-attach",
+  recordingInput: "dimsum:recording-input",
+  recordingContinue: "dimsum:recording-continue",
+  recordingAnswer: "dimsum:recording-answer",
+  recordingStop: "dimsum:recording-stop",
+  recordingEvent: "dimsum:recording-event",
 } as const;
 
 export type ConfigScope = "user" | "workspace" | "local";
@@ -103,7 +112,7 @@ export const EXTENSION_STATUSES = ["running", "failed", "waiting-for-trust", "wa
 /** What an extension is doing, as written to its `.status.json` (the file adds `at`, the time of the report). */
 export interface ExtensionStatusReport { status: (typeof EXTENSION_STATUSES)[number]; error?: string; stack?: string }
 /** The same file in a package's folder, written by the main process: its state, and what to fix. */
-export interface PackageStatusReport { status: PackageState; next?: PackageListing["next"]; findings?: PackageFinding[]; error?: string }
+export interface PackageStatusReport { status: PackageState; next?: PackageListing["next"]; findings?: PackageFinding[]; missing?: string[]; error?: string }
 export const extensionStatusSchema = extensionLoadSchema.extend({
   status: z.enum(EXTENSION_STATUSES),
   error: z.string().max(10_000).optional(),
@@ -112,6 +121,9 @@ export const extensionStatusSchema = extensionLoadSchema.extend({
 export const extensionNameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "Use lowercase letters, digits and dashes.");
 /** A package is named by its folder. Any name the listing has may be asked about; what isn't a package is refused there. */
 export const packageRequestSchema = z.object({ folder: z.string().max(255) });
+export const recordingRequestSchema = z.object({ id: z.string().max(100) });
+export const recordingInputSchema = recordingRequestSchema.extend({ data: z.string().max(64 * 1024) });
+export const recordingAnswerSchema = recordingRequestSchema.extend({ ask: z.number().int(), choice: z.string().max(40) });
 export const extensionScaffoldSchema = z.object({ root: z.string(), name: extensionNameSchema });
 
 export interface DimsumApi {
@@ -144,5 +156,21 @@ export interface DimsumApi {
     requestApproval: (folder: string) => Promise<boolean>;
     /** Hears every change of the list. Returns unsubscribe. */
     onChanged: (listener: (packages: PackageListing[]) => void) => () => void;
+    /** Has the main process ask the person to record the approved package's program again. Resolves once that has ended; false when they decline. */
+    record: (folder: string) => Promise<boolean>;
+    /** What was recorded of a package's program, with the screens. */
+    recordings: (folder: string) => Promise<RecordedScene[]>;
+  };
+  /** The recording going on in this window, which `onEvent` tells about. One at a time. */
+  recording: {
+    attach: (id: string) => Promise<RecordingSnapshot>;
+    /** What the person types. It reaches the program only while it is their turn. */
+    input: (id: string, data: string) => void;
+    /** The person has answered the program in the terminal. */
+    proceed: (id: string) => Promise<void>;
+    /** What the person says the frozen screen shows. */
+    answer: (id: string, ask: number, choice: string) => Promise<void>;
+    stop: (id: string) => Promise<void>;
+    onEvent: (listener: (event: RecordingEvent) => void) => () => void;
   };
 }

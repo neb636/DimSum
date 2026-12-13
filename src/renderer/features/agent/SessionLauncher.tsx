@@ -10,6 +10,7 @@ import { useWorkbenchStore } from "../../state/workbench-store";
 import { repositoryOf, suggestedBranch, worktreeFolderName, worktreeFolderPreview } from "../../../shared/workspace-tree";
 import { useWorktreeContainer } from "../worktrees/worktrees";
 import { openSettings } from "../settings/settings-dialog";
+import { RecordAgainLink } from "../extensions/RecordAgainLink";
 import { missingProviderReason } from "./agent-providers";
 import { ExtensionTag } from "./ExtensionTag";
 import { HarnessArt } from "./HarnessArt";
@@ -67,7 +68,7 @@ export function SessionLauncher({ workspace, state, providers, discovered, selec
     {!discovered && !error && <p className="launcher-note">Checking installed harnesses…</p>}
     {discovered && agents.length === 0 && <p className="launcher-note">Every harness is turned off. <AriaButton className="launcher-link" onPress={() => openSettings("ai-providers")}>Turn one on in AI providers</AriaButton></p>}
     {discovered && selected && !providers.some((p) => p.id === selected) && <p className="launcher-note" role="status">{missingProviderReason(selected)} Choose another harness, or <AriaButton className="launcher-link" onPress={() => openSettings("extensions")}>open Extensions</AriaButton>.</p>}
-    {available && chosen?.note && <p className="launcher-note" role="status">{chosen.note}</p>}
+    {available && chosen?.note && <p className="launcher-note" role="status">{chosen.note}{chosen.recordAgain && <RecordAgainLink folder={chosen.recordAgain} />}</p>}
     {agents.some((p) => !p.available) && <p className="launcher-note">{agents.find((p) => !p.available)?.reason}</p>}
     <dl className="launcher-fields">
       <dt>Run in</dt>

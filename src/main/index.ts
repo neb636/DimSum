@@ -36,7 +36,7 @@ import { FilePreviews } from "./file-previews";
 import { createAiUsage, registerAiUsage } from "./ai-usage";
 import { registerDimsum } from "./extensions";
 import { PageApprovals } from "./extensions/page-approvals";
-import { ExtensionPackages, extensionStoreFolder } from "./extension-packages";
+import { ExtensionPackages, extensionEvidenceFolder, extensionStoreFolder } from "./extension-packages";
 import { agentProviderKind } from "./extension-packages/kinds/agent-provider";
 import { Seal } from "./extension-packages/seal";
 import { registerQuickCommands } from "./quick-commands";
@@ -44,6 +44,7 @@ import { registerSecrets } from "./secrets";
 import { SecretStore } from "./secrets/secret-store";
 import { registerTasks } from "./tasks";
 import { AgentCli } from "./cli";
+import { ExtensionCommands } from "./cli/extension";
 import { AgentCommandsBridge } from "./cli/commands";
 import type { TaskService } from "./tasks/task-service";
 import type { ServiceManager } from "./tasks/service-manager";
@@ -71,7 +72,7 @@ const approvalSeal = new Seal(() => path.join(app.getPath("userData"), "approval
 const pageApprovals = new PageApprovals(() => path.join(app.getPath("userData"), "page-extension-approvals.json"), approvalSeal);
 /** Exported for QA as `agentProviders` is: it adds a kind of package that only QA has. */
 export const extensionPackages = new ExtensionPackages({
-  folder: extensionStoreFolder, seal: approvalSeal,
+  folder: extensionStoreFolder, evidence: extensionEvidenceFolder, seal: approvalSeal,
   // The names of what ships with the app, and the first part of their ids, which is what people call them.
   reservedNames: () => [APP_NAME, ...agentProviders.list().filter((provider) => agentProviders.sourceOf(provider) === "builtin").flatMap((provider) => [provider.label, provider.id.split(".")[0]!])],
   kinds: [agentProviderKind({ providers: agentProviders, workspaces: () => roots.list() })],
@@ -239,6 +240,7 @@ function createWindow(): BrowserWindow {
     forgetPreviews(contentsId);
     ptyManager.terminateForOwner(contents);
     agentSessionManager.terminateForOwner(contents);
+    void extensionPackages.stopRecording(contents);
   };
   window.webContents.on("destroyed", endSessions);
   window.webContents.on("render-process-gone", endSessions);
@@ -280,7 +282,7 @@ app.whenReady().then(async () => {
   });
   taskService = tasks.service;
   serviceManager = tasks.services;
-  agentCli = new AgentCli({ roots, tasks: tasks.service, services: tasks.services, definitions: tasks.definitions, onTaskEvent: tasks.onEvent, commands: new AgentCommandsBridge() });
+  agentCli = new AgentCli({ roots, tasks: tasks.service, services: tasks.services, definitions: tasks.definitions, onTaskEvent: tasks.onEvent, commands: new AgentCommandsBridge(), extensions: new ExtensionCommands(extensionPackages) });
   registerPreviews();
   registerSecrets(secretStore, {
     resolve: (root) => roots.resolve(root),
@@ -333,5 +335,5 @@ app.on("before-quit", (event) => {
   agentModels.stop();
   aiUsage.stop();
   internalAi.terminateAll();
-  void Promise.allSettled([agentSessionManager.terminateAll(QUIT_GRACE_MS), ptyManager.terminateAll(QUIT_GRACE_MS), taskService?.terminateAll(QUIT_GRACE_MS)]).then(() => { lifecycleChannel.dispose(); app.quit(); });
+  void Promise.allSettled([agentSessionManager.terminateAll(QUIT_GRACE_MS), ptyManager.terminateAll(QUIT_GRACE_MS), taskService?.terminateAll(QUIT_GRACE_MS), extensionPackages.stopRecording()]).then(() => { lifecycleChannel.dispose(); app.quit(); });
 });

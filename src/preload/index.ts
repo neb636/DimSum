@@ -3,6 +3,7 @@ import { IPC } from "../shared/ipc";
 import { AI_USAGE_IPC, type UsageSnapshot } from "../shared/ai-usage";
 import { DIMSUM_IPC } from "../shared/dimsum";
 import type { PackageListing } from "../shared/extension-packages";
+import type { RecordingEvent } from "../shared/recordings";
 import { QUICK_COMMANDS_IPC } from "../shared/quick-commands";
 import { SECRETS_IPC, SERVICES_IPC, TASKS_IPC } from "../shared/tasks";
 import { AGENT_COMMANDS_IPC, type AgentCommandRequest } from "../shared/agent-commands";
@@ -116,6 +117,20 @@ const api: WorkbenchApi = {
       const wrapped = (_event: Electron.IpcRendererEvent, packages: PackageListing[]) => listener(packages);
       ipcRenderer.on(DIMSUM_IPC.packagesChanged, wrapped);
       return () => ipcRenderer.removeListener(DIMSUM_IPC.packagesChanged, wrapped);
+    },
+    record: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRecord, { folder }),
+    recordings: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRecordings, { folder }),
+  },
+  recording: {
+    attach: (id) => ipcRenderer.invoke(DIMSUM_IPC.recordingAttach, { id }),
+    input: (id, data) => { void ipcRenderer.invoke(DIMSUM_IPC.recordingInput, { id, data }).catch(() => undefined); },
+    proceed: (id) => ipcRenderer.invoke(DIMSUM_IPC.recordingContinue, { id }),
+    answer: (id, ask, choice) => ipcRenderer.invoke(DIMSUM_IPC.recordingAnswer, { id, ask, choice }),
+    stop: (id) => ipcRenderer.invoke(DIMSUM_IPC.recordingStop, { id }),
+    onEvent: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, payload: RecordingEvent) => listener(payload);
+      ipcRenderer.on(DIMSUM_IPC.recordingEvent, wrapped);
+      return () => ipcRenderer.removeListener(DIMSUM_IPC.recordingEvent, wrapped);
     },
   },
   persistence: {

@@ -86,6 +86,8 @@ export interface AgentProviderAdapter {
   locate?: () => string | undefined;
   /** What the person should know before they start a session, such as a CLI version nobody has tested. */
   note?: () => string | undefined;
+  /** The extension package whose program can be recorded again to settle the note. */
+  recordAgain?: () => string | undefined;
   /** False when the CLI has no list of conversations to pick one from. One saved with its id can still be resumed. */
   resumePicker?: boolean;
   /**

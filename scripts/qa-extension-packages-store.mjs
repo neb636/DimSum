@@ -500,9 +500,10 @@ try {
   await page.reload();
   await page.getByText(/of your extensions wait for you/).waitFor();
   assert.equal((await page.evaluate(() => window.workbench.extensions.load("user:greeter"))).approval, "new");
-  // The window has no way to approve, start or vouch for anything: it can only have the person asked.
+  // The window has no way to approve, start or vouch for anything: it can only have the person asked
+  // (`record` does too), and read what was recorded.
   assert.deepEqual(await page.evaluate(() => [Object.keys(window.workbench.packages).sort(), Object.keys(window.workbench.extensions).sort()]),
-    [["list", "onChanged", "requestApproval"], ["develop", "list", "load", "reportStatus", "requestApproval", "scaffold", "trust"]]);
+    [["list", "onChanged", "record", "recordings", "requestApproval"], ["develop", "list", "load", "reportStatus", "requestApproval", "scaffold", "trust"]]);
 
   assert.deepEqual(errors, []);
   console.log(`Extension package store QA passed. Screenshots: ${shots}`);

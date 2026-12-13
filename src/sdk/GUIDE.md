@@ -520,8 +520,9 @@ extension itself.
 
 A folder in `~/.dimsum/extensions/` with an `extension.json` is an extension *package*, not an extension as described
 here: DimSum checks it, runs its code in a sandbox and never in the app's page. The one kind so far connects an agent
-CLI that DimSum doesn't support, with types from `@dimsum/sdk/agent-provider`. The review such a package must pass
-doesn't exist yet, so this version of DimSum can't turn one on.
+CLI that DimSum doesn't support, with types from `@dimsum/sdk/agent-provider`. DimSum can
+record that CLI and test the package on the recordings (`dimsum extension help`, in a session in the package's folder).
+The review such a package must pass doesn't exist yet, so this version of DimSum can't turn one on.
 
 ## Trust
 

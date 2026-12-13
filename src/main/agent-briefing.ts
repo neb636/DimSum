@@ -14,9 +14,14 @@ function briefingNote(reference: string): string {
     + "Otherwise ignore this note.";
 }
 
+/** The note as a session would get it now; undefined when the build has no reference. */
+export function sessionNote(reference = agentReferencePath()): string | undefined {
+  return reference ? briefingNote(reference) : undefined;
+}
+
 /** Points each new agent session at the agent reference, through its adapter's system note; nothing when the build has none. */
 export function agentBriefing(providers: AgentProviderRegistry, reference = agentReferencePath()): LaunchArgsContributor {
-  const note = reference ? briefingNote(reference) : undefined;
+  const note = sessionNote(reference);
   return (providerId) => {
     if (!note) return [];
     return providers.get(providerId)?.systemNoteArgs?.(note) ?? [];

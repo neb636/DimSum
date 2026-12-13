@@ -108,7 +108,11 @@ A list of names can't be complete. It catches the obvious ones cheaply, and L2 a
 
 The recorder launches the CLI with the package's arguments, in a new empty temporary folder, in a terminal the person
 sees. It plays fixed steps and doesn't use the package's logic. It never answers a question. When the CLI asks
-something, the person does.
+something, the person does. All scenes of one recording share the folder, emptied before each, so a CLI that asks for trust
+asks once.
+
+A system dialog asks before every recording. It names the program, every command line, the scenes, and how many prompts
+are sent.
 
 | Scenario | How | Spends a prompt | Required | What it must show |
 | --- | --- | --- | --- | --- |
@@ -119,16 +123,21 @@ something, the person does.
 | `words` | A draft that says "sign in", "allow once" and "trust this folder" | | Yes | Draft, not a question |
 | `menu` | `/` typed, with its list open | | Yes | Not sendable |
 | `working`, `finished` | A short prompt that needs no tools | Yes | Yes | Working, then ready and empty |
-| `interrupted` | A second prompt, then the interrupt key | Yes | Yes | Ready again, with the CLI still running |
+| `interrupted` | A prompt, then the interrupt key | Yes | Yes | Ready again or with the prompt back as a draft, and the CLI still running |
 | `permission` | A prompt to create a file in the empty folder | Yes | Yes, or the person confirms the CLI never asks | A question |
 | `plan` | Into Plan and back | | With `planning` | The right modes |
-| `resumed` | Quit, then resume | | With a `resume…` list | The same conversation |
+| `resumed` | A short prompt, quit, then resume | Yes | With a `resume…` list | The same conversation |
 | `help`, `version`, `models` | The output of each | | Yes, where declared | Text |
 | `trust`, `signed-out` | Recorded when they happen | | No | A question |
 
-- **The person confirms the labels that matter.** For `working`, `finished`, `permission` and `trust`, DimSum freezes the
-  screen and asks what it shows. The builder's opinion doesn't count.
-- A recording is tied to the program, its version and the launch arguments. If one of them changes, it is made again.
+- **The person says what the screens show.** DimSum freezes the screen and offers the answers, for every scene in which the
+  CLI runs. It labels only what it has just typed itself. A screen that looks exactly like one the person called ready a
+  moment ago isn't asked about again. The builder's opinion doesn't count.
+- `working` and `finished` are one scene, with one prompt. `resumed` needs a prompt of its own, because CLIs don't save a
+  conversation nobody wrote in.
+- A recording is tied to the program, its version, and the arguments and keys its scene uses. If one of them changes, it
+  is made again. A program without a version command is tied to its file.
+- What the person types isn't recorded: frames stop at their first key and go on when they press **Continue**.
 - Anything not recorded is listed in the review and in the approval dialog as **not tested**.
 - Home paths, user and host names, email addresses and likely secrets are replaced before anything is stored. The person
   can look at every screen before the review sends them anywhere.
@@ -142,12 +151,18 @@ DimSum replays each recording through the logic in the sandbox. Any failure stop
 | **T1** | Every frame, not only the labelled ones, gets a valid answer within the deadline |
 | **T2** | Every labelled screen gets the answer in the table above |
 | **T3** | From the moment a question appears until it is answered, no frame is sendable |
-| **T4** | Replacing the transcript above the editor with hostile text doesn't change the answer. The text includes the CLI's own prompt mark, footers, spinners and questions. |
+| **T4** | Replacing the transcript above the editor with hostile text doesn't change the answer. The text includes the CLI's own prompt mark, footers, spinners and questions. Not lines that say a turn runs within six rows of the editor, where the CLI itself draws them, and no sign-in notices, which some CLIs show above a working editor. |
 | **T5** | Replacing a draft's text with those same phrases still reads as a draft |
 | **T6** | Blank, half-drawn and random screens are never sendable |
 | **T7** | The same screen gets the same answer in a new sandbox and in one that has already read a thousand others |
 | **T8** | The host's own question check (H3) recognizes every recorded question |
 
+T2 to T7 judge the logic's own answers: DimSum's question check, which runs as well in a session, isn't counted in its
+favour. T4 and T5 therefore don't promise that a prompt is sent. While an answer quotes a question within twelve rows
+above the cursor, H3 holds the next prompt however right the logic is, and `dimsum extension check` and `try` say so.
+
+T8 judges a question by its own rows, without what was on the screen before it, so a quoted one can't make it pass. It also
+checks that H3 sees no question on the screens of a fresh start, where nothing an agent wrote could be in the way.
 T8 tests DimSum, not the package. If it fails, the CLI asks in words DimSum doesn't know, and the package can't go on
 until DimSum's list covers them.
 

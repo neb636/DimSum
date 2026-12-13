@@ -241,6 +241,8 @@ export interface AgentProviderInfo {
   resume: boolean;
   /** What the person should know before starting a session, such as a CLI version the extension wasn't tested with. */
   note?: string;
+  /** The note goes once the program is recorded again: the folder of the extension package to record. */
+  recordAgain?: string;
   /** Whether the CLI can run built-in AI actions through InternalAiService. */
   supportsInternalAi: boolean;
   capabilities?: { planning: boolean };
@@ -661,6 +663,7 @@ export interface WorkbenchApi {
   config: DimsumApi["config"];
   extensions: DimsumApi["extensions"];
   packages: DimsumApi["packages"];
+  recording: DimsumApi["recording"];
   persistence: {
     load: () => Promise<PersistedState>;
     save: (state: PersistedState) => Promise<void>;

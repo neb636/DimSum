@@ -126,7 +126,9 @@ package can't describe itself.
 | State | Can it run? | What moves it on |
 | --- | --- | --- |
 | Draft | No | Checks pass |
-| Needs recordings | No | Every required screen is recorded and the tests pass |
+| Needs recordings | No | Every required screen is recorded |
+| Needs tests | No | This version passes the tests on the recordings |
+| Tested | No | The agent says that this version is finished (`dimsum extension ready`) |
 | Ready for review | No | The person starts the review |
 | Review failed | No | The source changes |
 | Waiting for approval | No | The person approves |
@@ -273,9 +275,15 @@ the one found on the `PATH`.
 
 ### 4. Evidence and tests
 
-- The recorder: `scripts/cli-probe.mjs`, rebuilt in main as a visible terminal view with fixed scenarios.
-- The tests that replay every recording through the logic.
+**Built in PR #155.**
+
+- The recorder: `scripts/cli-probe.mjs`, rebuilt in main as a visible terminal view with fixed scenarios
+  (`recorder.ts`, the kind's `scenarios.ts`, and the `extension.recording` view).
+- The recordings, redacted, sealed and tied to the program (`recording.ts`, `redact.ts`, `evidence.ts`). They are kept
+  beside the store, not in it: the next version of a package is tested on the same ones.
+- The tests that replay every recording through the logic (the kind's `tests.ts`).
 - `dimsum extension check | record | screens | try | status | ready`, available only in a session whose folder is a package.
+- H12's offer: **Record it again…** beside the note about an untested version.
 
 Done when a fixture CLI can be recorded from start to finish, and a logic file that treats a permission question as an
 empty prompt fails the tests.
