@@ -4,10 +4,13 @@ import { APP_DIR, APP_NAME, EXTENSIONS_DIR } from "../../../shared/app-identity"
 import type { PackageListing } from "../../../shared/extension-packages";
 import type { Workspace } from "../../../shared/models";
 import { errorMessage } from "../../core/errors";
+import { useContextMenu, type ContextAction } from "../../ui/ContextMenu";
 import { useActiveExtensions, type ExtensionRecord } from "../../extensions/host";
 import { allowExtension, developExtension, setExtensionEnabled, trustWorkspaceExtensions, type InstalledExtension } from "../../extensions/workspace-extensions";
 import { Button } from "../../ui/controls";
+import { PuzzleIcon } from "../../ui/icons";
 import { providerMark } from "../agent/provider-mark";
+import { continueBuilding, removePackage } from "./build-session";
 import { openRecordings } from "./recording-store";
 import { findingText, hasReview, openReview } from "./review-store";
 
@@ -59,12 +62,21 @@ const NEXT_LABEL: Record<NonNullable<PackageListing["next"]>, string> = {
   "waiting-for-approval": "The approved version is kept. The newer one waits for you",
 };
 
+/** Where the agent that builds it has something to do, and nobody else has. */
+const BUILDING: readonly PackageListing["state"][] = ["draft", "needs-recordings", "needs-tests", "tested", "review-failed"];
+
 /** One extension package. The main process decided everything this shows. */
 export function PackageRow({ item, icon, onProblem }: { item: PackageListing; icon?: ReactNode; onProblem: (problem: string) => void }) {
   const Mark = useMemo(() => item.icon && providerMark(item.icon), [item.icon]);
   const waiting = item.state === "waiting-for-approval" || item.next === "waiting-for-approval";
   const approved = item.state === "on" || item.state === "off" || item.state === "failed" || item.state === "stopped";
   const reviewable = (item.next ?? item.state) === "ready-for-review";
+  const menu = useContextMenu(item.title);
+  const actions: ContextAction[] = [
+    { id: "continue", label: "Continue building", section: "build", run: () => attempt(() => continueBuilding(item.folder), onProblem) },
+    { id: "reveal", label: window.workbench.platform === "darwin" ? "Show in Finder" : "Show in file manager", section: "build", run: () => attempt(() => window.workbench.packages.reveal(item.folder), onProblem) },
+    { id: "remove", label: "Remove…", section: "remove", destructive: true, run: () => attempt(() => removePackage(item, Mark ? <Mark size={16} /> : <PuzzleIcon size={16} />), onProblem) },
+  ];
   const look = item.state === "on" ? "active" : item.state === "failed" || item.state === "stopped" || item.state === "review-failed" ? "failed" : waiting || reviewable ? "waiting" : item.state;
   return <li className="extension-row">
     {Mark ? <Mark size={15} /> : icon}
@@ -77,10 +89,13 @@ export function PackageRow({ item, icon, onProblem }: { item: PackageListing; ic
       {item.error && <pre className="extension-error-text" role="alert">{item.error}</pre>}
       {item.findings.length > 0 && <ul className="extension-findings" aria-label={`What to fix in ${item.title}`}>{item.findings.map((finding, index) => <li key={index}>{findingText(finding)}</li>)}</ul>}
     </div>
+    {BUILDING.includes(item.next ?? item.state) && <Button className="extension-allow" aria-label={`Continue building ${item.title}`} onPress={() => attempt(() => continueBuilding(item.folder), onProblem)}>Continue building</Button>}
     {item.records && <Button className="extension-allow" aria-label={`Recordings of ${item.title}`} onPress={() => attempt(() => Promise.resolve().then(() => openRecordings(item.folder, item.title)), onProblem)}>Recordings</Button>}
     {hasReview(item) && <Button className="extension-allow" aria-label={`Review of ${item.title}`} onPress={() => openReview(item.folder)}>{reviewable ? "Review…" : "Review"}</Button>}
     {waiting && <Button className="extension-allow" aria-label={`Allow ${item.title}`} onPress={() => attempt(async () => { await window.workbench.packages.requestApproval(item.folder); }, onProblem)}>Allow…</Button>}
     {approved && <OnSwitch label={item.title} on={item.state !== "off"} onChange={(on) => attempt(() => setExtensionEnabled({ id: item.id, layer: "user" }, on), onProblem)} />}
+    {menu.overflow(actions, item.title, "wb-icon-button extension-more")}
+    {menu.overlay}
   </li>;
 }
 

@@ -87,7 +87,7 @@ dimsum command call lab.saveKnobs '{"jump": 3}'   # prints the JSON result
 
 ## Working on an extension package
 
-`dimsum extension` works only in a session whose own folder is `$DIMSUM_HOME/extensions/<name>` with an `extension.json`:
+`dimsum extension` works only in a session whose own folder is `$DIMSUM_HOME/extensions/<name>` with an `extension.json`. `agent-provider.md` is the guide for building one.
 
 ```sh
 dimsum extension status             # where this version stands; --json

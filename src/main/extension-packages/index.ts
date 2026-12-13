@@ -1,9 +1,9 @@
-import { app, BrowserWindow, type WebContents } from "electron";
+import { app, BrowserWindow, shell, type WebContents } from "electron";
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { EXTENSIONS_DIR, PACKAGE_MANIFEST_FILE } from "../../shared/app-identity";
-import { DIMSUM_IPC, extensionNameSchema, packageRequestSchema, recordingAnswerSchema, recordingInputSchema, recordingRequestSchema, reviewStartSchema, type DimsumSettings } from "../../shared/dimsum";
-import type { PackageFinding, PackageListing, PackageReview, PackageState, ReviewPlan } from "../../shared/extension-packages";
+import { DIMSUM_IPC, extensionNameSchema, findProgramSchema, packageCreateSchema, packageRequestSchema, recordingAnswerSchema, recordingInputSchema, recordingRequestSchema, reviewStartSchema, type DimsumSettings } from "../../shared/dimsum";
+import type { FoundProgram, PackageFinding, PackageListing, PackageReview, PackageState, PreparedBuild, ReviewPlan } from "../../shared/extension-packages";
 import type { RecordedScene } from "../../shared/recordings";
 import { readLayers } from "../config-layers";
 import { dimsumHome } from "../dimsum-home";
@@ -12,6 +12,7 @@ import { writeExtensionStatus } from "../extensions/status";
 import { handle } from "../ipc";
 import type { InternalAiService } from "../internal-ai/internal-ai-service";
 import { askAboutPackage, askAboutRecording, askAboutReview } from "./approval";
+import { createPackage, documentationLink, firstPrompt, freeFolder, nextPrompt, packageSource, writeKit } from "./authoring";
 import { Evidence, programVersion, subjectOf, type Standing } from "./evidence";
 import type { ExtensionKind, Scenario } from "./kinds";
 import { bundleLogic } from "./logic";
@@ -195,6 +196,65 @@ export class ExtensionPackages {
     if (found === "unreadable") return { state: "ready-for-review", standing, problem: UNREADABLE };
     const counts = review && review.evidence === standing.evidence && review.rules === checked.kind.rules && review.kind === checked.kind.id;
     return { state: counts && outcome(review) === "passed" ? "waiting-for-approval" : "ready-for-review", standing, ...(counts ? { review } : {}) };
+  }
+
+  // Building one --------------------------------------------------------------------------------------------------------
+
+  /** The kind that is built from a command, with how. */
+  private buildable() {
+    // Recording goes through the `dimsum` command, which needs the session channel.
+    if (process.platform === "win32") throw new Error("Building an extension isn't available on Windows yet.");
+    for (const kind of this.kinds.values()) if (kind.authoring) return { kind, authoring: kind.authoring };
+    throw new Error("This version of DimSum has nothing to build.");
+  }
+
+  /** The program a command names, and whether there is a package for it. Runs the program once for its version, when a package may use it. */
+  async findProgram(command: string): Promise<FoundProgram> {
+    const { authoring } = this.buildable();
+    const found = await authoring.find(command);
+    await this.refresh();
+    const commandOf = (folder: string) => { const version = this.records.get(folder)?.subject ?? this.records.get(folder)?.approved; return version?.kind.authoring?.command(version.manifest); };
+    const usual = authoring.folder(command);
+    // One that doesn't pass the checks can't say what it is for. With the folder's usual name it is taken for this command's.
+    const existing = [...this.records.keys()].find((folder) => commandOf(folder) === command) ?? (this.records.has(usual) && commandOf(usual) === undefined ? usual : undefined);
+    return { command, ...found, ...(existing ? { existing } : {}) };
+  }
+
+  /** Makes the folder of a new package. What was typed is checked here, whatever the window showed. */
+  async create({ command, documentation }: { command: string; documentation?: string }): Promise<PreparedBuild> {
+    const { kind, authoring } = this.buildable();
+    const link = documentation?.trim() ? documentationLink(documentation) : undefined;
+    const { version, existing } = await this.findProgram(command);
+    if (existing) throw new Error(`There is already an extension for ${command}, in ${EXTENSIONS_DIR}/${existing}. Continue building that one.`);
+    const name = await freeFolder(authoring.folder(command));
+    const request = { command, ...(version ? { version } : {}), ...(link ? { documentation: link } : {}) };
+    await createPackage(name, authoring.starter(name, request), kind);
+    return this.build(name, firstPrompt(authoring.task(request)));
+  }
+
+  /** Opens a package's folder for an agent again, with the guide and the types of this version of the app. */
+  async continueBuild(folder: string): Promise<PreparedBuild> {
+    const { kind } = this.buildable();
+    const { record } = await this.version(folder);
+    const own = (record.subject ?? record.approved)?.kind;
+    await writeKit(await packageSource(folder), own?.authoring ? own : kind);
+    return this.build(folder, nextPrompt(record.listing));
+  }
+
+  private async build(folder: string, prompt: string): Promise<PreparedBuild> {
+    const source = await packageSource(folder);
+    const { record: { listing } } = await this.version(folder);
+    return { folder, title: listing.title, path: source, prompt };
+  }
+
+  /** Moves a package's folder to the Trash, which ends it. What was recorded and allowed stays, for the case that the same version returns. */
+  async remove(folder: string): Promise<string> {
+    if (this.recording?.folder === folder) throw new Error("This extension is being recorded. Stop that first.");
+    if (this.startingReview === folder || this.reviews.reviewing === folder) throw new Error("This extension is being reviewed. Stop that first.");
+    const source = await packageSource(folder);
+    await shell.trashItem(source);
+    await this.refresh();
+    return source;
   }
 
   // The review ---------------------------------------------------------------------------------------------------------
@@ -666,11 +726,18 @@ export const extensionEvidenceFolder = () => path.join(app.getPath("userData"), 
 /**
  * What the window may do: see the states and the recordings, ask for the person to be asked, and pass on what the person
  * does in the recording it shows. It can't approve anything, and a recording or a review starts only once the person
- * has said so in a system dialog.
+ * has said so in a system dialog. Making a package writes only a new folder of its own, with files this process chose.
  */
-export function registerExtensionPackages(packages: ExtensionPackages): void {
+export function registerExtensionPackages(packages: ExtensionPackages, grant: (folder: string) => void): void {
   handle(DIMSUM_IPC.packagesList, () => packages.list());
   handle(DIMSUM_IPC.packagesRequestApproval, (_event, input) => packages.requestApproval(packageRequestSchema.parse(input).folder));
+  handle(DIMSUM_IPC.packagesFindProgram, (_event, input) => packages.findProgram(findProgramSchema.parse(input).command));
+  // The window may use the folder it just had opened as a workspace: that one, never the folder they are all in.
+  const opened = async (build: Promise<PreparedBuild>) => { const ready = await build; grant(ready.path); return ready; };
+  handle(DIMSUM_IPC.packagesCreate, (_event, input) => opened(packages.create(packageCreateSchema.parse(input))));
+  handle(DIMSUM_IPC.packagesContinue, (_event, input) => opened(packages.continueBuild(packageRequestSchema.parse(input).folder)));
+  handle(DIMSUM_IPC.packagesReveal, async (_event, input) => { shell.showItemInFolder(await packageSource(packageRequestSchema.parse(input).folder)); });
+  handle(DIMSUM_IPC.packagesRemove, (_event, input) => packages.remove(packageRequestSchema.parse(input).folder));
   handle(DIMSUM_IPC.packagesRecord, (event, input) => packages.record(packageRequestSchema.parse(input).folder, { which: "approved", owner: event.sender, askedBy: "You asked for it." }));
   handle(DIMSUM_IPC.packagesReviewPlan, (_event, input) => packages.reviewPlan(packageRequestSchema.parse(input).folder));
   handle(DIMSUM_IPC.packagesReviewStart, (_event, input) => { const { folder, reviewer, seen } = reviewStartSchema.parse(input); return packages.startReview(folder, reviewer, seen); });

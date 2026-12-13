@@ -118,6 +118,11 @@ const api: WorkbenchApi = {
       ipcRenderer.on(DIMSUM_IPC.packagesChanged, wrapped);
       return () => ipcRenderer.removeListener(DIMSUM_IPC.packagesChanged, wrapped);
     },
+    findProgram: (command) => ipcRenderer.invoke(DIMSUM_IPC.packagesFindProgram, { command }),
+    create: (request) => ipcRenderer.invoke(DIMSUM_IPC.packagesCreate, request),
+    continueBuild: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesContinue, { folder }),
+    reveal: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesReveal, { folder }),
+    remove: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRemove, { folder }),
     record: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRecord, { folder }),
     recordings: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRecordings, { folder }),
     reviewPlan: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesReviewPlan, { folder }),

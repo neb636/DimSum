@@ -3,7 +3,9 @@ import type { NotificationHandle } from "@dimsum/sdk";
 import type { PackageFinding, PackageListing, PackageReview } from "../../../shared/extension-packages";
 import { APP_NAME } from "../../../shared/app-identity";
 import { showNotification } from "../../core/notifications";
+import { errorMessage } from "../../core/errors";
 import { useExtensionPackages } from "../../extensions/extension-packages";
+import { continueBuilding } from "./build-session";
 import { openSettings, useSettingsDialog } from "../settings/settings-dialog";
 
 /** The package whose review Settings › Extensions shows, by its folder. */
@@ -27,7 +29,7 @@ export const REVIEW_RESULT: Record<PackageReview["state"], string> = {
 export const REVIEW_HELP: Record<PackageReview["state"], string> = {
   running: "Reviewers are being asked. You can close this and go on working.",
   passed: "Every criterion was met, no attack worked, and the reviewer found the flaw that was planted to test it.",
-  failed: "This version can't be reviewed again or turned on. The agent that builds it can read what was found. Its next version is reviewed from the start.",
+  failed: "This version can't be reviewed again or turned on. Continue building has the agent read what was found and fix it. The next version is reviewed from the start.",
   void: `${APP_NAME} had put a flaw into a copy of the extension, and the reviewer didn't notice. So nothing it said counts. You can start another review, with another reviewer too.`,
   incomplete: "Some passes gave no answer that counts. The same reviewer can be asked for those again, and what was answered is kept.",
 };
@@ -50,7 +52,10 @@ export function startReviewNotice(): () => void {
       if (useSettingsDialog.getState().open && useReviewPage.getState().folder === folder && document.hasFocus()) continue;
       const handle = showNotification({
         title: `${title}: ${REVIEW_RESULT[review.state].toLowerCase()}`, tone: review.state === "passed" ? "success" : "warning", system: true,
-        body: review.state === "passed" ? "It can run once you allow it." : REVIEW_HELP[review.state], actions: [{ label: "Show review", run: () => openReview(folder) }],
+        body: review.state === "passed" ? "It can run once you allow it." : REVIEW_HELP[review.state], actions: [
+          { label: "Show review", run: () => openReview(folder) },
+          ...(review.state === "failed" ? [{ label: "Continue building", run: () => { void continueBuilding(folder).catch((error: unknown) => { showNotification({ title: `${title} couldn't be opened`, body: errorMessage(error), tone: "error" }); }); } }] : []),
+        ],
       }, () => { shown.delete(folder); });
       shown.set(folder, { handle, about: about(item) });
     }

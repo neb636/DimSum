@@ -107,6 +107,26 @@ export interface KindReview<Manifest extends PackageManifest = PackageManifest> 
   flaws: readonly PlantedFlaw<Manifest>[];
 }
 
+/** What the person gave for a new package. The program was found, and its version asked, by `find`. */
+export interface NewPackage { command: string; version?: string; documentation?: string }
+/** How an agent builds one in a session that the person starts from the app (../authoring.ts). */
+export interface KindAuthoring<Manifest = unknown> {
+  /** The guide for the agent, a file of `src/agent-reference/`. Every package's folder gets a copy. */
+  guide: string;
+  /** The module the logic imports, and the SDK's declaration files for it, the module's own first. */
+  types: { module: string; files: string[] };
+  /** The program a command names, and its version, which runs it. Throws, with the reason, when no package may use it. */
+  find(command: string): Promise<{ path: string; version?: string }>;
+  /** The command a package is for. */
+  command(manifest: Manifest): string;
+  /** What its folder is called, if that is free. */
+  folder(command: string): string;
+  /** The files it starts with: a version that passes the checks and does nothing yet. */
+  starter(folder: string, request: NewPackage): Record<string, string>;
+  /** What to ask the agent for. Everything the person typed stands in it as data. */
+  task(request: NewPackage): string;
+}
+
 /** An approved package about to run. */
 export interface InstalledPackage<Manifest extends PackageManifest = PackageManifest> {
   /** Its folder's name, which the ids it adds start with. */
@@ -167,6 +187,8 @@ export interface ExtensionKind<Manifest extends PackageManifest = PackageManifes
   evidence?: KindEvidence<Manifest>;
   /** How its packages are reviewed. Without it, one that has logic or runs a program can't be turned on at all. */
   review?: KindReview<Manifest>;
+  /** How one is built from the app. Without it, the app doesn't offer to. */
+  authoring?: KindAuthoring<Manifest>;
   /** Makes the package work, and returns what undoes it. */
   activate(installed: InstalledPackage<Manifest>): ActivePackage | Promise<ActivePackage>;
 }

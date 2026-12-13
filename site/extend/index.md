@@ -31,6 +31,8 @@ DimSum's own features use the same API, so an extension can do what the built-in
 | `<workspace>/.dimsum/extensions/<name>/index.tsx` | Everyone who works in the workspace. Check it in. | Only after you [trust the workspace](/guide/trust). |
 | `~/.dimsum/extensions/<name>/index.tsx` | You, in every workspace. | Only the version you [allowed](#allowing-your-own-extensions). |
 
+A folder in `~/.dimsum/extensions/` with an `extension.json` is something else: a package that [connects another agent CLI](/extend/agent-cli). It never runs in the app's window.
+
 A workspace extension's contributions appear only in its own workspace, and its section in Settings shows while that workspace is the active one. Two worktrees of the same repository each run their own copy.
 
 ## Allowing your own extensions

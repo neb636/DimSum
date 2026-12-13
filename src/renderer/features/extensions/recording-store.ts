@@ -34,8 +34,8 @@ function publishStatuses(): void {
     if (view.type !== RECORDING_VIEW) continue;
     const own = recordingFolder(view.state) === state?.folder ? state : undefined;
     publishViewStatus(view.id, !own ? undefined
-      : own.step.kind === "ended" ? { label: own.step.failed ? "Not finished" : "Recorded", tone: own.step.failed ? "error" : "ready" }
-      : own.step.kind === "working" ? { label: "Recording", tone: "working" } : { label: "Waiting for you", tone: "attention" });
+      : own.step.kind === "ended" ? { detail: "Recording", label: own.step.failed ? "Not finished" : "Recorded", tone: own.step.failed ? "error" : "ready" }
+      : own.step.kind === "working" ? { detail: "Recording", label: "Recording", tone: "working" } : { detail: "Recording", label: "Waiting for you", tone: "attention" });
   }
 }
 
@@ -59,9 +59,11 @@ export function startRecordings(): () => void {
   });
   const opened = services.events.on("view.opened", ({ type }) => { if (type === RECORDING_VIEW) publishStatuses(); });
   // Without its tab nobody sees the program run or can answer it.
-  const closed = services.events.on("view.closed", ({ type }) => {
+  const closed = services.events.on("view.closed", ({ type, viewId }) => {
+    if (type !== RECORDING_VIEW) return;
+    publishViewStatus(viewId, undefined);
     const { state } = useRecording.getState();
-    if (type !== RECORDING_VIEW || !state || state.step.kind === "ended") return;
+    if (!state || state.step.kind === "ended") return;
     const shown = useWorkbenchStore.getState().workspaces.some(({ views }) => views.some((view) => view.type === RECORDING_VIEW && recordingFolder(view.state) === state.folder));
     if (!shown) void window.workbench.recording.stop(state.id).catch(() => undefined);
   });

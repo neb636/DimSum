@@ -52,6 +52,26 @@ export interface PackageListing {
   error?: string;
 }
 
+/** A program an extension can be built for, as the main process found it. */
+export interface FoundProgram {
+  command: string;
+  path: string;
+  /** What it printed for `--version`. Absent when it printed none. */
+  version?: string;
+  /** The folder in `~/.dimsum/extensions/` that already holds an extension for it: that one is continued, not made again. */
+  existing?: string;
+}
+
+/** A package's folder, opened for an agent to work in: the window may use that one folder as a workspace from then on. */
+export interface PreparedBuild {
+  folder: string;
+  title: string;
+  /** The folder's absolute path. */
+  path: string;
+  /** What to ask the agent, for the person to read and send. The main process writes it. */
+  prompt: string;
+}
+
 /** A review, as the window shows it. What failed is among the listing's findings. */
 export interface PackageReview {
   /** void: the reviewer missed a flaw planted to test it, so nothing counts. incomplete: some passes have no answer. */

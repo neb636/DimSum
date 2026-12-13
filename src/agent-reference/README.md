@@ -9,6 +9,7 @@ You are running in a session that DimSum started. DimSum is a local agent workbe
 | Turn automatic session titles off or on | `settings.md` |
 | Add, change or remove a quick command (a shell command or folder clean-up in DimSum's menu bar item) | `quick-commands.md` |
 | Build or change a view, panel, menu, command or send check inside DimSum | `extensions.md` |
+| Connect an agent CLI that DimSum doesn't support | Tell them to press **Add a CLI…** in **Settings ▸ AI providers**, which opens a session in the new extension's folder. The guide for that session is `agent-provider.md`. |
 | Declare a script DimSum may run (a task in `.dimsum/tasks.json`), or explain a secret it needs | `tasks.md` |
 | Have DimSum run a development server for a view (a service in `.dimsum/tasks.json`) | `tasks.md` |
 | Start this workspace's dev server, run a declared task that needs a stored secret (or that they ask for by name), or call a command an extension offers you (the `dimsum` command) | `tasks.md` |

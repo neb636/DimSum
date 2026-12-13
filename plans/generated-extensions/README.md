@@ -1,7 +1,8 @@
 # Generated extensions, starting with agent CLIs
 
-Status: in progress, 2026-12-13. Milestones 1 to 5 are built. An agent CLI package can be recorded, reviewed, approved
-and turned on. What is missing is the way to build one from the app.
+Status: built, 2026-12-13, with one step open. An agent CLI can be connected from the app, from **Add a CLI…** to a
+session in it. So far every CLI, builder and reviewer in that path was simulated: the [first real
+CLI](#6-building-one-from-the-app) is still to come.
 
 A person names a CLI that DimSum doesn't support. An agent builds the integration, DimSum checks it, independent AI
 reviewers try to break it, and the person approves it. Only then can a session start in it. The result is a global
@@ -15,13 +16,13 @@ so the parts they share (the package, the checks, the review, the approval, the 
 | This one | How it works, what changes in the app, the milestones, and what was decided |
 | [provider-api.md](provider-api.md) | What a CLI package contains, and what DimSum enforces while one runs |
 | [security-and-review.md](security-and-review.md) | Threats, boundaries, the checks, the adversarial review and its criteria |
-| [authoring-guide.md](authoring-guide.md) | The instructions the building agent gets |
+| [`agent-provider.md`](../../src/agent-reference/agent-provider.md) | The instructions the building agent gets. Shipped with the app, so not kept here. |
 
 ## What the person does
 
 1. **Asks.** In **Settings ▸ AI providers** they press **Add a CLI…** and give the command (`acme`), optionally a link
    to its documentation, and the harness that should build the integration. DimSum shows the program it found and its
-   version.
+   version. Finding that out runs the program once, so it waits for the person to press **Find**.
 2. **Sends the prompt.** DimSum creates the package folder, opens it as a workspace, and opens an ordinary agent session
    there with the prompt already written. Nothing runs until the person sends it.
 3. **Records the CLI.** The agent asks DimSum to record the real CLI's screens. The person sees that happen in a
@@ -32,7 +33,8 @@ so the parts they share (the package, the checks, the review, the approval, the 
 5. **Approves.** A system dialog shows which program will run, with which arguments, and what wasn't tested. After that,
    the CLI appears in the session launcher with an **Extension** tag.
 
-If a review fails, its findings go back to the building session and the loop repeats from the checks.
+If a review fails, **Continue building** writes the next prompt into the building session. The agent reads the findings
+with `dimsum extension status`, and the loop repeats from the checks.
 
 ## How CLIs are integrated today
 
@@ -157,7 +159,7 @@ interface ExtensionKind<Manifest> {
   evidence?: EvidencePlan<Manifest>;                      // what must be recorded, and what each recording must show
   test?(snapshot: PackageSnapshot<Manifest>, evidence: Evidence): Finding[];
   review?: ReviewPack;                                    // criteria, reviewer passes, planted flaws
-  authoring: AuthoringKit;                                // the agent's guide, the starter files, the prepared prompt
+  authoring?: KindAuthoring;                              // finds the program; the agent's guide, starter files and prompt
   approval(manifest: Manifest): ApprovalSummary;          // what the dialog says
   activate(installed: InstalledPackage<Manifest>): Disposable;
 }
@@ -170,8 +172,8 @@ This is the whole shape. Milestones 2 and 3 built the part they use (`kinds/inde
 rules; `files` as one pattern, with the size limits shared by every kind; `modules` that logic may import; `functions` it
 must export; `check`; `program`, which finds the program a package runs, so that its place goes into the approval and the
 receipt; `approval` and `activate`. Milestones 4 and 5 added `evidence`, which holds the tests as well, and `review`. `capabilities`
-never became a field: a kind with `program`, or a package with logic, goes through all five steps. `authoring` joins with
-milestone 6.
+never became a field: a kind with `program`, or a package with logic, goes through all five steps. Milestone 6 added
+`authoring`.
 
 How the next two kinds would fit, to show the seam holds. Neither is part of this plan's work:
 
@@ -189,10 +191,10 @@ How the next two kinds would fit, to show the seam holds. Neither is part of thi
 A new section, registered by the built-in `extensions` feature through `ctx.settings.register`, like Secrets and Quick
 commands. Order 50, after Prompt composer.
 
-- **Yours, everywhere**: packages and page extensions in `~/.dimsum`. Each row has its icon, name, kind, state and a
-  switch. Opening a row shows what it may do, the last review and its findings, what wasn't tested, and
-  **Continue building**, **Review**, **Show changes**, **Show in Finder** and **Remove**, which moves the source to the
-  Trash.
+- **Yours, everywhere**: packages and page extensions in `~/.dimsum`. Each row has its icon, name, kind, state,
+  findings and a switch, and what can be done next: **Continue building**, **Recordings**, **Review** or **Allow…**. A menu
+  has **Continue building**, **Show in Finder** and **Remove…**, which moves the source to the Trash. There is no **Show
+  changes**: the approval dialog says what changed, and the review page shows every file.
 - **In this workspace**: the active workspace's extensions, with the same switches as the side panel.
 - **Built in**: listed without switches.
 - **New ▸ Agent CLI** opens the same dialog as **Add a CLI…** in AI providers.
@@ -307,12 +309,24 @@ quotation and a missed planted flaw, and only the first leads to the approval di
 
 ### 6. Building one from the app
 
-- **Add a CLI…**, the global scaffold, and the prepared session. Main grants the window that one package folder as a
-  workspace, never `~/.dimsum` as a whole.
-- The authoring guide, shipped as `src/agent-reference/agent-provider.md`, and the user documentation.
+**Built in PR #PENDING**, except for the real run below.
 
-Done when one real CLI has gone through the whole path with you at the keyboard, and what went wrong has been fed back
-into the guide and the criteria.
+- **Add a CLI…**, the global scaffold, and the prepared session (`extension-packages/authoring.ts`, the kind's
+  `authoring.ts`, and `build-session.ts` in the window). Main grants the window that one package folder as a workspace,
+  never `~/.dimsum` as a whole.
+- The command and the link are data. Main validates both, and neither can add a line to the prompt. Reviewers' words
+  don't go into a prompt either: the agent reads them as the output of a command.
+- **P1** leaves out every name that starts with a dot. A harness keeps its project settings in the folder it works in, and
+  that would have been a finding the builder can't explain.
+- The authoring guide, shipped as `src/agent-reference/agent-provider.md`, and the user documentation
+  (`site/extend/agent-cli.md`).
+
+Built means: a simulated CLI goes the whole way in one run of `scripts/qa-extension-packages-build.mjs`, with a review
+that fails and one that passes.
+
+**Still open: the first real CLI.** Done when one has gone through the whole path with you at the keyboard, and what went
+wrong has been fed back into the guide and the criteria. Nothing so far has shown that the recorder's waiting times fit
+a real CLI, that real reviewers keep to the answer format, or what a review really costs.
 
 ### Left out of the first version
 
@@ -335,7 +349,8 @@ Asked when this was planned, answered on 2026-12-13.
 3. **Seven requests to a strong model per review are fine.** The estimate is 125,000 to 350,000 input tokens in total,
    depending on the size of the package and its recordings. [The passes](security-and-review.md#the-passes) explains what
    each request is for.
-4. **Which real CLI goes first is decided later.** Milestone 6 is built and checked with a simulated one.
+4. **Which real CLI goes first is decided later.** Milestone 6 is built and checked with a simulated one. The real run is
+   open.
 
 ## Found while planning
 

@@ -208,7 +208,7 @@ Terminals and agent CLIs get `DIMSUM_HOME` and `DIMSUM_GUIDE` in their environme
 
 A folder in `~/.dimsum/extensions/` with an `extension.json` is an extension **package**, whatever else it holds: its code never runs in the app's page. `main/extension-packages/` decides everything about it, and the window only shows states (`shared/extension-packages.ts`). The agent CLI is the only kind so far ([plan](../plans/generated-extensions/README.md)).
 
-1. **Snapshot** (`snapshot.ts`). The folder is read once, into memory: plain files only, no links, within size limits, readable text without invisible characters. The digest is the SHA-256 of the sorted names, sizes and file hashes. Every later step uses that snapshot.
+1. **Snapshot** (`snapshot.ts`). The folder is read once, into memory: plain files only, no links, within size limits, readable text without invisible characters. The guide and every name that starts with a dot are left out, unread: DimSum, Finder and harnesses keep things of their own there. The digest is the SHA-256 of the sorted names, sizes and file hashes. Every later step uses that snapshot.
 2. **Checks** (`manifest.ts`, `text.ts`, `logic.ts`, the kind's own). The strict manifest, names that can't be mistaken for a built-in's, and logic that bundles from the snapshot alone and loads in the sandbox. Findings go to the folder's `.status.json`.
 3. **Store** (`store.ts`). What passed is copied to `<userData>/extension-store/<folder>/<digest>/`. Reading a copy hashes it again.
 4. **Recordings and tests** (`recorder.ts`, `evidence.ts`, the kind's `evidence`). See [below](#recordings-and-tests-of-a-package).
@@ -218,7 +218,23 @@ A folder in `~/.dimsum/extensions/` with an `extension.json` is an extension **p
 
 A package with logic, or whose kind runs a program, needs steps 4 and 5. That goes by what it has, never by what it says. There is no switch or variable that skips one: QA passes a review with a simulated reviewer, from inside the main process (`scripts/fixtures/passing-review.cjs`). When only the program of an approved version has moved, its receipt still covers what it passed, and the person is asked about the new place alone.
 
-A **kind** (`kinds/index.ts`) is app code: its manifest schema, files, checks, the program it runs, what the approval dialog says, and `activate`. It owns the sandbox it is given and disposes it. The composition root (`main/index.ts`) hands the kinds to `ExtensionPackages`.
+A **kind** (`kinds/index.ts`) is app code: its manifest schema, files, checks, the program it runs, how one is built (`authoring`), what the approval dialog says, and `activate`. It owns the sandbox it is given and disposes it. The composition root (`main/index.ts`) hands the kinds to `ExtensionPackages`.
+
+#### Building one from the app
+
+**Add a CLI…** (Settings ▸ AI providers) and **New ▸ Agent CLI** (Settings ▸ Extensions) open one dialog.
+
+```text
+AddCliDialog -> packages.findProgram(command) -> the kind's authoring.find: name, P5, then the program once with --version
+  -> packages.create(command, documentation) -> checked again -> folder -> grant of that folder -> { path, prompt }
+  -> build-session.ts: workspace, agent view, prompt in the composer. Nothing is sent.
+```
+
+- **`authoring.ts`** makes the folder beside the others under a name nothing reads, then renames it, so no half of one is ever seen. It also writes what the agent works with and is no part of the package: the guide (`AGENTS.md`, from `src/agent-reference/`), the SDK's types and the manifest's JSON schema (`.sdk/`). **Continue building** renews those, replacing what is there and never following a link.
+- **The kind's part** (`kinds/agent-provider/authoring.ts`) finds the program, names the folder, and has the starter files and the prompt. The starter passes the checks and recognizes nothing.
+- **What the person types is data.** The command has to be a bare name that P5 accepts before anything runs, and no shell is involved. The link becomes one normalized http(s) address without credentials, or is refused. Both stand in the prompt as data. Prompts for **Continue building** depend only on the package's state: what reviewers found is read with `dimsum extension status`, never put in the person's words.
+- **The grant.** Main gives the window that one folder as a workspace root, after making sure that it is really right inside `~/.dimsum/extensions/`. Never the folder above it.
+- **Remove…** moves the source to the Trash. Recordings, reviews and receipts stay in the profile, where they only count for the same version.
 
 #### Agent CLI packages
 

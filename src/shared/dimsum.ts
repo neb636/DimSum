@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PackageFinding, PackageListing, PackageState, ReviewPlan } from "./extension-packages";
+import type { FoundProgram, PackageFinding, PackageListing, PackageState, PreparedBuild, ReviewPlan } from "./extension-packages";
 import type { RecordedScene, RecordingEvent, RecordingSnapshot } from "./recordings";
 import { repoInstructionsFileSchema } from "./schemas";
 import { tasksFileSchema } from "./tasks";
@@ -25,6 +25,11 @@ export const DIMSUM_IPC = {
   packagesList: "dimsum:packages-list",
   packagesRequestApproval: "dimsum:packages-request-approval",
   packagesChanged: "dimsum:packages-changed",
+  packagesFindProgram: "dimsum:packages-find-program",
+  packagesCreate: "dimsum:packages-create",
+  packagesContinue: "dimsum:packages-continue",
+  packagesReveal: "dimsum:packages-reveal",
+  packagesRemove: "dimsum:packages-remove",
   packagesRecord: "dimsum:packages-record",
   packagesRecordings: "dimsum:packages-recordings",
   packagesReviewPlan: "dimsum:packages-review-plan",
@@ -124,6 +129,9 @@ export const extensionStatusSchema = extensionLoadSchema.extend({
 export const extensionNameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "Use lowercase letters, digits and dashes.");
 /** A package is named by its folder. Any name the listing has may be asked about; what isn't a package is refused there. */
 export const packageRequestSchema = z.object({ folder: z.string().max(255) });
+/** What the person typed in Add a CLI…. The kind that builds from it checks both again (src/main/extension-packages). */
+export const findProgramSchema = z.object({ command: z.string().max(200) });
+export const packageCreateSchema = findProgramSchema.extend({ documentation: z.string().max(2_000).optional() });
 export const reviewStartSchema = packageRequestSchema.extend({ reviewer: z.string().max(100), seen: z.string().max(100) });
 export const recordingRequestSchema = z.object({ id: z.string().max(100) });
 export const recordingInputSchema = recordingRequestSchema.extend({ data: z.string().max(64 * 1024) });
@@ -160,6 +168,16 @@ export interface DimsumApi {
     requestApproval: (folder: string) => Promise<boolean>;
     /** Hears every change of the list. Returns unsubscribe. */
     onChanged: (listener: (packages: PackageListing[]) => void) => () => void;
+    /** The program a command names, and its version, which runs it once with `--version`. Rejects, with the reason, for one no extension may use. */
+    findProgram: (command: string) => Promise<FoundProgram>;
+    /** Makes the folder of a new agent CLI package, with a starter that passes the checks, and opens it. */
+    create: (request: { command: string; documentation?: string }) => Promise<PreparedBuild>;
+    /** Opens a package's folder again, with what to ask the agent next, going by where the package stands. */
+    continueBuild: (folder: string) => Promise<PreparedBuild>;
+    /** Shows the package's folder in the system's file manager. */
+    reveal: (folder: string) => Promise<void>;
+    /** Moves the package's folder to the Trash, which turns it off. Resolves with the path it had. */
+    remove: (folder: string) => Promise<string>;
     /** Has the main process ask the person to record the approved package's program again. Resolves once that has ended; false when they decline. */
     record: (folder: string) => Promise<boolean>;
     /** What was recorded of a package's program, with the screens. */

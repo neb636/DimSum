@@ -7,6 +7,7 @@ import type { AgentProviderRegistry } from "../../../agent-provider-registry";
 import { NOTES_FILE, type ExtensionKind } from "..";
 import { mistakenFor, mixesAlphabets } from "../../text";
 import { packageAdapter } from "./adapter";
+import { agentProviderAuthoring } from "./authoring";
 import { argumentProblems, commandLines, configuringArguments, shownArguments } from "./arguments";
 import { agentProviderManifest, type AgentProviderManifest, type Launch } from "./manifest";
 import { noteFindings } from "./notes";
@@ -30,7 +31,9 @@ export function agentProviderKind({ providers, workspaces }: { providers: AgentP
   const builtin = () => providers.list().filter((provider) => providers.sourceOf(provider) === "builtin");
   const harnesses = () => builtin().map((provider) => ({ command: provider.id.split(".")[0]!, program: provider.executable }));
   const helpers = readFileSync(path.join(__dirname, "sdk.js"), "utf8");
-  const locate = (manifest: AgentProviderManifest) => locateProgram(manifest.provider.executable.command, { builtin: harnesses(), workspaces: workspaces() });
+  const find = (command: string) => locateProgram(command, { builtin: harnesses(), workspaces: workspaces() });
+  const locate = (manifest: AgentProviderManifest) => find(manifest.provider.executable.command);
+  const reserved = () => [APP_NAME, ...builtin().flatMap(({ label, id }) => [label, id.split(".")[0]!])];
 
   return {
     id: "agent-provider",
@@ -86,6 +89,7 @@ export function agentProviderKind({ providers, workspaces }: { providers: AgentP
       versionArgs: (manifest) => manifest.provider.executable.version,
       words: (shows) => SHOWS[shows as Shows] ?? shows,
     },
+    authoring: agentProviderAuthoring({ harnesses: () => harnesses().map(({ command }) => command), reserved, locate: find }),
     review: agentProviderReview({ name: HELPERS, text: helpers }),
     activate({ manifest, folder, logic, program, moved, stopped, tested }) {
       if (!logic || !program) throw new Error("An agent CLI needs its logic and an approved program.");

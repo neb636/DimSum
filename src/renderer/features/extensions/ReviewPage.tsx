@@ -6,6 +6,7 @@ import { errorMessage } from "../../core/errors";
 import { Button } from "../../ui/controls";
 import { CheckIcon, ChevronLeftIcon, FilesIcon, ListChecksIcon, SearchIcon } from "../../ui/icons";
 import { SettingsCard } from "../settings/settings-ui";
+import { continueBuilding } from "./build-session";
 import { findingText, REVIEW_HELP, REVIEW_RESULT } from "./review-store";
 
 const PASS_STATE: Record<PackageReview["passes"][number]["state"], string> = { waiting: "Not yet", running: "Being asked", done: "Answered", found: "Found a problem", undone: "No answer that counts" };
@@ -28,6 +29,7 @@ function Result({ item, review, run }: { item: PackageListing; review: PackageRe
         <span>{pass.label}</span><small>{pass.problem ?? PASS_STATE[pass.state]}</small>
       </li>)}</ol>}
       {review.state === "failed" && <Findings label="What was found" items={item.findings} />}
+      {(item.next ?? item.state) === "review-failed" && <Button className="primary-button" onPress={() => run(() => continueBuilding(item.folder))}>Continue building</Button>}
       {review.notes.length > 0 && <Findings label="Minor notes" items={review.notes} />}
       {review.state === "running" && <Button onPress={() => run(() => window.workbench.packages.stopReview(item.folder))}>Stop review</Button>}
       {waits && <Button className="primary-button" onPress={() => run(() => window.workbench.packages.requestApproval(item.folder))}>Allow…</Button>}

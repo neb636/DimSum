@@ -21,6 +21,8 @@ Lists every coding harness DimSum supports (Claude Code, Codex, GitHub Copilot C
 
 Turn a harness off with its switch to leave it out of the new-session launcher and out of the **Default CLI** list. All harnesses are on by default. A saved conversation still resumes in the harness it ran in, even when that harness is turned off.
 
+**Add a CLI…** connects an agent CLI that isn't in the list, as an extension that one of your agents builds. See [Connect another agent CLI](/extend/agent-cli). Once it is turned on, it is listed here as well, with an **Extension** tag.
+
 ## Appearance
 
 - **Theme**: **Light**, **Dark**, or **System**, which follows your Mac's appearance (System Settings ▸ Appearance) and switches when it does. Terminals and the file editor stay dark in every theme.
@@ -69,12 +71,14 @@ See [Personas and instructions](/guide/personas-instructions#instructions).
 
 ## Extensions
 
-Everything that adds to DimSum, in three groups: **Yours, everywhere** (from `~/.dimsum/extensions`), the active workspace's own, and **Built in**. Each of the first two kinds shows whether it is running, off, failed (with the error) or waiting for you, and has a switch. The workspace's wait until you [trust the workspace](/guide/trust). Your own wait until you [allow them](/extend/#allowing-your-own-extensions) with **Allow…**, and again when they change, unless **Develop** is on. Built-in ones are always on. The [Extensions panel](/extend/#the-extensions-panel) has the same switches, and creates new extensions.
+Everything that adds to DimSum, in three groups: **Yours, everywhere** (from `~/.dimsum/extensions`), the active workspace's own, and **Built in**. Each of the first two kinds shows whether it is running, off, failed (with the error) or waiting for you, and has a switch. The workspace's wait until you [trust the workspace](/guide/trust). Your own wait until you [allow them](/extend/#allowing-your-own-extensions) with **Allow…**, and again when they change, unless **Develop** is on. Built-in ones are always on. The [Extensions panel](/extend/#the-extensions-panel) has the same switches, and creates new workspace extensions.
 
-An extension **package**, which connects an agent CLI, has to pass a review before you can allow it. When it is ready, **Review…** shows who can review it (Claude Code or Codex), how many requests that takes, and every file and recorded screen it sends. **Start review…** asks once more. The requests count towards your plan, or are charged to your account. The review takes minutes, and you can go on working. Afterwards:
+**New ▸ Agent CLI** [connects another agent CLI](/extend/agent-cli), like **Add a CLI…** in AI providers. The result is an extension **package**. Its row says where it stands, and **Continue building** opens the session that builds it, with the next prompt written but not sent. The **⋯** menu also shows its folder or removes it.
+
+A package has to pass a review before you can allow it. When it is ready, **Review…** shows who can review it (Claude Code or Codex), how many requests that takes, and every file and recorded screen it sends. **Start review…** asks once more. The requests count towards your plan, or are charged to your account. The review takes minutes, and you can go on working. Afterwards:
 
 - **Passed**: press **Allow…** to turn the package on.
-- **Failed**: this version can't be turned on or reviewed again. Its findings are listed, and the agent that builds it reads them too.
+- **Failed**: this version can't be turned on or reviewed again. Its findings are listed. **Continue building** has the agent read them and fix the cause.
 - **Isn't complete**: some requests gave no usable answer, for example because of a timeout. **Continue review…** asks only for those.
 - **Doesn't count**: DimSum tests every reviewer with a broken copy, and this one didn't notice. Start another.
 

@@ -520,10 +520,12 @@ extension itself.
 
 A folder in `~/.dimsum/extensions/` with an `extension.json` is an extension *package*, not an extension as described
 here: DimSum checks it, runs its code in a sandbox and never in the app's page. The one kind so far connects an agent
-CLI that DimSum doesn't support, with types from `@dimsum/sdk/agent-provider`. DimSum can
-record that CLI and test the package on the recordings (`dimsum extension help`, in a session in the package's folder).
-Then the person starts a review, in which other agents try to prove the package wrong, and allows the version that
-passed. You can do neither for them.
+CLI that DimSum doesn't support, with types from `@dimsum/sdk/agent-provider`.
+
+The person starts one with **Add a CLI…** in Settings ▸ AI providers. That makes the folder, with a guide of its own as
+`AGENTS.md`, and opens a session in it. Don't make the folder yourself. DimSum can record the CLI and test the package on
+the recordings (`dimsum extension help`, in a session in the package's folder). Then the person starts a review, in which
+other agents try to prove the package wrong, and allows the version that passed. You can do neither for them.
 
 ## Trust
 

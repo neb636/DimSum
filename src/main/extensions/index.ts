@@ -85,7 +85,7 @@ export function registerDimsum(roots: WorkspaceRoots, packages: ExtensionPackage
     if (id.startsWith("workspace:") && !root) throw new Error("Workspace extensions belong to a workspace.");
     await writeExtensionStatus(id, id.startsWith("workspace:") ? await granted(root) : undefined, report);
   });
-  registerExtensionPackages(packages);
+  registerExtensionPackages(packages, (folder) => roots.add(folder));
   watchDimsumHome(() => void packages.refresh(), (changed) => {
     const [folder, name] = changed.split(path.sep);
     return folder === EXTENSIONS_DIR && name !== undefined && packages.owns(name);

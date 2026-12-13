@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { constants, promises as fs } from "node:fs";
 import path from "node:path";
-import { AGENT_GUIDE_FILE, EXTENSION_STATUS_FILE, PACKAGE_MANIFEST_FILE, SDK_TYPES_DIR } from "../../shared/app-identity";
+import { AGENT_GUIDE_FILE, PACKAGE_MANIFEST_FILE } from "../../shared/app-identity";
 import type { PackageFinding } from "../../shared/extension-packages";
 import { hiddenCharacter } from "./text";
 
@@ -22,9 +22,13 @@ export interface PackageSnapshot {
   files: ReadonlyMap<string, string>;
 }
 
-/** What DimSum itself, or Finder, puts in the folder. It isn't part of the package: never copied, never read. */
-function isOurs(name: string): boolean {
-  return name === SDK_TYPES_DIR || name === AGENT_GUIDE_FILE || name === ".DS_Store" || name === EXTENSION_STATUS_FILE || name.startsWith(`${EXTENSION_STATUS_FILE}.`);
+/**
+ * What isn't part of the package, and so is never copied or read: the guide, and everything whose name starts with a dot.
+ * That is the SDK's types and the status file, which DimSum puts there, and what others leave in a folder people and
+ * agents work in, such as Finder or a harness that keeps a project's settings. No file of a package has such a name.
+ */
+function isBeside(name: string): boolean {
+  return name === AGENT_GUIDE_FILE || name.startsWith(".");
 }
 
 /**
@@ -36,7 +40,7 @@ export async function readPackage(folder: string, installed = false): Promise<{ 
   const refuse = (message: string, file?: string, line?: number, check = "P1") => { findings.push({ check, message, ...(file ? { file } : {}), ...(line ? { line } : {}) }); };
   const root = await fs.lstat(folder);
   if (!root.isDirectory()) return { findings: [{ check: "P1", message: "The package isn't a folder." }] };
-  const entries = (await fs.readdir(folder, { withFileTypes: true })).filter((entry) => installed || !isOurs(entry.name)).sort((a, b) => (a.name < b.name ? -1 : 1));
+  const entries = (await fs.readdir(folder, { withFileTypes: true })).filter((entry) => installed || !isBeside(entry.name)).sort((a, b) => (a.name < b.name ? -1 : 1));
   if (entries.length > FILE_LIMIT) return { findings: [{ check: "P1", message: `The package has ${entries.length} files. At most ${FILE_LIMIT} are allowed.` }] };
   const files = new Map<string, string>();
   const hashes: [string, number, string][] = [];

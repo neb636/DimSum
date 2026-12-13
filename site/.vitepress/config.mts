@@ -66,6 +66,7 @@ const sidebar: DefaultTheme.SidebarItem[] = [
     page("Extensions", "/extend/"),
     page("Your first extension", "/extend/first-extension"),
     page("SDK guide", "/extend/sdk"),
+    page("Connect another agent CLI", "/extend/agent-cli"),
   ] },
   { text: "Reference", items: [
     page("Keyboard shortcuts", "/reference/keyboard-shortcuts"),

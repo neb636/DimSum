@@ -1,5 +1,10 @@
 .extension-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
 .extension-row { display: flex; align-items: flex-start; gap: var(--wb-space-2); min-height: 36px; padding: var(--wb-space-1) var(--wb-space-1) var(--wb-space-1) var(--wb-space-2); border-radius: var(--wb-radius-sm); }
+/* In the narrow side panel, what can be done goes below what it is. */
+.extension-row:has(.extension-allow) { flex-wrap: wrap; }
+.extension-settings .extension-row:has(.extension-allow) { flex-wrap: nowrap; }
+.extension-row:has(.extension-allow) .extension-row-copy { flex: 1 1 calc(100% - 30px); }
+.extension-settings .extension-row:has(.extension-allow) .extension-row-copy { flex-basis: 0; }
 .extension-row:hover { background: var(--wb-bg-hover); }
 .extension-row > svg { margin-top: 2px; color: var(--wb-text-secondary); }
 .extension-row-copy { display: grid; flex: 1; gap: 1px; min-width: 0; }
@@ -84,3 +89,15 @@
 .review-sources li { background: var(--wb-bg-raised); }
 .review-sources:last-child { padding-bottom: var(--wb-space-3); }
 .review-sources pre { max-height: 420px; }
+/* Add a CLI…: what the person gives for a new package, and what follows. */
+.wb-modal.confirm-modal.add-cli-modal { width: min(600px, 92vw); }
+.add-cli-form { display: grid; gap: var(--wb-space-4); }
+.add-cli-form .dialog-actions { margin-top: 0; }
+.add-cli-form .launcher-fields { align-items: baseline; }
+.add-cli-command { display: flex; gap: var(--wb-space-2); }
+.add-cli-command .launcher-text { flex: 1; }
+.add-cli-form .launcher-text input { width: 100%; max-width: none; }
+.add-cli-found { display: grid; gap: 1px; margin: var(--wb-space-1) 0 0; font-size: var(--wb-font-size-sm); overflow-wrap: anywhere; }
+.add-cli-found code { color: var(--wb-text-primary); font-size: var(--wb-font-size-xs); }
+.add-cli-form .add-cli-next { display: grid; gap: var(--wb-space-1); margin: 0; padding-left: var(--wb-space-4); color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); line-height: 18px; }
+.add-cli-form p.add-cli-next { display: block; padding-left: 0; }
