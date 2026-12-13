@@ -294,7 +294,7 @@ empty prompt fails the tests.
 
 ### 5. The adversarial review
 
-**Built in PR #PRNUM.** No real review has run: every reviewer in QA is simulated.
+**Built in PR #156.** No real review has run: every reviewer in QA is simulated.
 
 - `src/main/internal-ai/extension-review.ts`, a purpose of its own in `InternalAiService`, beside commit messages and
   session titles. Adapters with `oneShot` name a review model. The request guard stays in front.
