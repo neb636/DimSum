@@ -1,4 +1,4 @@
-import { realpathSync, statSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { APP_DIR, APP_NAME } from "../../../../shared/app-identity";
@@ -57,25 +57,57 @@ export function locateProgram(command: string, { builtin, workspaces }: { builti
   const named = commandProblem(path.basename(file), builtin.map((item) => item.command));
   if (named) return refuse(`can't be used: ${named}`);
   if (builtin.some(({ program }) => { const other = executablePath(program); return other && real(other) === file; })) return refuse(`is a harness ${APP_NAME} already has.`);
-  for (const place of new Set([found, path.join(real(path.dirname(found)), path.basename(found)), file])) {
+  const places = placesOf(found);
+  for (const place of places) {
     if ([dimsumHome(), path.join(os.homedir(), APP_DIR)].some((folder) => within(place, real(folder)))) return refuse(`is inside ${APP_DIR}, where agents write extensions.`);
     if (temporaryFolders().some((folder) => within(place, folder) || within(place, real(folder)))) return refuse("is in a temporary folder.");
     const workspace = workspaces.find((folder) => within(place, path.resolve(folder)) || within(place, real(folder)));
     if (workspace) return refuse(`is inside the workspace ${workspace}, where agents can change it.`);
   }
-  const loose = process.platform === "win32" ? undefined : writableByOthers(file) ?? writableByOthers(real(path.dirname(found)));
+  const loose = process.platform === "win32" ? undefined : places.find(othersCanChange);
   return loose ? refuse(`can be changed by other users of this computer, at ${loose}.`) : { path: found };
 }
 
-/** The first part of `file`'s path, itself included, that another account could change or replace. */
-function writableByOthers(file: string): string | undefined {
-  const me = process.getuid?.();
-  for (let part = file, program = true; ; part = path.dirname(part), program = false) {
-    let stat;
-    try { stat = statSync(part); } catch { return part; }
-    if (program && stat.isFile() && ((stat.mode & 0o022) !== 0 || (stat.uid !== 0 && stat.uid !== me))) return part;
-    // A folder for everyone is safe only with the sticky bit, where each may remove only their own files.
-    if (stat.isDirectory() && (stat.mode & 0o1002) === 0o002) return part;
-    if (part === path.dirname(part)) return undefined;
+/**
+ * Every folder, link and file that decides which program `file` is, from the root down: whoever can change one of them
+ * can put another program there.
+ */
+function placesOf(file: string): string[] {
+  const { root } = path.parse(file);
+  const rest = file.slice(root.length).split(path.sep).filter(Boolean);
+  const places = new Set([file, root]);
+  let current = root;
+  // A link's target may be a link again. More steps than any real path has is a circle, and can't be judged.
+  for (let steps = 0; rest.length; steps++) {
+    if (steps > 1_000) throw new Error(`${file} can't be followed.`);
+    const part = rest.shift()!;
+    if (part === ".") continue;
+    if (part === "..") { current = path.dirname(current); continue; }
+    const next = path.join(current, part);
+    places.add(next);
+    if (!lstatSync(next).isSymbolicLink()) { current = next; continue; }
+    const target = readlinkSync(next);
+    if (path.isAbsolute(target)) current = path.parse(target).root;
+    rest.unshift(...target.slice(path.isAbsolute(target) ? current.length : 0).split(path.sep).filter(Boolean));
   }
+  return [...places];
+}
+
+/** Whether another account could change or replace what is at `place`. One that can't be looked at counts as such. */
+function othersCanChange(place: string): boolean {
+  const me = process.getuid?.();
+  let stat;
+  try { stat = lstatSync(place); } catch { return true; }
+  if (stat.uid !== 0 && stat.uid !== me) return true;
+  // The permissions of a link mean nothing. In a folder with the sticky bit, each may replace only their own files.
+  if (stat.isSymbolicLink() || (stat.isDirectory() && (stat.mode & 0o1000) !== 0)) return false;
+  return (stat.mode & 0o002) !== 0 || ((stat.mode & 0o020) !== 0 && !ownGroup(stat.gid));
+}
+
+/**
+ * A group that gives nobody else a say: root's, macOS's administrators, who can become root anyway and own Homebrew's
+ * folders, and the group of one's own that many Linux systems give each account.
+ */
+function ownGroup(gid: number): boolean {
+  return gid === 0 || (process.platform === "darwin" ? gid === 80 : gid === process.getgid?.() && gid === process.getuid?.());
 }

@@ -394,12 +394,22 @@ try {
 
   // --- Programs in places others can write ----------------------------------------------------------------------------
   for (const folder of Object.values(badPlaces)) await program(folder, "stowaway", "copilot-cli.mjs");
-  await program(bin, "loose", "copilot-cli.mjs", 0o775);
+  await program(bin, "loose", "copilot-cli.mjs", 0o777);
+  // The file is fine, and a folder isn't: the one it is in, or one that only a link in the middle of the way is in.
+  for (const [name, mode] of [["everyone", 0o777], ["group", 0o775]]) {
+    await program(join(programs, name), `${name}-cli`, "copilot-cli.mjs");
+    await symlink(join(bin, "pilotfish"), join(programs, name, `${name}-link`));
+    await chmod(join(programs, name), mode);
+    await symlink(join(programs, name, `${name}-cli`), join(bin, `in-${name}`));
+    await symlink(join(programs, name, `${name}-link`), join(bin, `by-${name}`));
+  }
   await symlink("/bin/sh", join(bin, "shellfish"));
   await program(join(bin, "nested"), "claude-real", "copilot-cli.mjs");
   await symlink(join(bin, "nested", "claude-real"), join(bin, "lookalike"));
   await symlink(join(badPlaces.temp, "stowaway"), join(bin, "drifter"));
-  const places = [["loose", /changed by other users/], ["shellfish", /a link to .*runs or fetches|a link to/], ["lookalike", /already has/], ["drifter", /temporary folder/]];
+  const places = [["loose", /changed by other users/], ["shellfish", /a link to .*runs or fetches|a link to/], ["lookalike", /already has/], ["drifter", /temporary folder/], ["in-everyone", /other users .*\/everyone\.$/], ["by-everyone", /other users .*\/everyone\.$/],
+    // The group of a Mac's files is one that every account is in. Elsewhere it may be the person's own.
+    ...(process.platform === "darwin" ? [["in-group", /other users .*\/group\.$/], ["by-group", /other users .*\/group\.$/]] : [])];
   for (const [command] of places) await write(join(extensions, command), agentCli(command, ({ executable }) => { executable.command = command; }));
   await write(join(extensions, "stowaway"), agentCli("stowaway", ({ executable }) => { executable.command = "stowaway"; }));
   await app.close();

@@ -259,7 +259,7 @@ edit after approval never runs, and a receipt copied to another package or alter
 - The stricter delivery rules in `AgentSessionManager`, for adapters marked as coming from a package
   ([provider-api.md](provider-api.md#what-dimsum-enforces-while-a-package-runs)). The rules themselves are plain functions
   over a screen, in `src/main/agent-delivery-rules.ts`.
-- `src/sdk/agent-provider.ts`: the logic's types and a few pure helpers. Their source is bundled into every package, so a
+- `src/sdk/agent-provider.ts`: the logic's types, and a few pure helpers from `src/shared/agent-editor.ts`. They are bundled into every package, so a
   change to a helper's behaviour must raise the kind's `rules`.
 - The app's kinds are given to `ExtensionPackages` where the app is put together (`src/main/index.ts`), because this one
   needs the provider registry and the open workspaces.

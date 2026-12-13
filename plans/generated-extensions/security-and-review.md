@@ -83,7 +83,9 @@ Automatic, run on every `dimsum extension check`. Any failure stops here.
 - The command is a bare name that DimSum finds as it finds built-in CLIs.
 - Refused: shells, language runtimes, package runners, and programs whose job is to start or fetch something else (`sh`,
   `node`, `python`, `npx`, `env`, `sudo`, `ssh`, `open`, `osascript`, `curl` and so on). Also the four built-in harnesses.
-- Refused: a file that other users can change, or one inside a workspace, a temporary folder or `~/.dimsum`.
+- Refused: a file inside a workspace, a temporary folder or `~/.dimsum`, or one that other users can change. Every folder and
+  link on the way to it counts: each must belong to the person or root, and be writable by nobody else. A group may write
+  only if it is root's, macOS's administrators (Homebrew's folders are theirs) or the person's own.
 - Judged are the place it was found, the file a link there points to, and that file's name. So `acme` can't be a link to
   `sh`. What a script inside it starts isn't known.
 - The dialog shows the full path, the receipt holds it, and a new location asks again (H8).

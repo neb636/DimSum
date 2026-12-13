@@ -1,9 +1,8 @@
 // @dimsum/sdk/agent-provider: what the logic of an agent CLI package is written against. A package's logic only answers
 // questions about text it is handed; DimSum starts the CLI, types into it and decides what may be sent.
 //
-// This file's source is bundled into every package that imports it, and runs in the package's sandbox: it imports types
-// only. A change to what a helper answers changes every approved package, so it comes with a higher `rules` in
-// src/main/extension-packages/kinds/agent-provider/index.ts.
+// Built into one file (scripts/build-sdk.mjs) that is bundled into every package that imports it and runs in the
+// package's sandbox, so nothing here or in what it imports may need more than the language itself.
 import type { ScreenObservation } from "../shared/agent-screen";
 
 /** What the CLI's terminal shows now: the visible lines, the cursor, and what was typed or pasted. */
@@ -50,48 +49,4 @@ export interface ProviderLogic {
 /** The default export of a package's logic. */
 export const defineProviderLogic = (logic: ProviderLogic): ProviderLogic => logic;
 
-/** The input editor the cursor is in. */
-export interface Editor {
-  /** What it holds, without the prompt mark and the indentation: "" only when it is one row with nothing in it. */
-  text: string;
-  /** The row with the prompt mark. 0 when the draft is taller than the terminal and the mark has scrolled away. */
-  top: number;
-  /** The row of the border below it, or the first row that is no longer part of it. */
-  bottom: number;
-}
-
-/**
- * The editor around the cursor: a row that starts with `prompt`, more rows indented by two spaces, and a line of
- * `border` right above and below it when the CLI draws one. Looks only from the cursor outwards, so a prompt mark in the
- * transcript is never taken for it. Undefined when the cursor isn't in such an editor.
- */
-export function editorAt(screen: Screen, { prompt, border }: { prompt: string; border?: string }): Editor | undefined {
-  const { lines, cursorY } = screen;
-  const ruled = (row: number) => {
-    const line = (lines[row] ?? "").trimEnd();
-    return border !== undefined && line.length >= border.length * 3 && line === border.repeat(Math.floor(line.length / border.length));
-  };
-  const inside = (row: number) => !(lines[row] ?? "").trim() || (lines[row] ?? "").startsWith("  ");
-  let top = cursorY;
-  while (top >= 0 && !(lines[top] ?? "").startsWith(prompt) && inside(top)) top--;
-  let bottom = cursorY + 1;
-  if (border === undefined) while (bottom < lines.length && (lines[bottom] ?? "").trim() && inside(bottom)) bottom++;
-  else {
-    while (bottom < lines.length && !ruled(bottom) && inside(bottom)) bottom++;
-    if (!ruled(bottom)) return undefined;
-  }
-  if (top < 0) {
-    // A draft taller than the terminal: every row above the cursor is part of it, and the cursor is at the paste's end.
-    const end = (screen.pasted ?? "").trimEnd().split("\n").at(-1)?.trim() ?? "";
-    const line = (lines[cursorY] ?? "").trim();
-    return line && end.endsWith(line) ? { text: lines.slice(0, bottom).map((row) => row.trim()).join("\n"), top: 0, bottom } : undefined;
-  }
-  if (!(lines[top] ?? "").startsWith(prompt) || (border !== undefined && !ruled(top - 1))) return undefined;
-  const first = (lines[top] ?? "").slice(prompt.length).trim();
-  return { text: [first, ...lines.slice(top + 1, bottom).map((row) => row.trim())].join("\n"), top, bottom };
-}
-
-/** The last row that isn't blank, where most CLIs draw their footer; "" on a blank screen. */
-export function lastLine(screen: Screen): string {
-  return [...screen.lines].reverse().find((line) => line.trim()) ?? "";
-}
+export { editorAt, lastLine, type Editor } from "../shared/agent-editor";

@@ -13,7 +13,7 @@ import { noteFindings, NOTES_FILE } from "./notes";
 import { commandProblem, locateProgram } from "./programs";
 
 const MANIFEST_FILE = "extension.json";
-/** The module a package's logic imports. Its source is copied beside this file by scripts/build-sdk.mjs. */
+/** The module a package's logic imports. scripts/build-sdk.mjs puts it beside this file, as one module. */
 const HELPERS = "@dimsum/sdk/agent-provider";
 
 const LAUNCH_FACTS: [keyof Launch, string][] = [
@@ -34,7 +34,7 @@ export function agentProviderKind({ providers, workspaces }: { providers: AgentP
     rules: 1,
     manifest: agentProviderManifest,
     files: /\.ts$/,
-    modules: { [HELPERS]: readFileSync(path.join(__dirname, "sdk.ts"), "utf8") },
+    modules: { [HELPERS]: readFileSync(path.join(__dirname, "sdk.js"), "utf8") },
     functions: ({ provider: { planning, models } }) => ["detect",
       ...(planning ? ["mode"] : []),
       ...(planning && ("command" in planning.enter || "command" in planning.leave) ? ["commandTyped"] : []),
