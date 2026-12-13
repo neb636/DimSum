@@ -34,6 +34,8 @@ export interface InternalAiRequest {
   purpose: string;
   /** The CLI the user chose; omitted when they haven't chosen one. */
   providerId?: string;
+  /** A second CLI the person chose for quick tasks if the first can't answer. */
+  fallbackProviderId?: string;
   prompt: string;
   /** What the guard compares, for a prompt with a part that is new every time. The prompt itself otherwise. */
   identity?: string;
@@ -56,9 +58,12 @@ export interface Reviewer {
   unavailable?: string;
 }
 
+/** The selected CLI couldn't start or didn't return an answer. */
+export class InternalAiProviderError extends Error {}
+
 /**
- * The only way the app itself uses AI (agent sessions are the user's own and run elsewhere). Each request is one run
- * of the CLI, and the guard here stops a hook or loop from spending the user's tokens on repeats. The one thing that
+ * The only way the app itself uses AI (agent sessions are the user's own and run elsewhere). The guard counts each
+ * CLI attempt and stops a hook or loop from spending the user's tokens on repeats. The one thing that
  * can't be such a run is recording a CLI; it passes the same guard (`admitWatched`).
  */
 export class InternalAiService {
@@ -92,13 +97,32 @@ export class InternalAiService {
     });
   }
 
-  /** Everything up to registering the request is synchronous, so two calls in one tick can't both send. */
   async run(request: InternalAiRequest): Promise<string> {
     if (this.closed) throw new Error("The app is closing.");
     const review = request.effort === "review";
     if (review && !this.reviewers().some(({ id, unavailable }) => id === request.providerId && !unavailable)) throw new Error("This CLI can't review now. Choose another one.");
     if (request.signal?.aborted) throw new Error("Stopped.");
-    const { provider, executable, oneShot } = this.resolve(request.providerId);
+    let primaryId = request.providerId;
+    try {
+      const primary = this.resolve(primaryId);
+      primaryId = primary.provider.id;
+      return await this.attempt(request, primary);
+    } catch (error) {
+      const fallbackId = request.fallbackProviderId;
+      if (!(error instanceof InternalAiProviderError) || !fallbackId || fallbackId === primaryId || review || this.closed || request.signal?.aborted) throw error;
+      try {
+        return await this.attempt(request, this.resolve(fallbackId, "Fallback"));
+      } catch (fallbackError) {
+        if (this.closed || request.signal?.aborted) throw fallbackError;
+        const detail = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+        throw new InternalAiProviderError(`${error.message} Fallback attempt: ${detail}`);
+      }
+    }
+  }
+
+  /** Everything up to registering the attempt is synchronous, so concurrent calls share each CLI send. */
+  private async attempt(request: InternalAiRequest, { provider, executable, oneShot }: ReturnType<InternalAiService["resolve"]>): Promise<string> {
+    const review = request.effort === "review";
     const model = review ? oneShot.review.model : oneShot.quickTaskModel;
     const key = createHash("sha256").update(JSON.stringify([request.purpose, provider.id, model, request.identity ?? request.prompt])).digest("hex");
     const existing = this.inFlight.get(key);
@@ -119,10 +143,10 @@ export class InternalAiService {
     const result = running.result.then(
       (output) => {
         const answer = output.trim();
-        if (!answer) throw new Error(`${provider.label} returned an empty response.`);
+        if (!answer) throw new InternalAiProviderError(`${provider.label} returned an empty response.`);
         return answer;
       },
-      (error: unknown) => { throw new Error(`${provider.label}: ${error instanceof Error ? error.message : String(error)}`); },
+      (error: unknown) => { throw new InternalAiProviderError(`${provider.label}: ${error instanceof Error ? error.message : String(error)}`); },
     ).finally(() => {
       this.running.delete(running);
       this.inFlight.delete(key);
@@ -148,17 +172,17 @@ export class InternalAiService {
     for (const running of this.running) running.cancel();
   }
 
-  /** A chosen CLI is used or the request fails: a diff never goes to a vendor the user didn't pick. */
-  private resolve(providerId: string | undefined) {
+  /** Resolve an explicit choice, or use the first installed built-in CLI when there is no choice. */
+  private resolve(providerId: string | undefined, role = "Default") {
     const capable = this.providers.list().filter((provider) => provider.oneShot);
     const candidates = capable.filter((provider) => !this.disabled.has(provider.id));
-    if (providerId && this.disabled.has(providerId)) throw new Error("The Default CLI is turned off in AI providers. Choose another in Settings.");
-    if (!candidates.length) throw new Error("Every CLI that runs built-in AI actions is turned off. Turn one on in Settings › AI providers.");
+    if (providerId && this.disabled.has(providerId)) throw new InternalAiProviderError(`The ${role} CLI is turned off in AI providers. Choose another in Settings.`);
+    if (!candidates.length) throw new InternalAiProviderError("Every CLI that runs built-in AI actions is turned off. Turn one on in Settings › AI providers.");
     if (providerId) {
       const provider = candidates.find((item) => item.id === providerId);
-      if (!provider?.oneShot) throw new Error("The Default CLI can't run built-in AI actions. Choose another in Settings.");
+      if (!provider?.oneShot) throw new InternalAiProviderError(`The ${role} CLI can't run built-in AI actions. Choose another in Settings.`);
       const executable = this.findExecutable(provider.executable);
-      if (!executable) throw new Error(`${provider.label} isn't installed. Choose another Default CLI in Settings.`);
+      if (!executable) throw new InternalAiProviderError(`${provider.label} isn't installed. Choose another ${role} CLI in Settings.`);
       return { provider, executable, oneShot: provider.oneShot };
     }
     // Nobody chose, so only a built-in CLI may be picked: an extension's gets a prompt when the person names it.
@@ -167,8 +191,8 @@ export class InternalAiService {
       const executable = this.findExecutable(provider.executable);
       if (executable && provider.oneShot) return { provider, executable, oneShot: provider.oneShot };
     }
-    if (!automatic.length) throw new Error("Choose a Default CLI in Settings to use built-in AI actions.");
-    throw new Error(`Install ${automatic.map((provider) => provider.label).join(" or ")} to use built-in AI actions.`);
+    if (!automatic.length) throw new InternalAiProviderError("Choose a Default CLI in Settings to use built-in AI actions.");
+    throw new InternalAiProviderError(`Install ${automatic.map((provider) => provider.label).join(" or ")} to use built-in AI actions.`);
   }
 
   /** Counts a send, or refuses it. Failed runs count too: a loop retrying a failure still spends tokens. */

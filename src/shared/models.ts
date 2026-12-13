@@ -139,6 +139,7 @@ export interface Preferences {
   showPullRequests: boolean;
   /** Agent harnesses (by provider id) turned off in Settings: left out of the session launcher and the Default CLI. */
   disabledAgentProviders: string[];
+  fallbackAgentProviderId?: string;
 }
 
 export interface PersistedState {
@@ -793,7 +794,7 @@ export interface WorkbenchApi {
     /** Ignored paths, folded to their top folder, to dim in the file tree. */
     ignored: (root: string) => Promise<string[]>;
     /** Describes the pending changes with a CLI (`providerId`, else the first one installed). Spends the user's tokens. */
-    generateCommitMessage: (root: string, providerId?: string, stagedOnly?: boolean) => Promise<string>;
+    generateCommitMessage: (root: string, providerId?: string, stagedOnly?: boolean, fallbackProviderId?: string) => Promise<string>;
   };
   pty: {
     create: (options: PtyCreateOptions) => Promise<string>;
@@ -819,7 +820,7 @@ export interface WorkbenchApi {
     input: (sessionId: string, data: string) => void;
     resize: (sessionId: string, cols: number, rows: number) => void;
     sendPrompt: (sessionId: string, request: AgentPromptRequest) => Promise<AgentDeliveryResult>;
-    generateTitle: (draft: string, providerId?: string) => Promise<string | null>;
+    generateTitle: (draft: string, providerId?: string, fallbackProviderId?: string) => Promise<{ title: string | null; providerFailed?: true }>;
     interrupt: (sessionId: string) => void;
     terminate: (sessionId: string) => void;
     onEvent: (listener: (event: AgentSessionEvent) => void) => () => void;

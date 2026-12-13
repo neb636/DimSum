@@ -11,6 +11,10 @@ if (process.argv[2] === "exec" || process.argv[2] === "-p") {
   process.stdin.setEncoding("utf8");
   for await (const chunk of process.stdin) input += chunk;
   appendFileSync(process.env.COMPOSER_QA_ONE_SHOTS, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), prompt: input }) + "\n");
+  if (process.argv[2] === "-p" && input.includes("QA CLAUDE LIMIT")) {
+    process.stderr.write("Plan usage limit reached.\n");
+    process.exit(1);
+  }
   if (input.startsWith("Write a short title for an agent session")) {
     const draft = JSON.parse(input.split("\n").at(-1));
     await new Promise((resolve) => setTimeout(resolve, draft.includes("SLOW TITLE") ? 4_000 : 1_600));

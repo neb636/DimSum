@@ -9,34 +9,54 @@ import { ChevronDownIcon, LockIcon, PullRequestIcon, SparkIcon } from "../../ui/
 import { SettingsCard, SettingsRow } from "./settings-ui";
 import { relistWorkspaceExtensions } from "../../extensions/workspace-extensions";
 import { useDefaultCli } from "./default-cli";
+import type { AgentProviderInfo } from "../../../shared/models";
+
+function CliSelect({ label, agents, selected, onChange, allowNone }: {
+  label: string;
+  agents: AgentProviderInfo[];
+  selected?: string;
+  onChange: (id: string | undefined) => void;
+  allowNone?: boolean;
+}) {
+  const options = agents.map((agent) => ({ ...agent, key: `cli:${agent.id}` }));
+  const none = { key: "none", id: undefined, label: "None", available: true };
+  return <Select className="settings-select" placeholder={selected ? "Unavailable CLI" : "No CLI installed"}
+    selectedKey={selected ? `cli:${selected}` : allowNone ? none.key : null}
+    onSelectionChange={(key) => { if (key !== null) onChange(options.find((option) => option.key === key)?.id); }}>
+    <Label className="visually-hidden">{label}</Label>
+    <AriaButton className="select-trigger"><SelectValue /><ChevronDownIcon size={14} /></AriaButton>
+    <Popover className="wb-popover">
+      <ListBox items={allowNone ? [none, ...options] : options}>
+        {(option) => <ListBoxItem id={option.key} textValue={option.label} isDisabled={!option.available}>
+          <div><span>{option.label}</span>{!option.available && <small>Not installed</small>}</div>
+        </ListBoxItem>}
+      </ListBox>
+    </Popover>
+  </Select>;
+}
 
 export function GeneralSettings() {
   useContributions();
   const [storageNotice, setStorageNotice] = useState("");
   const { agents, current } = useDefaultCli();
-  const { automaticallyNameSessions, showPullRequests } = usePreferences();
+  const { automaticallyNameSessions, fallbackAgentProviderId, showPullRequests } = usePreferences();
   const setDefaultAgentProvider = useWorkbenchStore((state) => state.setDefaultAgentProvider);
   // Settings are app-wide; a workspace extension's section shows while its workspace is the active one.
   const activeWorkspaceId = useWorkbenchStore((state) => state.activeWorkspaceId ?? state.workspaces[0]?.id);
   return <div className="settings-stack general-settings">
     <SettingsCard title="Built-in AI" description="Runs built-in AI actions, such as writing commit messages. Agent sessions are chosen when you start them." icon={<SparkIcon size={16} />}>
       <SettingsRow label="Default CLI">
-      <Select className="settings-select" placeholder="No CLI installed" selectedKey={current?.id ?? null} onSelectionChange={(key) => { if (key !== null) setDefaultAgentProvider(String(key)); }}>
-        <Label className="visually-hidden">Default CLI</Label>
-        <AriaButton className="select-trigger"><SelectValue /><ChevronDownIcon size={14} /></AriaButton>
-        <Popover className="wb-popover">
-          <ListBox items={agents}>
-            {(agent) => <ListBoxItem id={agent.id} textValue={agent.label} isDisabled={!agent.available}>
-              <div><span>{agent.label}</span>{!agent.available && <small>Not installed</small>}</div>
-            </ListBoxItem>}
-          </ListBox>
-        </Popover>
-      </Select>
+        <CliSelect label="Default CLI" agents={agents} selected={current?.id} onChange={(id) => { if (id) setDefaultAgentProvider(id); }} />
+      </SettingsRow>
+      <SettingsRow label="Fallback CLI" help="Receives the same request if the Default CLI fails, for example when you hit a plan limit.">
+        <CliSelect label="Fallback CLI" agents={agents.filter((agent) => agent.id !== current?.id)}
+          selected={fallbackAgentProviderId === current?.id ? undefined : fallbackAgentProviderId}
+          onChange={(id) => updatePreferences({ fallbackAgentProviderId: id })} allowNone />
       </SettingsRow>
       <Switch className="settings-switch-row" isSelected={automaticallyNameSessions} onChange={(enabled) => updatePreferences({ automaticallyNameSessions: enabled })}>
         <span className="settings-row-copy">
           <span className="settings-row-label">Automatically name sessions</span>
-          <span className="settings-row-help">Sends text from the first prompt to the Default CLI, which may differ from the session harness.</span>
+          <span className="settings-row-help">Uses text from the first prompt. Built-in AI may use a different CLI from the session harness.</span>
         </span>
         <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
       </Switch>

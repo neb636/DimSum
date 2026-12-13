@@ -14,7 +14,7 @@ DimSum's small switches, in the layers described in `README.md`. Today it holds 
 
 ## Session titles
 
-The person can turn **Automatically name sessions** off or on in **Settings → General → Built-in AI**. DimSum uses the Default CLI to name a new session from its first submitted composer draft. This is a profile preference controlled in the app.
+In **Settings → General → Built-in AI**, the person can choose a **Default CLI** and an optional **Fallback CLI** for tasks such as session naming and commit-message generation. The fallback receives the same request once if the default CLI fails. **Automatically name sessions** controls whether DimSum generates a title from a new session's first submitted composer draft. These are profile preferences controlled in the app.
 
 ## AI providers
 

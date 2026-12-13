@@ -301,7 +301,12 @@ export const useWorkbenchStore = create<WorkbenchStore>((set, get) => ({
       }),
     })),
   updateLayout: (patch) => set((state) => ({ layout: { ...state.layout, ...patch } })),
-  setDefaultAgentProvider: (providerId) => set({ defaultAgentProviderId: providerId }),
+  setDefaultAgentProvider: (providerId) => set((state) => ({
+    defaultAgentProviderId: providerId,
+    ...(state.preferences?.fallbackAgentProviderId === providerId
+      ? { preferences: { ...state.preferences, fallbackAgentProviderId: undefined } }
+      : {}),
+  })),
   rememberAgentProvider: (workspaceId, providerId) =>
     set((state) => {
       const repository = repositoryOf(state.workspaces, state.workspaces.find((workspace) => workspace.id === workspaceId));

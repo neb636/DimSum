@@ -7,7 +7,8 @@ Open Settings with the button at the bottom of the left sidebar. It fills the wi
 The General section groups its settings into **Built-in AI**, **Pull requests**, **Storage and trust** and **AI usage**.
 
 - **Default CLI** runs DimSum’s built-in AI actions, including writing commit messages and naming sessions. You choose the agent session’s harness separately. Harnesses turned off in [AI providers](#ai-providers) aren't offered.
-- **Automatically name sessions** is on by default. DimSum uses the Default CLI to generate a short title from up to 8,000 characters of the first submitted composer draft. The title request excludes attachments and instructions added by the composer. Turning this off keeps the first-line excerpt for new sessions.
+- **Fallback CLI** defaults to **None**. Choose another CLI to retry built-in AI requests once when the default CLI fails, for example when it hits a plan limit. The fallback receives the same text or repository changes. Extension package reviews use the reviewer you select for each review.
+- **Automatically name sessions** is on by default. Built-in AI generates a short title from up to 8,000 characters of the first submitted composer draft. The title request excludes attachments and instructions added by the composer. If the CLI fails and no fallback succeeds, DimSum keeps the first-line excerpt and shows a brief in-app notice. Turning automatic naming off keeps the first-line excerpt for new sessions.
 - **Show pull requests** is on by default. DimSum asks GitHub, through the GitHub CLI (`gh`), for the pull request of each checkout shown in the sidebar, names worktrees after it, and links it from the Source control panel. Turn it off and DimSum never runs `gh`. See [Pull requests](/guide/source-control#pull-requests).
 - **Remove attachments for closed views**: deletes attachment copies that belong to views you have closed. Attachments for open views are kept so their conversations still work.
 - **Reset workspace execution trust**: forgets which workspaces you trusted. See [Workspace trust](/guide/trust).
@@ -19,7 +20,7 @@ Extensions can add their own groups to this section.
 
 Lists every coding harness DimSum supports (Claude Code, Codex, GitHub Copilot CLI and OpenCode), each marked **Ready** when DimSum found its CLI or **Not installed** with how to fix that.
 
-Turn a harness off with its switch to leave it out of the new-session launcher and out of the **Default CLI** list. All harnesses are on by default. A saved conversation still resumes in the harness it ran in, even when that harness is turned off.
+Turn a harness off with its switch to leave it out of the new-session launcher and the Built-in AI CLI choices. All harnesses are on by default. A saved conversation still resumes in the harness it ran in, even when that harness is turned off.
 
 **Add a CLI…** connects an agent CLI that isn't in the list, as an extension that one of your agents builds. See [Connect another agent CLI](/extend/agent-cli). Once it is turned on, it is listed here as well, with an **Extension** tag.
 

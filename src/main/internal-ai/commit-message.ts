@@ -46,20 +46,20 @@ export class CommitMessages {
     private readonly ai: { run: (request: InternalAiRequest) => Promise<string> },
   ) {}
 
-  /** One at a time per folder and CLI, decided before reading: files changing meanwhile would make it a different request. */
-  generate(root: string, providerId?: string, stagedOnly = false): Promise<string> {
-    const key = JSON.stringify([root, providerId ?? null, stagedOnly]);
+  /** Share requests for the same folder, staged mode and CLI choices before reading the diff. */
+  generate(root: string, providerId?: string, stagedOnly = false, fallbackProviderId?: string): Promise<string> {
+    const key = JSON.stringify([root, providerId, stagedOnly, fallbackProviderId]);
     const existing = this.active.get(key);
     if (existing) return existing;
-    const result = this.create(root, providerId, stagedOnly).finally(() => this.active.delete(key));
+    const result = this.create(root, stagedOnly, { providerId, fallbackProviderId }).finally(() => this.active.delete(key));
     this.active.set(key, result);
     return result;
   }
 
-  private async create(root: string, providerId: string | undefined, stagedOnly: boolean): Promise<string> {
+  private async create(root: string, stagedOnly: boolean, choices: Pick<InternalAiRequest, "providerId" | "fallbackProviderId">): Promise<string> {
     const changes = await this.sourceControl.pendingChanges(root, stagedOnly);
     if (!changes.summary.trim()) throw new Error("There are no changes to describe.");
-    const message = cleanCommitMessage(await this.ai.run({ purpose: "commit-message", providerId, prompt: commitMessagePrompt(changes) }));
+    const message = cleanCommitMessage(await this.ai.run({ purpose: "commit-message", ...choices, prompt: commitMessagePrompt(changes) }));
     if (!message) throw new Error("The CLI didn't return a commit message.");
     return message;
   }

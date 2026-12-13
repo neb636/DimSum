@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { getPreferences } from "../../state/preferences";
-import { chosenDefaultCli } from "../settings/default-cli";
+import { enabledCliChoice } from "../settings/default-cli";
 import type { AgentDeliveryResult, AgentModelSettings, AgentPromptRequest, AgentViewState, PromptAttachment } from "../../../shared/models";
 import { resumeRequest, savedConversation } from "../../../shared/agent-conversations";
 import { attachmentsPrompt, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from "../../../shared/prompt-attachments";
@@ -11,6 +11,7 @@ import { sessionTitleDraft } from "../../../shared/session-title";
 import type { AssembledPrompt } from "../../core/prompt-assembler";
 import { createId } from "../../core/id";
 import { errorMessage } from "../../core/errors";
+import { showNotification } from "../../core/notifications";
 import { services } from "../../core/services";
 import { closeAgentRuntime, isUnusedConversation, markAgentPrompted, startAgentRuntime, untilSubmittable, useAgentRuntimes, type AgentRuntime } from "../../core/agent-runtimes";
 import { useWorkbenchStore } from "../../state/workbench-store";
@@ -224,20 +225,34 @@ function titleFromPrompt(draft: string): string {
   return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
 }
 
+let lastTitleFailureNotice = -Infinity;
+
 function nameSession(target: ComposerTarget, controller: AgentRuntime["controller"], { fallback, draft }: FirstTitle): void {
   const runtime = useAgentRuntimes.getState().sessions[target.viewId];
   if (runtime?.controller !== controller || !stateFor(target)?.autoTitle) return;
   const store = useWorkbenchStore.getState();
   store.renameView(current(target).workspaceId, target.viewId, fallback);
   patchView(target, { autoTitle: false });
-  if (!draft || runtime.settings === undefined || !getPreferences().automaticallyNameSessions) return;
-  void window.workbench.agent.generateTitle(draft, chosenDefaultCli(store.defaultAgentProviderId, getPreferences().disabledAgentProviders)).then((title) => {
-    if (!title || !getPreferences().automaticallyNameSessions || useAgentRuntimes.getState().sessions[target.viewId]?.controller !== controller) return;
+  const { automaticallyNameSessions, disabledAgentProviders, fallbackAgentProviderId } = getPreferences();
+  if (!draft || runtime.settings === undefined || !automaticallyNameSessions) return;
+  const primary = enabledCliChoice(store.defaultAgentProviderId, disabledAgentProviders);
+  const fallbackCli = enabledCliChoice(fallbackAgentProviderId, disabledAgentProviders);
+  void window.workbench.agent.generateTitle(draft, primary, fallbackCli).then(({ title, providerFailed }) => {
+    if (!getPreferences().automaticallyNameSessions || useAgentRuntimes.getState().sessions[target.viewId]?.controller !== controller) return;
     const { workspaceId, viewId } = current(target);
     const latest = useWorkbenchStore.getState();
     const view = latest.workspaces.find((item) => item.id === workspaceId)?.views.find((item) => item.id === viewId);
-    if (view?.title === fallback) latest.renameView(workspaceId, viewId, title);
-  }).catch(() => { /* Keep the excerpt if Built-in AI is unavailable. */ });
+    if (view?.title !== fallback) return;
+    if (title) {
+      latest.renameView(workspaceId, viewId, title);
+    } else if (providerFailed && performance.now() - lastTitleFailureNotice >= 60_000) {
+      lastTitleFailureNotice = performance.now();
+      showNotification({
+        title: "Built-in AI couldn’t name the session",
+        body: "The session kept its prompt excerpt. Check your CLI choices under Settings → General → Built-in AI.",
+      });
+    }
+  }).catch(() => { /* Keep the excerpt if the request couldn't reach Built-in AI. */ });
 }
 
 /** After the CLI takes a prompt: menus reset, the view is titled, and the composer clears unless edited meanwhile. */
