@@ -24,7 +24,16 @@ export interface InstalledPackage<Manifest extends PackageManifest = PackageMani
    * after the package was turned off (a session that is still running keeps what it started with).
    */
   logic?: LogicSandbox;
+  /** Where the person allowed its program to be, for a kind that runs one. */
+  program?: string;
+  /** To call when the program isn't there any more: DimSum looks again, and asks the person again. */
+  moved: () => void;
+  /** To call when the package gave no usable answers: it isn't used for anything new until it is turned on again. */
+  stopped: (reason: string) => void;
 }
+
+/** Where a package's program is. `missing`: it isn't installed, which is no reason to ask the person again. */
+export type ProgramPlace = { path: string } | { path?: undefined; finding: PackageFinding; missing: boolean };
 
 /**
  * What one sort of package may contain and how it is judged and run. Kinds are app code: a package names one and can't
@@ -46,10 +55,12 @@ export interface ExtensionKind<Manifest extends PackageManifest = PackageManifes
   functions?(manifest: Manifest): string[];
   /** The kind's own checks, once the files and the manifest are in order. `folder` is the package's name. */
   check?(snapshot: PackageSnapshot, manifest: Manifest, folder: string): PackageFinding[];
-  approval(manifest: Manifest): ApprovalSummary;
+  /**
+   * The program it runs, looked up now: it isn't part of the package, so it is looked up at every look. The person's
+   * answer is for the place it was found at.
+   */
+  program?(manifest: Manifest): ProgramPlace;
+  approval(manifest: Manifest, program?: string): ApprovalSummary;
   /** Makes the package work, and returns what undoes it. */
   activate(installed: InstalledPackage<Manifest>): { dispose(): void } | Promise<{ dispose(): void }>;
 }
-
-/** The kinds this build has. None yet: the agent CLI is the first, with milestone 3 of plans/generated-extensions. */
-export const EXTENSION_KINDS: readonly ExtensionKind[] = [];

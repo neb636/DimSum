@@ -79,6 +79,20 @@ export interface AgentProviderAdapter {
   /** The mark of a provider the window has none of its own for. */
   icon?: AgentProviderIcon;
   executable: string;
+  /**
+   * Finds the program to run, for an adapter with rules of its own about that: undefined when it isn't installed. Throws,
+   * saying why, when the one that is there must not run. Without it, `executable` is looked up.
+   */
+  locate?: () => string | undefined;
+  /** What the person should know before they start a session, such as a CLI version nobody has tested. */
+  note?: () => string | undefined;
+  /** False when the CLI has no list of conversations to pick one from. One saved with its id can still be resumed. */
+  resumePicker?: boolean;
+  /**
+   * For an adapter that keeps something for each session: the adapter one session uses, from its launch until `close`,
+   * which runs once the CLI has exited or the session was closed.
+   */
+  openSession?: () => { adapter: AgentProviderAdapter; close: () => void };
   args: (resume?: AgentResume) => string[];
   /** Launch arguments naming a new conversation, for CLIs that accept an id: it can then be resumed exactly. */
   conversationArgs?: (id: string) => string[];
@@ -125,6 +139,8 @@ export interface AgentProviderAdapter {
   /** True while the CLI's window title says it is still starting up. */
   startupBusy?: (title: string) => boolean;
   submit: (request: AgentPromptRequest) => AgentSubmission;
+  /** What the CLI shows in place of a long paste, with "${number}" for digits. Read for extensions' providers only. */
+  pasteMarker?: string;
   /** The mode the footer shows: "plan" or the CLI's own name for another mode ("default" when it shows none). */
   mode?: (screen: ScreenObservation) => string;
   enterPlan?: ModeSwitch;

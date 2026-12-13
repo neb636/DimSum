@@ -24,6 +24,7 @@ export function AiProvidersSettings() {
           <div className="provider-copy">
             <span className="provider-name">{harness.label}{harness.source === "extension" && <ExtensionTag />}</span>
             <span className="provider-help">{harness.available ? `${harness.vendor}. ${enabled ? "Offered when you start a session." : "Turned off: not offered for new sessions."}` : harness.reason ?? "Its CLI was not found on this computer."}</span>
+            {harness.available && harness.note && <span className="provider-help">{harness.note}</span>}
           </div>
           <span className={`provider-status ${harness.available ? "is-ready" : "is-missing"}`}><span className="provider-status-dot" aria-hidden="true" />{harness.available ? "Ready" : "Not installed"}</span>
           <Switch className="provider-switch" aria-label={`Use ${harness.label}`} isSelected={enabled} onChange={(value) => setEnabled(harness.id, value)}>

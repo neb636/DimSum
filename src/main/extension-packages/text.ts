@@ -23,6 +23,11 @@ export function forDialog(text: string, limit = 200): string {
   return shown.length > limit ? `${shown.slice(0, limit - 1)}…` : shown;
 }
 
+/** Text a package's logic made, without what can't be seen; line breaks and tabs become spaces. */
+export function withoutHidden(text: string): string {
+  return [...text].map((character) => (/[\t\n]/.test(character) ? " " : hiddenCharacter(character) ? "" : character)).join("");
+}
+
 /** Letters that look like Latin ones, after accents are gone and case is folded. Digits fold to the letter they pass for. */
 const LOOKALIKES: Record<string, string> = {
   а: "a", в: "b", с: "c", ԁ: "d", е: "e", һ: "h", і: "l", ӏ: "l", ј: "j", к: "k", м: "m", н: "h", о: "o", р: "p", ѕ: "s", т: "t", ц: "u", ѵ: "v", ԝ: "w", х: "x", у: "y",

@@ -12,7 +12,8 @@ import type { AgentProviderRegistry } from "./agent-provider-registry";
 import type { AgentLifecycleChannel, LifecycleEndpoint } from "./agent-lifecycle-channel";
 import type { AgentTurns } from "./agent-turns";
 import { AgentModelCatalogue } from "./agent-model-catalogue";
-import { executablePath } from "./executables";
+import { echoOnScreen, questionOnScreen, QUESTION_STOPS, UNKNOWN_MODE } from "./agent-delivery-rules";
+import { providerProgram } from "./executables";
 import { spawnTerminal, type ListedSession } from "./pty-manager";
 import { endProcessTree } from "./processes";
 import { footer, isProtocolInput } from "./providers/cli-screen";
@@ -24,6 +25,13 @@ interface Session {
   owner: WebContents;
   /** The adapter it started with, for as long as it runs, whatever happens to the provider meanwhile. */
   provider: AgentProviderAdapter;
+  /**
+   * The provider comes from an extension: DimSum then checks every delivery itself (`agent-delivery-rules.ts`). Decided
+   * by how the adapter got into the registry, never by the adapter.
+   */
+  guarded: boolean;
+  /** Lets go of what the adapter keeps for this session. Safe to call more than once. */
+  release: () => void;
   process: IPty;
   terminal: Terminal;
   serialize: SerializeAddon;
@@ -87,6 +95,8 @@ const MODE_CYCLE_ATTEMPTS = 5;
 /** How long a menu step has to show on screen. */
 const MENU_STEP_MS = 2000;
 const INTERRUPT_REPEAT_MS = 100;
+/** How long what was typed may take to show in an extension's CLI. */
+const ECHO_MS = 1500;
 /** A CLI draws a question at once; still working this long after reporting one, something else answered it. */
 const QUESTION_DRAWN_MS = 1000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -118,12 +128,14 @@ export class AgentSessionManager {
 
   discover(): AgentProviderInfo[] {
     return this.providers.list().map((provider) => {
-      const available = Boolean(executablePath(provider.executable));
+      const { program, problem } = providerProgram(provider);
+      const available = Boolean(program);
       const source = this.providers.sourceOf(provider);
-      return { id: provider.id, label: provider.label, source, vendor: provider.vendor, icon: provider.icon, capabilities: provider.capabilities, available, resume: true,
-        supportsInternalAi: Boolean(provider.oneShot), models: provider.modelArgs ? this.catalogue.modelsFor(provider) : undefined,
-        reason: available ? undefined : source === "extension" ? `Install ${provider.label}: DimSum can't find its command, ${provider.executable}.`
-          : `Install ${provider.label}, or configure its WORKBENCH executable path before starting the app.` };
+      const note = provider.note?.();
+      return { id: provider.id, label: provider.label, source, vendor: provider.vendor, icon: provider.icon, capabilities: provider.capabilities, available, resume: provider.resumePicker !== false,
+        supportsInternalAi: Boolean(provider.oneShot), models: provider.modelArgs ? this.catalogue.modelsFor(provider) : undefined, ...(note ? { note } : {}),
+        reason: available ? undefined : problem ?? (source === "extension" ? `Install ${provider.label}: DimSum can't find its command, ${provider.executable}.`
+          : `Install ${provider.label}, or configure its WORKBENCH executable path before starting the app.`) };
     });
   }
 
@@ -133,8 +145,8 @@ export class AgentSessionManager {
     if ([...this.sessions.values()].filter((s) => s.owner === owner).length >= 256) throw new Error("Close unused agent sessions before starting more.");
     const provider = this.providers.get(options.providerId);
     if (!provider) throw new Error("Unknown agent provider.");
-    const executable = executablePath(provider.executable);
-    if (!executable) throw new Error(`${provider.label} executable was not found. Install it or configure its executable path.`);
+    const { program: executable, problem } = providerProgram(provider);
+    if (!executable) throw new Error(problem ?? `${provider.label} executable was not found. Install it or configure its executable path.`);
     const args = provider.args(options.resume);
     let conversationId = options.resume?.kind === "id" ? options.resume.id : undefined;
     if (!options.resume && provider.conversationArgs) {
@@ -171,8 +183,9 @@ export class AgentSessionManager {
     let processInstance: IPty;
     try { processInstance = this.spawn(executable, launch, options.workspacePath, options.cols, options.rows, lifecycle?.env); }
     catch (error) { terminal.dispose(); lifecycle?.close(); throw error; }
+    const held = provider.openSession?.() ?? { adapter: provider, close: () => undefined };
     const session: Session = {
-      id: randomUUID(), viewId: options.viewId, cwd: options.workspacePath, owner, listeners: [], provider, process: processInstance, terminal, serialize,
+      id: randomUUID(), viewId: options.viewId, cwd: options.workspacePath, owner, listeners: [], provider: held.adapter, guarded: this.providers.sourceOf(provider) === "extension", release: held.close, process: processInstance, terminal, serialize,
       sequence: 0, interrupted: false, working: false, sending: false, disposed: false, inputWasEdited: false, unconfirmedEnter: false,
       lastOutputAt: Date.now(), settled: false, pendingData: "", createdAt: Date.now(), resized: false, title: "", conversationId,
       status: { lifecycle: "starting", activity: "unknown", canSubmit: false, inputState: "unavailable", reason: "Starting CLI…", rule: "startup", observedAt: Date.now(), completed: 0, started: 0, confirmedDeliveries: 0 },
@@ -181,7 +194,7 @@ export class AgentSessionManager {
     target.session = session;
     this.sessions.set(session.id, session);
     this.turns?.open(session.id, session.viewId, session.cwd, owner, (turn) => { if (!session.disposed) this.emit(session, { type: "turn", turn }); });
-    const reported = provider.reportedState;
+    const reported = session.provider.reportedState;
     if (reported) terminal.parser.registerOscHandler(reported.osc, (data) => {
       const state = reported.parse(data);
       if (state) session.reportedState = state;
@@ -210,6 +223,7 @@ export class AgentSessionManager {
       this.emitPending(session);
       if (session.working) { session.working = false; this.turns?.ended(session.id, "failed"); }
       session.lifecycle?.close();
+      session.release();
       session.status = { ...session.status, lifecycle: exitCode === 0 ? "exited" : "failed", activity: "unknown", canSubmit: false, inputState: "unavailable",
         reason: `CLI exited with code ${exitCode}.`, rule: "process.exit", observedAt: Date.now(), exitCode };
       this.emit(session, { type: "status", status: session.status });
@@ -248,11 +262,19 @@ export class AgentSessionManager {
       const plan = request.intent === "plan";
       // Planning needs a ready CLI even when it is already in Plan mode: a paste into a working turn would be left behind.
       if (plan && s.status.activity !== "ready") throw new Error("Wait until the CLI is ready before sending for planning.");
-      if (s.provider.mode && (s.provider.mode(this.observe(s)) === "plan") !== plan) {
+      const unasked = () => { if (s.guarded && questionOnScreen(this.observe(s))) throw new Error(QUESTION_STOPS); };
+      // First, because a question often hides the footer the mode is read from.
+      unasked();
+      const mode = s.provider.mode?.(this.observe(s));
+      if (s.guarded && mode === UNKNOWN_MODE) throw new Error("The CLI's mode can't be read right now. Use the terminal.");
+      if (mode !== undefined && (mode === "plan") !== plan) {
         if (s.status.activity !== "ready") throw new Error(plan ? "Wait until the CLI is ready before sending for planning." : "Wait until the CLI finishes before leaving Plan mode.");
         stage = "mode";
         await this.switchMode(s, plan);
       }
+      // Again right before the paste: a CLI may act on pasted characters while it shows a menu.
+      unasked();
+      const before = this.observe(s).lines;
       stage = "paste";
       // The paste is an edit: a dim pasted-text marker must read as the draft, not as a placeholder.
       s.inputWasEdited = true;
@@ -273,6 +295,7 @@ export class AgentSessionManager {
       }
       await snapshot;
       if (s.disposed) throw new Error("Session was closed.");
+      if (s.guarded) await this.confirmTyped(s, request.prompt, before, () => s.status.inputState === "draft");
       stage = "enter";
       s.submittedAtEnter = s.submitted;
       s.process.write("\r");
@@ -303,6 +326,28 @@ export class AgentSessionManager {
       // A failed mode switch stops before the prompt is pasted: nothing was sent, though the CLI's mode may have moved.
       return { outcome: stage === "none" || stage === "mode" ? "not-sent" : "uncertain", stage, message: error instanceof Error ? error.message : String(error) };
     } finally { s.sending = false; s.pasted = undefined; }
+  }
+
+  /**
+   * The last look before Enter in an extension's CLI: what DimSum typed shows near the cursor, nothing around it asks a
+   * question, and the CLI's input holds it. Returns right after that look, so nothing is drawn in between. Throws when
+   * Enter must not be pressed.
+   */
+  private async confirmTyped(s: Session, text: string, before: readonly string[], holds: (screen: ScreenObservation) => boolean): Promise<void> {
+    const deadline = Date.now() + ECHO_MS;
+    for (;;) {
+      await this.flush(s);
+      this.detect(s);
+      const screen = this.observe(s);
+      const echo = echoOnScreen(screen, text, before, s.provider.pasteMarker);
+      const question = questionOnScreen(screen, echo);
+      if (echo && !question && s.status.lifecycle === "alive" && s.status.activity !== "waiting-for-input" && holds(screen)) return;
+      // Until the text has been drawn whole, its own words can look like a question.
+      if (Date.now() >= deadline || s.status.lifecycle !== "alive") throw new Error(question
+        ? "The CLI seems to be asking something, so Enter wasn't pressed. What was typed may be in its input: inspect the terminal."
+        : "What was typed doesn't show in the CLI's input, so Enter wasn't pressed. Inspect the terminal before sending again.");
+      await sleep(50);
+    }
   }
 
   input(id: string, data: string, owner: WebContents): void {
@@ -356,6 +401,7 @@ export class AgentSessionManager {
     s.listeners.forEach((listener) => listener.dispose());
     s.terminal.dispose();
     s.lifecycle?.close();
+    s.release();
     this.turns?.close(id);
     if (s.status.lifecycle === "exited" || s.status.lifecycle === "failed") return Promise.resolve();
     const ended = endProcessTree(s.process.pid, () => s.process.kill(), graceMs).finally(() => this.ending.delete(ended));
@@ -398,15 +444,21 @@ export class AgentSessionManager {
     const strategy = plan ? s.provider.enterPlan : typeof leave === "function" ? leave(s.homeMode) : leave;
     const mode = () => s.provider.mode!(this.observe(s));
     const unsafe = (value: string) => s.provider.isUnsafeMode?.(value) ?? false;
+    // An extension's CLI doesn't go back to an unsafe mode, not even to one it was started in.
+    const home = s.guarded && s.homeMode !== undefined && unsafe(s.homeMode) ? undefined : s.homeMode;
     const arrived = () => {
       const current = mode();
       if (plan) return current === "plan";
-      return current !== "plan" && (s.homeMode ? current === s.homeMode : !unsafe(current));
+      return current !== "plan" && (home ? current === home : !unsafe(current));
     };
+    // A key that changes the mode can also answer a question ("yes, and don't ask again").
+    const unasked = () => { if (s.guarded && questionOnScreen(this.observe(s))) throw new Error(QUESTION_STOPS); };
     const failed = plan ? "Plan mode could not be confirmed. The prompt was not sent; inspect the terminal before retrying."
       : "Could not leave Plan mode. The prompt was not sent; switch to Code in the terminal, or send for planning.";
     if (!strategy) throw new Error(failed);
+    unasked();
     if ("command" in strategy) {
+      const before = this.observe(s).lines;
       s.inputWasEdited = true;
       s.process.write(strategy.command);
       // Let the slash picker take the command, and check it is the command in the editor before Enter selects it.
@@ -414,6 +466,7 @@ export class AgentSessionManager {
       if (s.provider.commandTyped && !s.provider.commandTyped(this.observe(s), strategy.command)) {
         throw new Error("The Plan command could not be confirmed in the native editor. Inspect the terminal before retrying.");
       }
+      if (s.guarded) await this.confirmTyped(s, strategy.command, before, (screen) => Boolean(s.provider.commandTyped?.(screen, strategy.command)));
       s.process.write("\r");
       s.inputWasEdited = false;
       // The footer can redraw late: look again after a quiet moment instead of sending the command twice.
@@ -435,6 +488,7 @@ export class AgentSessionManager {
       if (!await this.waitFor(s, arrived, 10_000)) throw new Error(failed);
     } else {
       for (let attempt = 0; attempt < MODE_CYCLE_ATTEMPTS && !arrived(); attempt++) {
+        unasked();
         const before = footer(this.observe(s));
         s.process.write(strategy.cycle);
         await this.waitFor(s, () => footer(this.observe(s)) !== before, 4000);
@@ -442,7 +496,10 @@ export class AgentSessionManager {
         if (s.status.lifecycle !== "alive" || s.status.activity === "waiting-for-input") throw new Error(failed);
       }
       // Out of Plan in a safe mode, even if not the one it started in, is good enough to send.
-      if (!arrived() && (plan || mode() === "plan" || unsafe(mode()))) throw new Error(failed);
+      if (!arrived() && (plan || mode() === "plan" || unsafe(mode()))) {
+        const current = mode();
+        throw new Error(s.guarded && current !== UNKNOWN_MODE && unsafe(current) ? `The CLI is now in its "${current}" mode, which may skip its questions. The prompt was not sent; change the mode in the terminal.` : failed);
+      }
     }
     await this.settle(s, COMMAND_SETTLE_MS);
     await this.flush(s);

@@ -10,7 +10,7 @@ import { packageFolders } from "../extensions/catalog";
 import { writeExtensionStatus } from "../extensions/status";
 import { handle } from "../ipc";
 import { askAboutPackage, unreviewedPackagesAllowed } from "./approval";
-import { EXTENSION_KINDS, type ExtensionKind } from "./kinds";
+import type { ExtensionKind } from "./kinds";
 import { bundleLogic } from "./logic";
 import { parseManifest, type PackageManifest } from "./manifest";
 import { Receipts } from "./receipts";
@@ -29,6 +29,8 @@ interface PackageRecord {
   /** The version in the folder, when it passed the checks and isn't the approved one. */
   candidate?: CheckedPackage;
   approved?: CheckedPackage;
+  /** What the person allowed last, with its program's place: the approved version, or one whose program has moved since. */
+  allowed?: { checked: CheckedPackage; program?: string };
 }
 interface RunningPackage { digest: string; dispose: () => void }
 
@@ -41,13 +43,13 @@ const KNOWN_FILES = new Set([PACKAGE_MANIFEST_FILE, "NOTES.md"]);
  */
 export class ExtensionPackages {
   /** The kinds this run knows. QA adds its own here from inside the main process; nothing else can reach it. */
-  readonly kinds = new Map<string, ExtensionKind>(EXTENSION_KINDS.map((kind) => [kind.id, kind]));
+  readonly kinds: Map<string, ExtensionKind>;
   private readonly store: PackageStore;
   private readonly receipts: Receipts;
   private readonly records = new Map<string, PackageRecord>();
   private readonly running = new Map<string, RunningPackage>();
-  /** The version of each package that failed to start: it isn't tried again until it changes or is turned off and on. */
-  private readonly failed = new Map<string, { digest: string; error: string }>();
+  /** The version of each package that failed to start, or `stopped` working: it isn't tried again until it changes or is turned off and on. */
+  private readonly failed = new Map<string, { digest: string; error: string; stopped?: boolean }>();
   /** The versions that passed, by folder and digest: the approved one and the folder's are checked once while the app runs. */
   private readonly passed = new Map<string, Map<string, CheckedPackage>>();
   /** The version in each folder that was refused. It is judged again once it changes: logic that hangs takes seconds. */
@@ -58,7 +60,8 @@ export class ExtensionPackages {
   private queued?: Promise<void>;
   private announced = "[]";
 
-  constructor(private readonly options: { folder: () => string; seal: Seal; reservedNames: () => string[] }) {
+  constructor(private readonly options: { folder: () => string; seal: Seal; reservedNames: () => string[]; kinds: readonly ExtensionKind[] }) {
+    this.kinds = new Map(options.kinds.map((kind) => [kind.id, kind]));
     this.store = new PackageStore(options.folder);
     this.receipts = new Receipts(options.folder, options.seal);
   }
@@ -103,13 +106,15 @@ export class ExtensionPackages {
     const candidate = record?.candidate;
     if (!record || !candidate) throw new Error("There is no checked version of this extension to allow.");
     if (!unreviewedPackagesAllowed()) throw new Error("This extension needs a review first, which this version of DimSum can't do yet.");
-    const { approved } = record;
-    const before = approved && approved.kind.id === candidate.kind.id ? approved.kind.approval(approved.manifest) : undefined;
-    if (!await askAboutPackage(candidate.manifest.name, candidate.digest, candidate.kind.approval(candidate.manifest), before)) return false;
+    const place = candidate.kind.program?.(candidate.manifest);
+    if (place && place.path === undefined) throw new Error(place.finding.message);
+    const { allowed } = record;
+    const before = allowed && allowed.checked.kind.id === candidate.kind.id ? allowed.checked.kind.approval(allowed.checked.manifest, allowed.program) : undefined;
+    if (!await askAboutPackage(candidate.manifest.name, candidate.digest, candidate.kind.approval(candidate.manifest, place?.path), before, allowed && allowed.checked.digest !== candidate.digest)) return false;
     await this.exclusively(async () => {
       // The folder may have changed meanwhile, and its copy with it.
       await this.store.put(folder, candidate.snapshot);
-      await this.receipts.write({ version: 1, package: folder, digest: candidate.digest, kind: candidate.kind.id, rules: candidate.kind.rules, approvedAt: new Date().toISOString() });
+      await this.receipts.write({ version: 1, package: folder, digest: candidate.digest, kind: candidate.kind.id, rules: candidate.kind.rules, ...(place ? { program: place.path } : {}), approvedAt: new Date().toISOString() });
     });
     await this.refresh();
     return true;
@@ -166,7 +171,7 @@ export class ExtensionPackages {
 
   private async lookAt(folder: string, off: ReadonlySet<string> | undefined, approvedOnly: boolean): Promise<PackageRecord> {
     const id = `user:${folder}`;
-    let { approved, problem } = await this.approvedVersion(folder);
+    let { approved, problem, allowed } = await this.approvedVersion(folder);
     let candidate: CheckedPackage | undefined;
     let findings: PackageFinding[] = [];
     let title: string | undefined;
@@ -176,23 +181,25 @@ export class ExtensionPackages {
       else if (source) ({ findings, title } = source);
       if (candidate && !approved) {
         // The folder may hold the approved version itself, whose lost or altered copy was just put back.
-        ({ approved, problem } = await this.approvedVersion(folder));
+        ({ approved, problem, allowed } = await this.approvedVersion(folder));
         if (approved?.digest === candidate.digest) candidate = undefined;
       }
+      // Its program moved. The person can allow the new place whatever the folder holds now.
+      if (!approved && allowed && !candidate && allowed.checked.kind.program?.(allowed.checked.manifest).path !== undefined) candidate = allowed.checked;
       await this.tidy(folder, [approved?.digest, candidate?.digest]);
     }
     // While settings.json can't be read, what runs goes on and nothing new starts.
     const on = off ? !off.has(id) : this.running.has(folder);
-    await this.apply(folder, approved, on);
+    await this.apply(folder, approved, on, allowed?.program);
     const failure = this.failed.get(folder);
-    const next: PackageListing["next"] = findings.length ? "draft" : !candidate ? undefined : unreviewedPackagesAllowed() ? "waiting-for-approval" : "needs-review";
+    const next: PackageListing["next"] = findings.length && !candidate ? "draft" : !candidate ? undefined : unreviewedPackagesAllowed() ? "waiting-for-approval" : "needs-review";
     const state: PackageState = !approved ? next ?? "draft"
       : !unreviewedPackagesAllowed() ? "needs-review"
-      : !on ? "off" : this.running.has(folder) ? "on" : "failed";
+      : !on ? "off" : this.running.has(folder) ? "on" : failure?.stopped ? "stopped" : "failed";
     const shown = approved ?? candidate;
-    const error = approved ? state === "failed" ? failure?.error : undefined : problem;
+    const error = approved ? state === "failed" || state === "stopped" ? failure?.error : undefined : problem;
     return {
-      approved, candidate,
+      approved, candidate, allowed,
       listing: {
         id, folder, title: shown?.manifest.name ?? title ?? folder, state, findings,
         ...(shown ? { kind: shown.kind.label } : {}), ...(shown?.manifest.icon ? { icon: shown.manifest.icon } : {}),
@@ -201,8 +208,8 @@ export class ExtensionPackages {
     };
   }
 
-  /** The version the person approved, if its receipt and its copy both still count. */
-  private async approvedVersion(folder: string): Promise<{ approved?: CheckedPackage; problem?: string }> {
+  /** The version the person approved, if its receipt and its copy both still count, and its program is where it was. */
+  private async approvedVersion(folder: string): Promise<{ approved?: CheckedPackage; problem?: string; allowed?: PackageRecord["allowed"] }> {
     const receipt = await this.receipts.read(folder);
     if (!receipt) return {};
     const snapshot = await this.store.get(folder, receipt.digest);
@@ -211,7 +218,11 @@ export class ExtensionPackages {
     // An update of the app may judge it by stricter rules than it was approved under.
     if (!result.ok) return { problem: `The approved version no longer passes the checks: ${result.findings[0]?.message ?? "unknown"}` };
     if (result.checked.kind.id !== receipt.kind || result.checked.kind.rules !== receipt.rules) return { problem: "This version of DimSum has newer rules for this kind of extension, so it has to be approved again." };
-    return { approved: result.checked };
+    const allowed = { checked: result.checked, ...(receipt.program ? { program: receipt.program } : {}) };
+    const place = result.checked.kind.program?.(result.checked.manifest);
+    // Not installed now is no change: it can't run, and may come back to where it was.
+    if (!place || (place.path === undefined ? place.missing && receipt.program : place.path === receipt.program)) return { approved: result.checked, allowed };
+    return { allowed, problem: place.path === undefined ? place.finding.message : `Its program is now ${place.path}. You allowed ${receipt.program ?? "none"}.` };
   }
 
   /** The version in the folder: undefined when it is the approved one. Once it passes, its copy is in the store. */
@@ -224,6 +235,9 @@ export class ExtensionPackages {
     const refused = this.refused.get(folder);
     if (refused?.digest === read.snapshot.digest) return refused.result;
     const result = await this.check(folder, read.snapshot);
+    // Where its program is has nothing to do with the version: that is looked up again every time.
+    const place = result.ok ? result.checked.kind.program?.(result.checked.manifest) : undefined;
+    if (result.ok && place && place.path === undefined) return { ok: false, findings: [place.finding], title: result.checked.manifest.name };
     if (result.ok) await this.store.put(folder, read.snapshot);
     else this.refused.set(folder, { digest: read.snapshot.digest, result });
     return result;
@@ -267,7 +281,7 @@ export class ExtensionPackages {
   }
 
   /** Makes what runs match what is approved and turned on. The only place a package is ever started. */
-  private async apply(folder: string, approved: CheckedPackage | undefined, on: boolean): Promise<void> {
+  private async apply(folder: string, approved: CheckedPackage | undefined, on: boolean, program: string | undefined): Promise<void> {
     const running = this.running.get(folder);
     const wanted = on && approved && unreviewedPackagesAllowed() ? approved : undefined;
     if (running && running.digest !== wanted?.digest) this.stop(folder);
@@ -277,8 +291,20 @@ export class ExtensionPackages {
     let logic: LogicSandbox | undefined;
     try {
       logic = wanted.code === undefined ? undefined : await LogicSandbox.load(wanted.code);
-      const active = await wanted.kind.activate({ folder, digest: wanted.digest, manifest: wanted.manifest, ...(logic ? { logic } : {}) });
-      this.running.set(folder, { digest: wanted.digest, dispose: () => active.dispose() });
+      // Only this start may speak for the package: a session of an earlier one can still be running.
+      const started: RunningPackage = { digest: wanted.digest, dispose: () => undefined };
+      const active = await wanted.kind.activate({
+        folder, digest: wanted.digest, manifest: wanted.manifest, ...(logic ? { logic } : {}), ...(program ? { program } : {}),
+        moved: () => { void this.refresh(); },
+        stopped: (error) => {
+          if (this.running.get(folder) !== started) return;
+          this.stop(folder);
+          this.failed.set(folder, { digest: wanted.digest, error, stopped: true });
+          void this.refresh();
+        },
+      });
+      started.dispose = () => active.dispose();
+      this.running.set(folder, started);
     } catch (error) {
       logic?.dispose();
       this.failed.set(folder, { digest: wanted.digest, error: error instanceof Error ? error.message : String(error) });

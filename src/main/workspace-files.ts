@@ -66,6 +66,11 @@ export class WorkspaceRoots {
     for (const absolute of absolutes) this.files.add(path.resolve(absolute));
   }
 
+  /** Every workspace folder open now. */
+  list(): string[] {
+    return [...this.roots];
+  }
+
   /** True when `relative` names a granted file directly inside `root`. */
   isGrantedFile(root: string, relative: string): boolean {
     if (!root || path.isAbsolute(relative) || relative.includes("/") || relative.includes(path.sep)) return false;

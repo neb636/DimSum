@@ -37,7 +37,12 @@ export class AgentProviderRegistry {
     };
   }
 
-  /** Runs after a provider was added or removed. Returns unsubscribe. */
+  /** Something a provider says about itself is different now, such as its note. */
+  refreshed(provider: AgentProviderAdapter): void {
+    if (this.get(provider.id) === provider) this.changed();
+  }
+
+  /** Runs after a provider was added or removed, or says something else about itself. Returns unsubscribe. */
   onChange(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };

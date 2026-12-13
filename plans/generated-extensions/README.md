@@ -1,6 +1,6 @@
 # Generated extensions, starting with agent CLIs
 
-Status: in progress, 2026-12-13. Milestones 1 and 2 are built. No kind of package ships yet, and a normal build turns none on.
+Status: in progress, 2026-12-13. Milestones 1 to 3 are built. The agent CLI kind ships, and a normal build still turns no package on.
 
 A person names a CLI that DimSum doesn't support. An agent builds the integration, DimSum checks it, independent AI
 reviewers try to break it, and the person approves it. Only then can a session start in it. The result is a global
@@ -133,7 +133,7 @@ package can't describe itself.
 | On / Off | On: yes | The switch |
 | Changed since review | The approved copy still runs | The new version passes |
 | Needs a new review | No | A DimSum update raised the review rules for this kind, and the package is reviewed again |
-| Stopped | Its sessions continue as plain terminals | The logic failed repeatedly, and the package is fixed |
+| Stopped | Its sessions continue as plain terminals | The logic failed repeatedly. A new version, the switch off and on, or a restart of the app tries again. |
 
 The folder's `.status.json` reports the state and its findings, so the agent can read them, as it does for page
 extensions today.
@@ -162,9 +162,10 @@ interface ExtensionKind<Manifest> {
 **The app decides how strict the gate is, from the capabilities, never from what the package claims.** A package that
 runs a program or has logic goes through all five steps. Plain data needs only the checks and an approval.
 
-This is the whole shape. Milestone 2 built the part it uses (`kinds/index.ts`): `rules`, the version of the kind's rules;
-`files` as one pattern, with the size limits shared by every kind; `modules` that logic may import; `functions` it must
-export; `check`, `approval` and `activate`. The rest joins with the milestone that reads it.
+This is the whole shape. Milestones 2 and 3 built the part they use (`kinds/index.ts`): `rules`, the version of the kind's
+rules; `files` as one pattern, with the size limits shared by every kind; `modules` that logic may import; `functions` it
+must export; `check`; `program`, which finds the program a package runs, so that its place goes into the approval and the
+receipt; `approval` and `activate`. The rest joins with the milestone that reads it.
 
 How the next two kinds would fit, to show the seam holds. Neither is part of this plan's work:
 
@@ -251,14 +252,24 @@ edit after approval never runs, and a receipt copied to another package or alter
 
 ### 3. The agent CLI kind
 
-- `kinds/agent-provider/`: the manifest schema, the argument rules, and the adapter that turns a package into an
-  `AgentProviderAdapter`.
+**Built in PR #154.**
+
+- `kinds/agent-provider/`: the manifest schema, the argument rules (**P6**), the programs (**P5**), the notes (**P8**), and
+  the adapter that turns a package into an `AgentProviderAdapter`.
 - The stricter delivery rules in `AgentSessionManager`, for adapters marked as coming from a package
-  ([provider-api.md](provider-api.md#what-dimsum-enforces-while-a-package-runs)).
-- `src/sdk/agent-provider.ts`: the logic's types and a few pure helpers.
+  ([provider-api.md](provider-api.md#what-dimsum-enforces-while-a-package-runs)). The rules themselves are plain functions
+  over a screen, in `src/main/agent-delivery-rules.ts`.
+- `src/sdk/agent-provider.ts`: the logic's types and a few pure helpers. Their source is bundled into every package, so a
+  change to a helper's behaviour must raise the kind's `rules`.
+- The app's kinds are given to `ExtensionPackages` where the app is put together (`src/main/index.ts`), because this one
+  needs the provider registry and the open workspaces.
+- H12's note is shown. Its offer to record the new version waits for the recorder, in milestone 4.
 
 Done when the Copilot adapter, rewritten as a package in `scripts/fixtures/`, passes everything `qa:copilot` checks
 except what the first version leaves out. A hand-written adapter that already works is the best test of the contract.
+It is `scripts/fixtures/agent-cli-packages/pilotfish-cli`, under another name because P4 and P5 refuse Copilot's. It passes
+every check of `qa:copilot`. What it can't have is the `WORKBENCH_COPILOT_PATH` override: a package's program is only ever
+the one found on the `PATH`.
 
 ### 4. Evidence and tests
 

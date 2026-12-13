@@ -46,7 +46,7 @@ export function ExtensionRow({ item, icon, onProblem }: { item: InstalledExtensi
 }
 
 const PACKAGE_LABEL: Record<PackageListing["state"], string> = {
-  draft: "Draft", "needs-review": "Checked. Needs a review", "waiting-for-approval": "Waiting for you to allow it", on: "On", off: "Off", failed: "Failed",
+  draft: "Draft", "needs-review": "Checked. Needs a review", "waiting-for-approval": "Waiting for you to allow it", on: "On", off: "Off", failed: "Failed", stopped: "Stopped",
 };
 const NEXT_LABEL: Record<NonNullable<PackageListing["next"]>, string> = {
   draft: "The approved version is kept. The folder has a newer draft", "needs-review": "The approved version is kept. The newer one needs a review",
@@ -58,8 +58,8 @@ const findingText = ({ message, file, line }: PackageFinding) => `${file ? `${fi
 export function PackageRow({ item, icon, onProblem }: { item: PackageListing; icon?: ReactNode; onProblem: (problem: string) => void }) {
   const Mark = useMemo(() => item.icon && providerMark(item.icon), [item.icon]);
   const waiting = item.state === "waiting-for-approval" || item.next === "waiting-for-approval";
-  const approved = item.state === "on" || item.state === "off" || item.state === "failed";
-  const look = item.state === "on" ? "active" : item.state === "failed" ? "failed" : waiting ? "waiting" : item.state;
+  const approved = item.state === "on" || item.state === "off" || item.state === "failed" || item.state === "stopped";
+  const look = item.state === "on" ? "active" : item.state === "failed" || item.state === "stopped" ? "failed" : waiting ? "waiting" : item.state;
   return <li className="extension-row">
     {Mark ? <Mark size={15} /> : icon}
     <div className="extension-row-copy">
@@ -67,6 +67,7 @@ export function PackageRow({ item, icon, onProblem }: { item: PackageListing; ic
       <small className={`extension-state is-${look}`}>{[item.kind, PACKAGE_LABEL[item.state], `${EXTENSIONS_DIR}/${item.folder}`].filter(Boolean).join(" · ")}</small>
       {item.next && <small>{NEXT_LABEL[item.next]}.</small>}
       {!waiting && (item.state === "needs-review" || item.next === "needs-review") && <small>This version of {APP_NAME} can't do that review yet, so the extension can't be turned on.</small>}
+      {item.state === "stopped" && <small>It gave no usable answers, so {APP_NAME} stopped using it. Sessions still running in it go on in the terminal. Turn it off and on to try again.</small>}
       {item.error && <pre className="extension-error-text" role="alert">{item.error}</pre>}
       {item.findings.length > 0 && <ul className="extension-findings" aria-label={`What to fix in ${item.title}`}>{item.findings.map((finding, index) => <li key={index}>{findingText(finding)}</li>)}</ul>}
     </div>

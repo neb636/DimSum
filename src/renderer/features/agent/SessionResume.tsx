@@ -34,6 +34,7 @@ export function SessionResume({ workspaceId, viewId, location, providerId, provi
     </dl>
     {missing && <p className="launcher-note" role="status">{missingProviderReason(providerId)}</p>}
     {provider && !provider.available && <p className="launcher-note">{provider.reason}</p>}
+    {provider?.available && provider.note && <p className="launcher-note" role="status">{provider.note}</p>}
     {resumeError && <p role="alert" className="agent-error">{resumeError}</p>}
     <div className="launcher-actions">
       <Button isDisabled={launching} onPress={() => void services.commands.execute("agent.session.forget", target)}>Start new session</Button>

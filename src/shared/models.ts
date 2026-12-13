@@ -237,7 +237,10 @@ export interface AgentProviderInfo {
   icon?: AgentProviderIcon;
   available: boolean;
   reason?: string;
+  /** Whether the CLI can show its conversations to pick one from. One saved with its id resumes without that. */
   resume: boolean;
+  /** What the person should know before starting a session, such as a CLI version the extension wasn't tested with. */
+  note?: string;
   /** Whether the CLI can run built-in AI actions through InternalAiService. */
   supportsInternalAi: boolean;
   capabilities?: { planning: boolean };

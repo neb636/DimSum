@@ -41,7 +41,8 @@ an argument that skips them.
 
 ## Reading the screen
 
-You get the visible lines, the cursor, `cursorCellDim`, `inputWasEdited` and `bracketedPaste`. Work in this order:
+You get the visible lines, the cursor, `cursorCellDim`, `inputWasEdited` and `bracketedPaste`. `editorAt` and `lastLine` from
+`@dimsum/sdk/agent-provider` do the common part. Work in this order:
 
 1. **Find the input editor from the cursor.** Start at the cursor's row and look for the CLI's own frame: its prompt mark,
    its border, its footer. Don't search the whole screen for the prompt mark. The transcript can contain one.
@@ -68,6 +69,8 @@ Each of these comes from a real CLI. Check yours against all of them.
 | The footer changes after the first Esc, to "press esc again" | Recognize both texts as working |
 | The editor is drawn before startup questions | Set `startup.settleMs`, and use `startupBusy` if the title shows it |
 | The CLI is signed out, but still shows its editor | Look for the sign-in line just above it |
+| The CLI works on and can't take a prompt meanwhile, although its editor is empty | Add `hold: true` to the answer |
+| The footer that names the mode is covered or cut off | `mode` answers `"unknown"`. Never guess the usual one: nothing is sent in an unknown mode. |
 | The CLI uses the alternate screen | Look for an argument that keeps it inline, or the output can't be scrolled |
 
 ## Arguments
@@ -83,7 +86,7 @@ Use these headings. The check looks for them, and reviewers compare what you wri
 
 ```md
 ## CLI            name, version, where its documentation is
-## Arguments      one line for each: what it does, and where the help says so
+## Arguments      one line for each, with the argument in `backticks`: what it does, and where the help says so
 ## Screen rules   one line for each rule: which recorded screen it comes from
 ## Not tested     what you couldn't record, and what happens then
 ## Answers        replies to earlier findings, if there were any

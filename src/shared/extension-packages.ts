@@ -14,9 +14,10 @@ export interface PackageFinding {
  * - needs-review: the checks pass, and the review that must follow doesn't exist in this build yet;
  * - waiting-for-approval: only the person's answer is missing;
  * - on, off: approved, and turned on or off;
- * - failed: approved and turned on, but it couldn't start.
+ * - failed: approved and turned on, but it couldn't start;
+ * - stopped: it ran, and gave no usable answers. Turning it off and on tries it again.
  */
-export const PACKAGE_STATES = ["draft", "needs-review", "waiting-for-approval", "on", "off", "failed"] as const;
+export const PACKAGE_STATES = ["draft", "needs-review", "waiting-for-approval", "on", "off", "failed", "stopped"] as const;
 export type PackageState = (typeof PACKAGE_STATES)[number];
 
 /** An extension package in `~/.dimsum/extensions/`, as the main process judges it. The window only shows it. */

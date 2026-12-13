@@ -26,8 +26,8 @@ export async function askPerson(options: { title: string; message: string; detai
 /** The first bytes of a digest, short enough to compare by eye. */
 export const shortDigest = (digest: string) => `${digest.slice(0, 4)} ${digest.slice(4, 8)}`;
 
-/** Asks whether this version of a package may run. `previous` is the approved version it replaces. */
-export function askAboutPackage(name: string, digest: string, summary: ApprovalSummary, previous?: ApprovalSummary): Promise<boolean> {
+/** Asks whether this version of a package may run. `previous` is what was allowed before: another version, or this one with its program elsewhere. */
+export function askAboutPackage(name: string, digest: string, summary: ApprovalSummary, previous?: ApprovalSummary, newVersion = Boolean(previous)): Promise<boolean> {
   const facts = summary.facts.map(({ label, value }) => {
     const before = previous?.facts.find((fact) => fact.label === label)?.value;
     const changed = previous && before !== value ? ` (${before === undefined ? "new" : `was: ${forDialog(before, 500)}`})` : "";
@@ -36,7 +36,7 @@ export function askAboutPackage(name: string, digest: string, summary: ApprovalS
   const dropped = previous?.facts.filter((fact) => !summary.facts.some(({ label }) => label === fact.label)).map(({ label }) => label) ?? [];
   return askPerson({
     title: "Allow extension?",
-    message: `Allow ${previous ? "the new version of " : ""}"${forDialog(name, 40)}" ${summary.question}?`,
+    message: `Allow ${newVersion ? "the new version of " : ""}"${forDialog(name, 40)}" ${summary.question}?`,
     detail: [
       [...facts, ...(dropped.length ? [`No longer stated: ${dropped.join(", ")}`] : []), "Review: none", `Version: ${shortDigest(digest)}`].join("\n"),
       summary.consequence,

@@ -12,6 +12,8 @@ const receiptSchema = z.strictObject({
   kind: z.string(),
   /** The version of the kind's rules it was judged by. */
   rules: z.number().int(),
+  /** Where its program was, for a kind that runs one. Anywhere else, the person is asked again. */
+  program: z.string().optional(),
   approvedAt: z.string(),
 });
 /** That the person approved one version of one package. Milestone 5 adds the review it needs before it can be turned on. */

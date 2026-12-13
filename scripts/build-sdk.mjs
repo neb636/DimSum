@@ -18,3 +18,6 @@ mkdirSync("dist-electron/sdk/reference", { recursive: true });
 for (const file of readdirSync("src/agent-reference").filter((name) => name.endsWith(".md"))) {
   copyFileSync(`src/agent-reference/${file}`, `dist-electron/sdk/reference/${file}`);
 }
+// What an agent CLI package's logic imports: main bundles this source into it (src/main/extension-packages/kinds/agent-provider).
+// Beside main's own code, so it is sealed in the packaged app's archive like the rest.
+copyFileSync("src/sdk/agent-provider.ts", "dist-electron/main/extension-packages/kinds/agent-provider/sdk.ts");

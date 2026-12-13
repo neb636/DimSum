@@ -516,6 +516,13 @@ person runs and are kept out of Git, so don't commit them. To type-check, run
 `npm install` and then `npm run typecheck` inside `.dimsum/`. That step is optional, because the app compiles the
 extension itself.
 
+## Packages
+
+A folder in `~/.dimsum/extensions/` with an `extension.json` is an extension *package*, not an extension as described
+here: DimSum checks it, runs its code in a sandbox and never in the app's page. The one kind so far connects an agent
+CLI that DimSum doesn't support, with types from `@dimsum/sdk/agent-provider`. The review such a package must pass
+doesn't exist yet, so this version of DimSum can't turn one on.
+
 ## Trust
 
 Workspace extensions run inside the app's own page, so they have the access the app has. The app runs them only after

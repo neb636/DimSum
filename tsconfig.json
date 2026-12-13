@@ -16,7 +16,7 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "types": ["vite/client"],
-    "paths": { "@dimsum/sdk": ["./src/sdk/index.ts"] }
+    "paths": { "@dimsum/sdk": ["./src/sdk/index.ts"], "@dimsum/sdk/agent-provider": ["./src/sdk/agent-provider.ts"] }
   },
-  "include": ["src/renderer", "src/shared", "src/sdk", "src/page-bridge", "vite.config.ts"]
+  "include": ["src/renderer", "src/shared", "src/sdk", "src/page-bridge", "scripts/fixtures/agent-cli-packages", "vite.config.ts"]
 }

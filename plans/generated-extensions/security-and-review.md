@@ -84,11 +84,14 @@ Automatic, run on every `dimsum extension check`. Any failure stops here.
 - Refused: shells, language runtimes, package runners, and programs whose job is to start or fetch something else (`sh`,
   `node`, `python`, `npx`, `env`, `sudo`, `ssh`, `open`, `osascript`, `curl` and so on). Also the four built-in harnesses.
 - Refused: a file that other users can change, or one inside a workspace, a temporary folder or `~/.dimsum`.
-- The dialog shows the full path, and a new location asks again (H8).
+- Judged are the place it was found, the file a link there points to, and that file's name. So `acme` can't be a link to
+  `sh`. What a script inside it starts isn't known.
+- The dialog shows the full path, the receipt holds it, and a new location asks again (H8).
 
 ### Arguments
 
-- Only lists, only the known placeholders, each in its own place.
+- Only lists, only the known placeholders, each in its own place. All lists of a launch are judged joined, as the CLI gets
+  them, so an option in one and its value in the next are seen together.
 - Refused in any spelling: arguments that skip permissions, sandboxing or trust, such as `--dangerously-*`, `--yolo`,
   `--bypass-*`, `--no-sandbox`, `--trust-all*`, `--auto-approve` and `--allow-all*`, or values such as `never-ask`.
 - Allowed, but listed on their own in the approval dialog and judged under L2 and L4: anything that sets configuration, a

@@ -37,6 +37,7 @@ import { createAiUsage, registerAiUsage } from "./ai-usage";
 import { registerDimsum } from "./extensions";
 import { PageApprovals } from "./extensions/page-approvals";
 import { ExtensionPackages, extensionStoreFolder } from "./extension-packages";
+import { agentProviderKind } from "./extension-packages/kinds/agent-provider";
 import { Seal } from "./extension-packages/seal";
 import { registerQuickCommands } from "./quick-commands";
 import { registerSecrets } from "./secrets";
@@ -73,6 +74,7 @@ export const extensionPackages = new ExtensionPackages({
   folder: extensionStoreFolder, seal: approvalSeal,
   // The names of what ships with the app, and the first part of their ids, which is what people call them.
   reservedNames: () => [APP_NAME, ...agentProviders.list().filter((provider) => agentProviders.sourceOf(provider) === "builtin").flatMap((provider) => [provider.label, provider.id.split(".")[0]!])],
+  kinds: [agentProviderKind({ providers: agentProviders, workspaces: () => roots.list() })],
 });
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);

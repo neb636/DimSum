@@ -1,0 +1,15 @@
+{
+  "manifestVersion": 1,
+  "kind": "agent-provider",
+  "name": "Pitfall CLI",
+  "description": "A simulated agent CLI for QA. Its logic always says that a prompt can go.",
+  "logic": "provider.ts",
+  "provider": {
+    "id": "pitfall-cli.agent",
+    "vendor": "Reef Labs",
+    "executable": { "command": "pitfall", "version": ["--version"], "tested": ["2.0.0", "2.1.0"] },
+    "launch": { "base": ["chat", "--profile", "qa"], "readFolder": ["--add-dir", "${folder}"], "systemNote": ["--append-note", "${note}"] },
+    "input": { "interrupt": "escape", "interruptPresses": 2, "pasteMarker": "[Pasted ${number} lines]" },
+    "planning": { "enter": { "cycle": "shift+tab" }, "leave": { "cycle": "shift+tab" }, "unsafeModes": ["turbo"] }
+  }
+}

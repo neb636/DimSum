@@ -10,6 +10,7 @@ Quick facts:
 - After saving, read `.dimsum/extensions/<name>/.status.json`: `status` is `running`, `failed` (with `error` and `stack`), `waiting-for-trust`, `waiting-for-approval` or `disabled`. Don't write that file.
 - Workspace extensions run only after the person trusts the workspace in DimSum. If the status is `waiting-for-trust`, ask them to.
 - The person's own extensions (`$DIMSUM_HOME/extensions/`) run only as the version the person allowed, so after every save the status is `waiting-for-approval`. Ask them to press **Allow…** in Settings ▸ Extensions, or to turn on **Develop** there while you work on it: saves then run at once until DimSum closes. You can't do either for them.
+- A folder in `$DIMSUM_HOME/extensions/` with an `extension.json` is an extension package, a different thing: today only a description of an agent CLI. This version of DimSum checks packages but can't turn one on, so don't offer to build one.
 - To turn an extension off without deleting it, see `settings.md`.
 - An extension runs programs only through tasks declared in `.dimsum/tasks.json` (`ctx.tasks`), and development servers only as services declared there (`ctx.services`, or `<ctx.ui.LocalPreview service="dev">`); see `tasks.md`.
 - A command registered with `{ agents: true, args: <Standard Schema> }` can be run by agent sessions in the workspace: `dimsum command call <id> '<json>'` (see `tasks.md`). Its arguments are checked against `args`, and its result goes back as JSON. Treat what an agent sends as untrusted.
