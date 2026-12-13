@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir } from "node:fs/promises";
-import type { AgentProviderAdapter } from "../agent-provider";
+import type { AgentProviderRegistry } from "../agent-provider-registry";
 import { executablePath } from "../executables";
 
 const TIMEOUT_MS = 60_000;
@@ -46,7 +46,7 @@ export class InternalAiService {
   private closed = false;
 
   constructor(
-    private readonly providers: AgentProviderAdapter[],
+    private readonly providers: AgentProviderRegistry,
     private readonly workingDirectory: () => string,
     private readonly runner: OneShotRunner = runOneShot,
     private readonly now: () => number = Date.now,
@@ -96,7 +96,7 @@ export class InternalAiService {
 
   /** A chosen CLI is used or the request fails: a diff never goes to a vendor the user didn't pick. */
   private resolve(providerId: string | undefined) {
-    const capable = this.providers.filter((provider) => provider.oneShot);
+    const capable = this.providers.list().filter((provider) => provider.oneShot);
     const candidates = capable.filter((provider) => !this.disabled.has(provider.id));
     if (providerId && this.disabled.has(providerId)) throw new Error("The Default CLI is turned off in AI providers. Choose another in Settings.");
     if (!candidates.length) throw new Error("Every CLI that runs built-in AI actions is turned off. Turn one on in Settings › AI providers.");
@@ -107,11 +107,14 @@ export class InternalAiService {
       if (!executable) throw new Error(`${provider.label} isn't installed. Choose another Default CLI in Settings.`);
       return { provider, executable, oneShot: provider.oneShot };
     }
-    for (const provider of candidates) {
+    // Nobody chose, so only a built-in CLI may be picked: an extension's gets a prompt when the person names it.
+    const automatic = candidates.filter((provider) => this.providers.sourceOf(provider) === "builtin");
+    for (const provider of automatic) {
       const executable = this.findExecutable(provider.executable);
       if (executable && provider.oneShot) return { provider, executable, oneShot: provider.oneShot };
     }
-    throw new Error(`Install ${candidates.map((provider) => provider.label).join(" or ")} to use built-in AI actions.`);
+    if (!automatic.length) throw new Error("Choose a Default CLI in Settings to use built-in AI actions.");
+    throw new Error(`Install ${automatic.map((provider) => provider.label).join(" or ")} to use built-in AI actions.`);
   }
 
   /** Counts a send, or refuses it. Failed runs count too: a loop retrying a failure still spends tokens. */

@@ -1,4 +1,5 @@
-import type { AgentDetection, AgentModelListing, AgentProviderAdapter, AgentSubmission, ScreenObservation } from "../agent-provider";
+import type { AgentModelListing, AgentProviderAdapter, AgentSubmission } from "../agent-provider";
+import type { AgentDetection, ScreenObservation } from "../../shared/agent-screen";
 import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume } from "../../shared/models";
 import { pasteChunks } from "./cli-screen";
 
@@ -69,6 +70,7 @@ function detectCopilotScreen(screen: ScreenObservation): AgentDetection {
 export class CopilotAgentProvider implements AgentProviderAdapter {
   readonly id = "copilot.cli";
   readonly label = "GitHub Copilot CLI";
+  readonly vendor = "GitHub";
   readonly executable = process.env.WORKBENCH_COPILOT_PATH ?? "copilot";
   readonly interrupt = "\x03";
   readonly startupSettleMs = 1000;

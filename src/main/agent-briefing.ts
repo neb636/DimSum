@@ -1,4 +1,4 @@
-import type { AgentProviderAdapter } from "./agent-provider";
+import type { AgentProviderRegistry } from "./agent-provider-registry";
 import type { LaunchArgsContributor } from "./agent-session-manager";
 import { agentReferencePath } from "./dimsum-home";
 
@@ -15,10 +15,10 @@ function briefingNote(reference: string): string {
 }
 
 /** Points each new agent session at the agent reference, through its adapter's system note; nothing when the build has none. */
-export function agentBriefing(providers: AgentProviderAdapter[], reference = agentReferencePath()): LaunchArgsContributor {
+export function agentBriefing(providers: AgentProviderRegistry, reference = agentReferencePath()): LaunchArgsContributor {
   const note = reference ? briefingNote(reference) : undefined;
   return (providerId) => {
     if (!note) return [];
-    return providers.find((provider) => provider.id === providerId)?.systemNoteArgs?.(note) ?? [];
+    return providers.get(providerId)?.systemNoteArgs?.(note) ?? [];
   };
 }

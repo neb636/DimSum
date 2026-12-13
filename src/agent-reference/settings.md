@@ -10,6 +10,7 @@ DimSum's small switches, in the layers described in `README.md`. Today it holds 
 - Layers only add to the list. To turn an extension back on, remove its id from the file that lists it.
 - A `user:` id counts only in `$DIMSUM_HOME/settings.json`. A workspace extension can be turned off in any layer; use `.dimsum/settings.local.json` to turn it off just for this person.
 - Keep `"version": 1` and any other entries.
+- The person can do the same with the switches in **Settings → Extensions** or the Extensions side panel.
 
 ## Session titles
 

@@ -1,19 +1,5 @@
-import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume, AgentSessionStatus } from "../shared/models";
-
-export interface ScreenObservation {
-  lines: string[];
-  cursorLine: string;
-  cursorX: number;
-  cursorY: number;
-  cursorCellDim: boolean;
-  inputWasEdited: boolean;
-  bracketedPaste: boolean;
-  /** What the CLI last reported about itself through its own escape sequence, if its adapter reads one. */
-  reportedState?: "idle" | "working";
-  /** The prompt just pasted, until Enter goes: lets an adapter recognize a draft taller than the terminal. */
-  pasted?: string;
-}
-export type AgentDetection = Pick<AgentSessionStatus, "activity" | "canSubmit" | "inputState" | "reason" | "rule" | "queuedPrompt">;
+import type { AgentDetection, ScreenObservation } from "../shared/agent-screen";
+import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentProviderIcon, AgentResume } from "../shared/models";
 
 export interface AgentSubmission {
   /** The bracketed paste as separate writes (markers and small pieces of the body). */
@@ -88,6 +74,10 @@ export interface AgentLifecycle {
 export interface AgentProviderAdapter {
   id: string;
   label: string;
+  /** Who makes the CLI, as Settings names them. */
+  vendor: string;
+  /** The mark of a provider the window has none of its own for. */
+  icon?: AgentProviderIcon;
   executable: string;
   args: (resume?: AgentResume) => string[];
   /** Launch arguments naming a new conversation, for CLIs that accept an id: it can then be resumed exactly. */

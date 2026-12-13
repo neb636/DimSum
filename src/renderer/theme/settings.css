@@ -326,7 +326,7 @@
 .provider-row .harness-art { transition: filter 200ms, opacity 200ms; }
 .provider-row:not([data-enabled]) .harness-art { opacity: 0.5; filter: grayscale(1); }
 .provider-copy { display: grid; flex: 1; gap: 3px; min-width: 0; }
-.provider-name { color: var(--wb-text-primary); font-size: var(--wb-font-size-md); font-weight: 600; line-height: 20px; }
+.provider-name { display: flex; align-items: center; gap: var(--wb-space-2); color: var(--wb-text-primary); font-size: var(--wb-font-size-md); font-weight: 600; line-height: 20px; }
 .provider-help { color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); line-height: 16px; }
 .provider-status {
   display: inline-flex;

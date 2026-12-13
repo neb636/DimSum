@@ -6,6 +6,7 @@ import { isFilesWorkspace } from "../../shared/files-workspace";
 import { AgentView } from "../features/agent/AgentView";
 import { AgentViewIcon } from "../features/agent/AgentViewIcon";
 import { ClaudeCodeMark, CodexMark, CopilotMark, OpenCodeMark } from "../features/agent/harness-marks";
+import { startAgentProviders } from "../features/agent/agent-providers";
 import { cliAgentProvider } from "../features/agent/cli-agent-provider";
 import { closeAgentRuntime } from "../core/agent-runtimes";
 import { closeTerminalRuntime } from "../core/terminal-runtimes";
@@ -107,11 +108,12 @@ const workbench = defineExtension({
       },
     });
 
-    services.sessions.register(cliAgentProvider("claude.cli", "Claude Code", "Anthropic", ClaudeCodeMark));
-    services.sessions.register(cliAgentProvider("codex.cli", "Codex", "OpenAI", CodexMark));
-    services.sessions.register(cliAgentProvider("copilot.cli", "GitHub Copilot CLI", "GitHub", CopilotMark));
-    services.sessions.register(cliAgentProvider("opencode.cli", "OpenCode", "Open source", OpenCodeMark));
+    services.sessions.register(cliAgentProvider("claude.cli", "Claude Code", ClaudeCodeMark));
+    services.sessions.register(cliAgentProvider("codex.cli", "Codex", CodexMark));
+    services.sessions.register(cliAgentProvider("copilot.cli", "GitHub Copilot CLI", CopilotMark));
+    services.sessions.register(cliAgentProvider("opencode.cli", "OpenCode", OpenCodeMark));
     services.sessions.register(localTerminalProvider);
+    startAgentProviders();
 
     ctx.panels.register({ id: "files", label: "Files", icon: FilesIcon, order: 20, component: FilesPanel });
     ctx.panels.register({ id: "source-control", label: "Source control", icon: BranchIcon, order: 30, component: SourceControlPanel, badge: SourceControlBadge });

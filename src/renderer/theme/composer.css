@@ -324,6 +324,11 @@
 .launcher-link { padding: 0; border: 0; background: none; color: var(--wb-text-primary); font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; outline: none; cursor: default; }
 .launcher-link[data-focus-visible] { border-radius: 3px; box-shadow: 0 0 0 3px var(--wb-focus-ring); }
 
+/* Beside (or under) the name of a harness that an extension adds. */
+.extension-tag { flex: none; padding: 0 6px; border-radius: var(--wb-radius-pill); background: var(--wb-bg-field); color: var(--wb-text-secondary); box-shadow: inset 0 0 0 0.5px var(--wb-border-strong); font-size: var(--wb-font-size-xs); font-weight: 500; line-height: 16px; }
+.harness-option .extension-tag { margin-top: -4px; }
+.launcher-harness { display: flex; align-items: center; gap: var(--wb-space-2); }
+
 /* A harness's mark on a plain tile with a grey outline, as thick as the launcher's selection outline. */
 .harness-art {
   display: grid;

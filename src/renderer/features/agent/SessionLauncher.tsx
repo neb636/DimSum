@@ -10,6 +10,8 @@ import { useWorkbenchStore } from "../../state/workbench-store";
 import { repositoryOf, suggestedBranch, worktreeFolderName, worktreeFolderPreview } from "../../../shared/workspace-tree";
 import { useWorktreeContainer } from "../worktrees/worktrees";
 import { openSettings } from "../settings/settings-dialog";
+import { missingProviderReason } from "./agent-providers";
+import { ExtensionTag } from "./ExtensionTag";
 import { HarnessArt } from "./HarnessArt";
 
 export function SessionLauncher({ workspace, state, providers, discovered, selected, busy, needsModel, error, onChange, onStart }: {
@@ -57,11 +59,13 @@ export function SessionLauncher({ workspace, state, providers, discovered, selec
         return <Radio key={p.id} value={p.id} isDisabled={!p.available || busy} className="harness-option" style={{ "--harness-stagger": index } as CSSProperties}>
           <HarnessArt mark={provider?.icon} size={34} />
           <span className="harness-name">{p.label}</span>
+          {p.source === "extension" && <ExtensionTag />}
         </Radio>;
       })}
     </RadioGroup>
     {!discovered && !error && <p className="launcher-note">Checking installed harnesses…</p>}
     {discovered && agents.length === 0 && <p className="launcher-note">Every harness is turned off. <AriaButton className="launcher-link" onPress={() => openSettings("ai-providers")}>Turn one on in AI providers</AriaButton></p>}
+    {discovered && selected && !providers.some((p) => p.id === selected) && <p className="launcher-note" role="status">{missingProviderReason(selected)} Choose another harness, or <AriaButton className="launcher-link" onPress={() => openSettings("extensions")}>open Extensions</AriaButton>.</p>}
     {agents.some((p) => !p.available) && <p className="launcher-note">{agents.find((p) => !p.available)?.reason}</p>}
     <dl className="launcher-fields">
       <dt>Run in</dt>

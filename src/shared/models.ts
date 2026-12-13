@@ -218,9 +218,23 @@ export interface AgentModelSettings {
   effort?: string;
 }
 
+/** Where a provider comes from: DimSum itself, or an extension, which can be turned off or removed at any time. */
+export type AgentProviderSource = "builtin" | "extension";
+
+/** A provider's mark as data: DimSum draws the shapes itself, so no image or SVG document is ever loaded for one. */
+export interface AgentProviderIcon {
+  viewBox: string;
+  paths: { d: string; fill: string }[];
+}
+
 export interface AgentProviderInfo {
   id: string;
   label: string;
+  source: AgentProviderSource;
+  /** Who makes the CLI. */
+  vendor: string;
+  /** Absent for the built-in providers, whose marks the window draws itself. */
+  icon?: AgentProviderIcon;
   available: boolean;
   reason?: string;
   resume: boolean;

@@ -41,7 +41,7 @@ Only `manifestVersion`, `kind`, `name`, `description`, `logic`, and in `provider
 | Field | Rules |
 | --- | --- |
 | `name`, `vendor`, `description` | Plain text, 40, 40 and 160 characters. A name that could be mistaken for a built-in harness is refused, after folding case, accents and look-alike letters. |
-| `provider.id` | The folder name, a dot, then `[a-z0-9-]+`. Never one of the built-in ids: a folder called `claude` would otherwise be able to claim `claude.cli`. |
+| `provider.id` | The folder name, a dot, then `[a-z0-9-]+`. Never one of the built-in ids: a folder called `claude` would otherwise be able to claim `claude.cli`. Nor `terminal.local`, the window's own terminal provider. The registry refuses an id in use, and the window leaves out one it uses itself. |
 | `executable.command` | A bare name, never a path or a shell string. See [Programs](security-and-review.md#programs). |
 | `launch.*` | Lists of arguments, at most 20 each, joined in a fixed order. There is no shell. |
 | `models.list` | Arguments for one run that must send nothing to a model. The output goes to `parseModels`, at most 1 MB. |
@@ -134,8 +134,8 @@ These hold whatever the logic answers and whatever the review missed. H1 to H6 p
 | **H6** | Leaving Plan never lands in a mode named in `unsafeModes`, or in one whose name suggests skipped permissions (`bypass`, `yolo`, `auto-approve`, `dangerous`). |
 | **H7** | Arguments are put together by DimSum from the approved manifest and checked again at every launch. |
 | **H8** | The program is found again at every launch. If it is now somewhere else, DimSum asks again. |
-| **H9** | A package's provider is never picked automatically, neither as the default harness nor as the Default CLI. Built-in harnesses are listed first. |
-| **H10** | The provider carries an **Extension** tag wherever it is named or chosen. |
+| **H9** | A package's provider is never picked automatically, neither as the default harness nor as the Default CLI. Built-in harnesses are listed first. The harness the person last chose in a workspace counts as their choice, so a new session there starts with it. Built in milestone 1. |
+| **H10** | The provider carries an **Extension** tag wherever it is named or chosen. Built in milestone 1 for the launcher, AI providers and saved conversations. |
 | **H11** | DimSum never writes the CLI's configuration or answers its trust question for a package. The CLI asks in the terminal. |
 | **H12** | A CLI version that wasn't tested still runs, with a note and an offer to record it again. CLIs update themselves often, and blocking each update would teach people to click through. |
 
@@ -148,7 +148,7 @@ So that nothing is forgotten, or added without a decision:
 
 | `AgentProviderAdapter` | In a package |
 | --- | --- |
-| `id`, `label`, `executable` | Manifest |
+| `id`, `label`, `vendor`, `icon`, `executable` | Manifest |
 | `args`, `conversationArgs`, `readFolderArgs`, `systemNoteArgs`, `modelArgs` | Manifest, `launch` |
 | `models`, `listModels` | Manifest, `models`, with `parseModels` |
 | `interrupt`, `interruptPresses`, `startupSettleMs` | Manifest. `settleMs` is at most 5,000. |

@@ -108,7 +108,17 @@ Status includes the detector rule, observation time, input-editor state, and rea
 
 Claude Code's adapter gives its hooks (`SessionStart`, `UserPromptSubmit`, `Pre/PostToolUse`, `PermissionRequest`, `Stop`, `StopFailure` and others) in `--settings` for that session only. Each hook is a `curl` to the channel that prints nothing and always exits 0, because hook output can enter the conversation and a failing hook can block it. Hooks from every settings source merge, so the person's own hooks still run. Claude Code applies only the last `--settings`, so the adapter's `mergeArgs` folds every inline `--settings` (the hooks, the AI usage status line) into one. Subagent tool events are ignored, since a background subagent can run after the turn ends. Mode switching still reads the footer.
 
-To add a harness, implement AgentProviderAdapter in main, register it at the composition root, and register its generic renderer provider. Do not add harness checks to AgentView or Workbench core. To add composer behavior, register a prompt menu, a prompt contributor, a send guard, or a widget in the `agent.composer.toolbar` slot.
+**Providers come and go.** `AgentProviderRegistry` (`main/agent-provider-registry.ts`) is the one list of agent providers. The built-in adapters are given to it at startup, come first and can't be removed; `add(adapter)` returns the function that removes it again, and an id in use is refused. The session manager, model catalogue, AI usage, agent briefing, internal AI and IPC ask the registry when they need a provider instead of keeping a list. A session holds the adapter it started with, so it keeps working after its provider goes. Nothing in the app adds a provider yet: extension packages will (`plans/generated-extensions/`).
+
+`AgentProviderInfo` tells the window a provider's `source` (`builtin` or `extension`, decided by how the adapter was registered), `vendor` and `icon` (plain shapes the window draws). `features/agent/agent-providers.ts` holds the window's one copy of the list, follows `onProvidersChanged`, and registers and removes the extension providers in `services.sessions`; the built-in ones register in `register-first-party.ts` with their own marks. An extension provider:
+
+- carries an **Extension** tag in the launcher, in AI providers and on a saved conversation;
+- is never picked for the person: not as the default harness, nor as the Default CLI, where `InternalAiService` enforces it. The harness the person last chose in a workspace still counts as their choice;
+- can be missing. A saved conversation then says so and opens Settings ▸ Extensions, a chosen harness that went isn't swapped for another, and a prompt written for that conversation is never sent elsewhere.
+
+The types an adapter's screen rules use (`ScreenObservation`, `AgentDetection`) are in `shared/agent-screen.ts`, so the SDK can export them.
+
+To add a built-in harness, implement AgentProviderAdapter in main, register it at the composition root, and register its generic renderer provider. Do not add harness checks to AgentView or Workbench core. To add composer behavior, register a prompt menu, a prompt contributor, a send guard, or a widget in the `agent.composer.toolbar` slot.
 
 ## SDK, extensions and layered configuration
 
@@ -179,7 +189,7 @@ Extensions live in two places:
 
 **Reloading.** A change under `.dimsum/` reloads that workspace's extensions. A build error keeps the version already running and shows the error in the Extensions panel.
 
-**Turning off.** The Extensions panel lists each extension's state and turns it off or on in `settings.json`: the `local` layer for a workspace extension, the `user` layer for a user one.
+**Turning off.** The Extensions panel and Settings ▸ Extensions (`features/extensions/`, sharing their rows) list each extension's state and turn it off or on in `settings.json`: the `local` layer for a workspace extension, the `user` layer for a user one.
 
 **Scaffolding.** It writes:
 
@@ -452,4 +462,4 @@ A `selection` target is text selected in a file tab (its location, text, and 1-b
 
 Folder search carries a relative directory scope through provider search options, with a local filesystem fallback for folders without a search provider. Terminal views persist an optional working directory and continue to acquire/dispose terminal controllers through the provider registry.
 
-Run `npm run qa:extensions` for the extension and layered-configuration checks: instruction migration into `.dimsum` files, trust, reload and build errors, worktree scoping, the `harness()` condition, send guards, turning an extension off, and scaffolding. It uses the simulated CLI. Run `npm run qa:send-selection` for the simulated-CLI checks of sending selected code to an existing and a new session. Run `npm run qa:context-menus` for the hidden Electron interaction checks against temporary workspaces. It requires no real agent CLI or model calls. `npm run qa:composer` remains the broader simulated-CLI regression suite. Finder/Explorer file-clipboard interoperability, persistent history, and undoing Trash are intentionally outside this release.
+Run `npm run qa:extensions` for the extension and layered-configuration checks: instruction migration into `.dimsum` files, trust, reload and build errors, worktree scoping, the `harness()` condition, send guards, turning an extension off, and scaffolding. It uses the simulated CLI. Run `npm run qa:send-selection` for the simulated-CLI checks of sending selected code to an existing and a new session. Run `npm run qa:context-menus` for the hidden Electron interaction checks against temporary workspaces. It requires no real agent CLI or model calls. Run `npm run qa:extension-packages` for agent providers that come and go and for Settings ▸ Extensions: it adds and removes a simulated provider while one of its sessions runs, from inside the main process (which only a debugger reaches, and the packaged app's fuses turn debuggers off). `npm run qa:composer` remains the broader simulated-CLI regression suite. Finder/Explorer file-clipboard interoperability, persistent history, and undoing Trash are intentionally outside this release.

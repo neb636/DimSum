@@ -14,7 +14,8 @@ import { errorMessage } from "../../core/errors";
 import { services } from "../../core/services";
 import { closeAgentRuntime, isUnusedConversation, markAgentPrompted, startAgentRuntime, untilSubmittable, useAgentRuntimes, type AgentRuntime } from "../../core/agent-runtimes";
 import { useWorkbenchStore } from "../../state/workbench-store";
-import { modelSettings, needsModelChoice, rememberAgentModels, workspaceHarness } from "./agent-models";
+import { agentProvidersReady, missingProviderReason } from "./agent-providers";
+import { modelSettings, needsModelChoice, workspaceHarness } from "./agent-models";
 import { confirmDestructive } from "../../ui/confirm";
 import { SendIcon } from "../../ui/icons";
 import { createElement } from "react";
@@ -275,7 +276,6 @@ function confirmLateDeliveries(): void {
 export function registerComposerContributions(): void {
   rememberConversations();
   confirmLateDeliveries();
-  window.workbench.agent.onProvidersChanged(rememberAgentModels);
   services.promptContributors.register({ id: "prompt-menus", contributions: (target) => {
     const selections = stateFor(target)?.promptSelections ?? {};
     return controlContributions(promptMenusFor(target), selections, harnessOf(target));
@@ -396,6 +396,9 @@ export function registerComposerContributions(): void {
     if (!workspace || !state?.draft?.trim() || composer?.launching || composer?.sending) return;
     // Sending from a conversation that's waiting to be reopened continues it.
     const reopen = reopening(target);
+    // Its provider is gone. The prompt belongs to that conversation, so it doesn't start another one elsewhere.
+    const saved = savedConversation(state);
+    if (saved && !reopen) { notSent(target.viewId, missingProviderReason(saved.providerId)); return; }
     const provider = reopen?.provider ?? services.sessions.get(providerId ?? state.providerId ?? "");
     if (provider?.kind !== "agent") { notSent(target.viewId, "Choose an available harness first."); return; }
     if (!reopen && needsModelChoice(provider.id, state.modelSettings?.[provider.id])) { notSent(target.viewId, "Choose a model first."); return; }
@@ -426,6 +429,8 @@ export function registerComposerContributions(): void {
   });
   // Reopens the saved conversation in its folder. Only a click, or being the view the app opens on, gets here.
   services.commands.register<ComposerTarget>("agent.session.resume", async (target) => {
+    // The view the app opens on can ask before the window knows which providers extensions add.
+    if (savedConversation(stateFor(target)) && !reopening(target)) await agentProvidersReady();
     const composer = useComposerState.getState().views[target.viewId];
     const reopen = reopening(target);
     if (!reopen || useAgentRuntimes.getState().sessions[target.viewId] || composer?.launching || composer?.sending) return;

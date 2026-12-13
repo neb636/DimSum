@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
-import type { AgentModelListing, AgentProviderAdapter, AgentSubmission, ScreenObservation } from "../agent-provider";
+import type { AgentModelListing, AgentProviderAdapter, AgentSubmission } from "../agent-provider";
+import type { ScreenObservation } from "../../shared/agent-screen";
 import { codexConversations, codexConversationTitles, codexHasConversations } from "./codex-conversations";
 import { codexPlanMode, detectCliScreen, pasteChunks } from "./cli-screen";
 import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume } from "../../shared/models";
@@ -17,6 +18,7 @@ function parseCodexModels(stdout: string): AgentModelChoice[] {
 export class CodexAgentProvider implements AgentProviderAdapter {
   readonly id = "codex.cli";
   readonly label = "Codex";
+  readonly vendor = "OpenAI";
   readonly executable = process.env.WORKBENCH_CODEX_PATH ?? "codex";
   readonly interrupt = "\u001b";
   readonly conversationTitles = codexConversationTitles;

@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItem, nativeTheme, shell
 import path from "node:path";
 import { promises as fs } from "node:fs";
 import { AgentModelCatalogue } from "./agent-model-catalogue";
+import { AgentProviderRegistry } from "./agent-provider-registry";
 import { AgentLifecycleChannel } from "./agent-lifecycle-channel";
 import { agentBriefing } from "./agent-briefing";
 import { AgentSessionManager } from "./agent-session-manager";
@@ -54,7 +55,12 @@ if (app.isPackaged) adoptLoginShellPath();
 
 const ptyManager = new PtyManager();
 const attachments = new PromptAttachments(() => path.join(app.getPath("userData"), "attachments"), (bytes) => imagePreview(bytes, THUMBNAIL_SIDE));
-const agentProviders = [new ClaudeAgentProvider(), new CodexAgentProvider(), new CopilotAgentProvider(), new OpenCodeAgentProvider()];
+/**
+ * Exported for QA, which adds a simulated provider from inside the main process (`npm run qa:extension-packages`). It
+ * opens nothing to a window, an agent or the environment, and the packaged app's fuses keep debuggers out of its main
+ * process (`scripts/harden-package.mjs`).
+ */
+export const agentProviders = new AgentProviderRegistry([new ClaudeAgentProvider(), new CodexAgentProvider(), new CopilotAgentProvider(), new OpenCodeAgentProvider()]);
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);
 // `dimsum` in agent sessions: answered once the tasks it reaches exist.
@@ -281,10 +287,12 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = await savedTheme();
   createWindow();
   void openFiles(commandLineFiles(process.argv));
-  agentModels.start(() => {
+  const announceProviders = () => {
     const providers = agentSessionManager.discover();
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send(IPC.agentProvidersChanged, providers);
-  });
+  };
+  agentProviders.onChange(announceProviders);
+  agentModels.start(announceProviders);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

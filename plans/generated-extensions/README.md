@@ -1,6 +1,6 @@
 # Generated extensions, starting with agent CLIs
 
-Status: proposed, 2026-12-13. Nothing here is built yet.
+Status: proposed, 2026-12-13. Milestone 1 is built; nothing can install a package yet.
 
 A person names a CLI that DimSum doesn't support. An agent builds the integration, DimSum checks it, independent AI
 reviewers try to break it, and the person approves it. Only then can a session start in it. The result is a global
@@ -43,8 +43,9 @@ The parts that matter here:
 - **The session manager does the risky work.** `AgentSessionManager` starts the process, pastes the prompt, waits until
   the CLI shows it as a draft, and presses Enter. It trusts the adapter's `detect` about whether the input is empty. If
   `detect` is wrong while the CLI asks "Allow this command?", Enter answers the question.
-- **The provider list is fixed.** `src/main/index.ts` builds one array and hands it to six consumers (session manager,
-  model catalogue, AI usage, agent briefing, internal AI, IPC). `register-first-party.ts` repeats the four in the window.
+- **The provider list was fixed** until milestone 1: one array in `src/main/index.ts`, handed to six consumers (session
+  manager, model catalogue, AI usage, agent briefing, internal AI, IPC), and repeated in the window by
+  `register-first-party.ts`. It is now `AgentProviderRegistry`, and the window registers only the built-in four itself.
 - **Reading screens is the hard part.** Placeholders that look like drafts, drafts taller than the terminal, transcripts
   that quote the prompt mark, and spinners that stop while text streams all need their own handling in the adapters.
 
@@ -208,6 +209,8 @@ Instructions for whoever builds a milestone:
   changes what they describe.
 
 ### 1. Providers can come and go
+
+**Built in PR #PRNUM.**
 
 No new power for extensions: the fixed list becomes a registry, and Settings gets its section.
 

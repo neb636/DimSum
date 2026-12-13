@@ -6,6 +6,8 @@ import { forgetAgentTurns, recordAgentTurn } from "./agent-turns";
 export interface AgentRuntime {
   controller: AgentSessionController;
   providerId: string;
+  /** The provider it started with: its name and mark stay, even when the provider goes while this runs. */
+  provider: AgentProvider;
   status?: AgentSessionStatus;
   seenCompletion?: number;
   /** The model and effort it was launched with (null: the CLI's defaults); undefined for a resumed conversation. */
@@ -30,9 +32,9 @@ export function startAgentRuntime(viewId: string, provider: AgentProvider, conte
   const promise = provider.create({ ...context, viewId }).then((controller) => {
     if ((generations.get(viewId) ?? 0) !== generation) { controller.terminate(); controller.dispose(); throw new Error("View was closed."); }
     const settings = context.resume ? undefined : context.settings ?? null;
-    useAgentRuntimes.setState((state) => ({ sessions: { ...state.sessions, [viewId]: { controller, providerId: provider.id, settings } } }));
+    useAgentRuntimes.setState((state) => ({ sessions: { ...state.sessions, [viewId]: { controller, providerId: provider.id, provider, settings } } }));
     const offState = controller.onStatus((status) => useAgentRuntimes.setState((state) => ({ sessions: {
-      ...state.sessions, [viewId]: { ...state.sessions[viewId], controller, providerId: provider.id, status },
+      ...state.sessions, [viewId]: { ...state.sessions[viewId], controller, providerId: provider.id, provider, status },
     } })));
     const offTurns = controller.onTurn(recordAgentTurn);
     offStatus.set(viewId, () => { offState(); offTurns(); });

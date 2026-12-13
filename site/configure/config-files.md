@@ -113,7 +113,7 @@ Small switches that layer the same way.
 - A **workspace extension** can be turned off in any of the three files. Use the local file to turn it off just for yourself.
 - **Your own extension** (`user:<name>`) runs in every workspace, so only `~/.dimsum/settings.json` turns it off. Listing it in a workspace's file has no effect.
 
-The Extensions panel writes the right file for you.
+The Extensions panel and **Settings ▸ Extensions** write the right file for you.
 
 ## tasks.json
 

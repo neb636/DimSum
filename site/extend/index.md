@@ -42,6 +42,8 @@ The Extensions panel in the right sidebar lists **Built in**, **Yours everywhere
 - **Reload extensions**;
 - create a **New workspace extension**. See [Your first extension](/extend/first-extension).
 
+[**Settings ▸ Extensions**](/configure/settings#extensions) shows the same lists with the same switches.
+
 ## When something goes wrong
 
 - If an extension's `activate` throws, nothing it registered stays behind, and the panel shows the error.

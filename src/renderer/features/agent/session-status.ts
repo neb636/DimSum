@@ -4,13 +4,9 @@ import { services } from "../../core/services";
 import { publishViewStatus, type ViewStatus } from "../../core/view-status";
 import { savedConversation } from "../../../shared/agent-conversations";
 
-function providerLabel(providerId?: string): string | undefined {
-  return providerId ? services.sessions.get(providerId)?.label : undefined;
-}
-
 export function agentRuntimeStatus(runtime: AgentRuntime): ViewStatus {
   const status = runtime.status;
-  const detail = providerLabel(runtime.providerId);
+  const detail = runtime.provider.label;
   const description = status ? `${status.reason} (${status.rule})` : "Starting CLI…";
   if (!status || status.lifecycle === "starting") return { label: "Starting", tone: "working", detail, description };
   if (status.lifecycle === "exited") return { label: "Exited", tone: "idle", detail, description };
@@ -26,7 +22,7 @@ export function agentRuntimeStatus(runtime: AgentRuntime): ViewStatus {
 /** Agent views without a running CLI are either being set up or hold a conversation that can be reopened. */
 export function agentIdleStatus(view: WorkbenchView): ViewStatus {
   const state = view.state as AgentViewState | undefined;
-  return { label: savedConversation(state) ? "Resumable" : "Setup", tone: "idle", detail: providerLabel(state?.providerId) };
+  return { label: savedConversation(state) ? "Resumable" : "Setup", tone: "idle", detail: state?.providerId ? services.sessions.get(state.providerId)?.label : undefined };
 }
 
 /** Publishes CLI session status for every agent view, including views that are not mounted. */

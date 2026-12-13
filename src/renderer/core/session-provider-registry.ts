@@ -46,8 +46,6 @@ export interface AgentSessionController extends SessionController {
 interface SessionProviderBase {
   id: string;
   label: string;
-  /** Short secondary text, such as the vendor. */
-  description?: string;
   /** The mark shown wherever this provider is named or chosen. */
   icon?: ComponentType<{ size?: number }>;
 }

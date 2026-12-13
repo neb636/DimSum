@@ -6,7 +6,9 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import type { IDisposable, IPty } from "node-pty";
 import type { AgentDeliveryResult, AgentPromptRequest, AgentTurn, AgentTurnDiff, AgentTurnRevert, AgentProviderInfo, AgentSessionCreateOptions, AgentSessionEvent, AgentSessionSnapshot, AgentSessionStatus } from "../shared/models";
 import { IPC } from "../shared/ipc";
-import type { AgentDetection, AgentProviderAdapter, ScreenObservation } from "./agent-provider";
+import type { AgentDetection, ScreenObservation } from "../shared/agent-screen";
+import type { AgentProviderAdapter } from "./agent-provider";
+import type { AgentProviderRegistry } from "./agent-provider-registry";
 import type { AgentLifecycleChannel, LifecycleEndpoint } from "./agent-lifecycle-channel";
 import type { AgentTurns } from "./agent-turns";
 import { AgentModelCatalogue } from "./agent-model-catalogue";
@@ -20,6 +22,7 @@ interface Session {
   viewId: string;
   cwd: string;
   owner: WebContents;
+  /** The adapter it started with, for as long as it runs, whatever happens to the provider meanwhile. */
   provider: AgentProviderAdapter;
   process: IPty;
   terminal: Terminal;
@@ -96,7 +99,7 @@ export class AgentSessionManager {
   /** Sessions already closed whose processes are still being ended; quitting waits for them too. */
   private readonly ending = new Set<Promise<void>>();
   constructor(
-    private readonly providers: AgentProviderAdapter[],
+    private readonly providers: AgentProviderRegistry,
     private readonly spawn = spawnTerminal,
     /**
      * The folder holding a view's prompt attachments; it exists once this returns. Every view's folder sits directly in
@@ -114,11 +117,13 @@ export class AgentSessionManager {
   ) {}
 
   discover(): AgentProviderInfo[] {
-    return this.providers.map((provider) => {
+    return this.providers.list().map((provider) => {
       const available = Boolean(executablePath(provider.executable));
-      return { id: provider.id, label: provider.label, capabilities: provider.capabilities, available, resume: true,
+      const source = this.providers.sourceOf(provider);
+      return { id: provider.id, label: provider.label, source, vendor: provider.vendor, icon: provider.icon, capabilities: provider.capabilities, available, resume: true,
         supportsInternalAi: Boolean(provider.oneShot), models: provider.modelArgs ? this.catalogue.modelsFor(provider) : undefined,
-        reason: available ? undefined : `Install ${provider.label}, or configure its WORKBENCH executable path before starting the app.` };
+        reason: available ? undefined : source === "extension" ? `Install ${provider.label}: DimSum can't find its command, ${provider.executable}.`
+          : `Install ${provider.label}, or configure its WORKBENCH executable path before starting the app.` };
     });
   }
 
@@ -126,7 +131,7 @@ export class AgentSessionManager {
     const existing = [...this.sessions.values()].find((s) => s.viewId === options.viewId && s.owner === owner);
     if (existing) return existing.id;
     if ([...this.sessions.values()].filter((s) => s.owner === owner).length >= 256) throw new Error("Close unused agent sessions before starting more.");
-    const provider = this.providers.find((p) => p.id === options.providerId);
+    const provider = this.providers.get(options.providerId);
     if (!provider) throw new Error("Unknown agent provider.");
     const executable = executablePath(provider.executable);
     if (!executable) throw new Error(`${provider.label} executable was not found. Install it or configure its executable path.`);
