@@ -155,6 +155,16 @@ try {
   await dialog.getByRole("button", { name: "Done" }).click();
   await dialog.waitFor({ state: "detached" });
 
+  // Reopened from its button, Settings starts on General again, highlight included.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await dialog.getByRole("heading", { name: "General", level: 1 }).waitFor();
+  await page.waitForTimeout(700);
+  const pill = await dialog.locator(".settings-nav-pill").boundingBox();
+  const general = await dialog.getByRole("tab", { name: "General" }).boundingBox();
+  assert.ok(Math.abs(pill.y - general.y) < 1, `highlight on General: ${JSON.stringify({ pill, general })}`);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.waitFor({ state: "detached" });
+
   // The composer shows only the instructions menu now.
   await page.getByRole("button", { name: /^Instructions/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: /^Persona/ }).count(), 0, "persona menu hidden");
