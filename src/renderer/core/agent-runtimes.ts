@@ -6,7 +6,7 @@ import { forgetAgentTurns, recordAgentTurn } from "./agent-turns";
 export interface AgentRuntime {
   controller: AgentSessionController;
   providerId: string;
-  /** The provider it started with: its name and mark stay, even when the provider goes while this runs. */
+  /** The provider it started with: its name, mark and capabilities stay, even when the provider goes or is replaced while this runs. */
   provider: AgentProvider;
   status?: AgentSessionStatus;
   seenCompletion?: number;

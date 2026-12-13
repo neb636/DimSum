@@ -57,6 +57,8 @@ export interface TerminalSessionProvider extends SessionProviderBase {
 
 export interface AgentProvider extends SessionProviderBase {
   kind: "agent";
+  /** What its adapter can do, for a provider that can be replaced while a session runs. A built-in one leaves it to the provider list. */
+  capabilities?: { planning: boolean };
   create: (context: SessionCreateContext) => Promise<AgentSessionController>;
 }
 

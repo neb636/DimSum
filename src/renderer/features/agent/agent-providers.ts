@@ -12,7 +12,7 @@ interface AgentProvidersState {
   /** What the main process offers now, built-in providers first; undefined until it has answered once. */
   items?: AgentProviderInfo[];
   error?: string;
-  /** The last word on every provider seen since the window opened, by id. A session outlives its provider and still needs these. */
+  /** The last word on every provider seen since the window opened, by id, so one that went can still be named. */
   known: Record<string, AgentProviderInfo>;
 }
 
@@ -20,14 +20,14 @@ interface AgentProvidersState {
 const useStore = create<AgentProvidersState>(() => ({ known: {} }));
 
 /** This window's registrations of extension providers. The built-in ones register with the app and never go. */
-const registered = new Map<string, { look: string; unregister: () => void }>();
-const lookOf = ({ label, icon }: AgentProviderInfo) => JSON.stringify([label, icon]);
+const registered = new Map<string, { identity: string; unregister: () => void }>();
+const identityOf = ({ label, icon, capabilities }: AgentProviderInfo) => JSON.stringify([label, icon, capabilities]);
 
 function registerExtensionProviders(items: AgentProviderInfo[]): void {
   const wanted = new Map(items.filter((item) => item.source === "extension").map((item) => [item.id, item]));
   for (const [id, entry] of registered) {
     const item = wanted.get(id);
-    if (item && lookOf(item) === entry.look) continue;
+    if (item && identityOf(item) === entry.identity) continue;
     entry.unregister();
     registered.delete(id);
   }
@@ -35,7 +35,8 @@ function registerExtensionProviders(items: AgentProviderInfo[]): void {
     if (registered.has(item.id)) continue;
     // An id this window already uses for something else: the provider stays out rather than take its place.
     if (services.sessions.get(item.id)) { console.error(`The agent provider ${item.id} can't be offered: its id is in use.`); continue; }
-    registered.set(item.id, { look: lookOf(item), unregister: services.sessions.register(cliAgentProvider(item.id, item.label, item.icon && providerMark(item.icon))) });
+    const provider = { ...cliAgentProvider(item.id, item.label, item.icon && providerMark(item.icon)), capabilities: item.capabilities ?? { planning: false } };
+    registered.set(item.id, { identity: identityOf(item), unregister: services.sessions.register(provider) });
   }
 }
 

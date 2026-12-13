@@ -24,7 +24,7 @@ export function AgentView({ view, workspace, embedded }: ViewComponentProps) {
   const runtime = useAgentRuntimes((s) => s.sessions[view.id]);
   useEffect(() => { acknowledgeAgentCompletion(view.id); }, [view.id, runtime?.status?.completed]);
   const update = useWorkbenchStore((s) => s.updateViewState);
-  const { items, error: listError, known } = useAgentProviders();
+  const { items, error: listError } = useAgentProviders();
   const providers = items ?? [];
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -78,7 +78,7 @@ export function AgentView({ view, workspace, embedded }: ViewComponentProps) {
         onChange={patch} onStart={(resume) => void start(resume)} />;
   const composer = <AgentComposer key={runtime?.controller.id ?? "setup"} workspaceId={workspace.id} viewId={view.id} root={state.cwd ?? workspace.path} agentLabel={(runtime?.provider ?? services.sessions.get(selected ?? ""))?.label ?? "the agent"}
     state={{ ...state, providerId: selected }} session={session} canLaunch={Boolean(providers.find((p) => p.id === selected)?.available)}
-    planning={Boolean((providers.find((p) => p.id === selected) ?? (runtime && known[runtime.providerId]))?.capabilities?.planning)}
+    planning={Boolean((runtime?.provider.capabilities ?? providers.find((p) => p.id === selected)?.capabilities)?.planning)}
     onCollapse={() => patch({ composerCollapsed: true })} />;
 
   const classes = `agent-view ${embedded ? "is-embedded" : ""}`;

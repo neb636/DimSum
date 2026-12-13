@@ -148,6 +148,9 @@ try {
   await until(async () => !(await offered()).includes(ACME.id), "the provider to go");
   await button("Interrupt").click();
   await status("Ready");
+  // Another version takes its id, without Plan mode: the running session is still the old one.
+  await addProvider({ ...ACME, label: "Acme CLI 2", capabilities: undefined });
+  await until(async () => (await page.evaluate(() => window.workbench.agent.providers())).some((provider) => provider.label === "Acme CLI 2"), "the replacement");
   // The session keeps the adapter it started with: prompts go, Plan mode included, and it keeps its name and mark.
   await page.locator(".mode-select button").click();
   await page.getByRole("option", { name: /^Plan/ }).click();
@@ -159,10 +162,12 @@ try {
   assert.deepEqual((await entries("prompt")).map((entry) => [entry.prompt, entry.agent]), [["First prompt", "build"], ["Plan after it left", "plan"]]);
   await page.getByPlaceholder("Ask Acme CLI to build, investigate, or refine…").waitFor();
   await page.locator(".status-bar").getByText("Acme CLI", { exact: false }).waitFor();
-  assert.equal(await page.locator(`[role="tab"] path[d="${ACME.icon.paths[0].d}"]`).count(), 1);
+  await removeProvider();
+  await until(async () => !(await offered()).includes(ACME.id), "the replacement to go");
+  await until(async () => await page.locator(`[role="tab"] path[d="${ACME.icon.paths[0].d}"]`).count() === 1, "only the running session to keep the mark");
+  await shot("2-running-without-provider");
   // Its models went with it, so nothing offers to restart the session with another one.
   assert.equal(await page.getByRole("button", { name: /QA Plain/ }).count(), 0);
-  await shot("2-running-without-provider");
   // Nothing new starts in it.
   await tab("Second");
   await harness(/Codex/).waitFor();
