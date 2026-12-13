@@ -309,7 +309,7 @@ quotation and a missed planted flaw, and only the first leads to the approval di
 
 ### 6. Building one from the app
 
-**Built in PR #PENDING**, except for the real run below.
+**Built in PR #157**, except for the real run below.
 
 - **Add a CLI…**, the global scaffold, and the prepared session (`extension-packages/authoring.ts`, the kind's
   `authoring.ts`, and `build-session.ts` in the window). Main grants the window that one package folder as a workspace,
