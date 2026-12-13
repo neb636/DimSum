@@ -210,7 +210,7 @@ Instructions for whoever builds a milestone:
 
 ### 1. Providers can come and go
 
-**Built in PR #PRNUM.**
+**Built in PR #152.**
 
 No new power for extensions: the fixed list becomes a registry, and Settings gets its section.
 
