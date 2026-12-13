@@ -4,7 +4,7 @@ import { z } from "zod";
 import { SealedFile, type Seal } from "./seal";
 
 const receiptSchema = z.strictObject({
-  version: z.literal(1),
+  version: z.literal(2),
   /** The package's folder name. */
   package: z.string(),
   /** The copy that was approved. */
@@ -14,9 +14,18 @@ const receiptSchema = z.strictObject({
   rules: z.number().int(),
   /** Where its program was, for a kind that runs one. Anywhere else, the person is asked again. */
   program: z.string().optional(),
+  /** The recordings it passed the tests on, and what they leave out. */
+  evidence: z.strictObject({ digest: z.string(), notTested: z.array(z.string()) }).optional(),
+  /** The review it passed: every criterion in it was answered with a pass, and the planted flaw was found. */
+  review: z.strictObject({
+    reviewer: z.strictObject({ id: z.string(), label: z.string(), model: z.string(), effort: z.string().optional() }),
+    builder: z.string().optional(),
+    criteria: z.array(z.string()),
+    passes: z.number().int(), notes: z.number().int(), endedAt: z.string(),
+  }).optional(),
   approvedAt: z.string(),
 });
-/** That the person approved one version of one package. Milestone 5 adds the review it needs before it can be turned on. */
+/** That the person approved one version of one package, and what it had passed by then. Version 1 knew no review, and counts for nothing. */
 export type Receipt = z.infer<typeof receiptSchema>;
 
 const RECEIPT_FILE = "receipt.json";

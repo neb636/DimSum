@@ -19,6 +19,8 @@ export interface AgentCaller {
   viewId: string;
   /** The session's folder (real path). */
   cwd: string;
+  /** The harness the session runs in. */
+  providerId: string;
   /** The window that owns the session. */
   owner: WebContents;
 }

@@ -25,6 +25,14 @@ const kind = {
   functions: () => ["detect"],
   check: (_snapshot, manifest) => manifest.program.includes("--yolo") ? [{ check: "P6", message: "The program skips permissions.", file: "extension.json" }] : [],
   approval: (manifest) => ({ question: "to run as a QA agent", facts: [{ label: "Program", value: manifest.program }], consequence: "DimSum will type your prompts into this program." }),
+  // It has logic, so it has to pass recordings, tests and a review like any other: here there is nothing to record.
+  evidence: { scenarios: () => [], versionArgs: () => undefined, gaps: () => [], words: (shows) => shows, test: async () => [], explain: () => [], play: async () => { throw new Error("Nothing to record."); } },
+  review: {
+    intro: "A package for QA.", challenge: "Find what is missing.", criteria: [{ id: "Q1", text: "It is what it says" }],
+    passes: [{ id: "all", label: "All", criteria: ["Q1"], task: "Judge it." }],
+    evidence: () => [], screens: () => new Map(), fooled: async () => undefined,
+    flaws: [{ id: "comment", pass: "all", criteria: ["Q1"], plant: async ({ files, manifest }) => ({ files: new Map([...files, [manifest.logic, `// planted by QA\n${files.get(manifest.logic)}`]]), lines: ["// planted by QA"] }) }],
+  },
   activate({ folder, digest, manifest, logic }) {
     if (manifest.description === "Fails to start.") throw new Error("This one never starts.");
     const ask = (screen) => logic.call("detect", screen, 25);
@@ -36,4 +44,5 @@ const kind = {
 if (process.env.QA_KIND !== "none") extensionPackages.kinds.set(kind.id, { ...kind, rules: Number(process.env.QA_KIND_RULES) || kind.rules });
 globalThis.qaMain = main;
 globalThis.qaRequire = require;
+globalThis.qaPass = require("../passing-review.cjs")(extensionPackages);
 module.exports = {};

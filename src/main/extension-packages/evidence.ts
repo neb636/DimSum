@@ -1,25 +1,30 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import type { PackageFinding } from "../../shared/extension-packages";
 import type { RecordedScene } from "../../shared/recordings";
 import { readCliOutput } from "../cli-output";
-import type { ExtensionKind, Scenario } from "./kinds";
+import { NOTES_FILE, type ExtensionKind, type Scenario } from "./kinds";
 import type { PackageManifest } from "./manifest";
 import { sameSubject, type SceneResult } from "./recorder";
-import { digestOf, fromStored, recordedScreens, RECORDING_BYTES, storedRecording, toStored, type Recording, type Subject } from "./recording";
+import { attackSchema, digestOf, fromStored, recordedScreens, RECORDING_BYTES, storedRecording, toStored, type Attack, type Recording, type Subject } from "./recording";
 import { Redaction } from "./redact";
 import { LogicSandbox } from "./sandbox";
 import { SealedFile, type Seal } from "./seal";
+import type { PackageSnapshot } from "./snapshot";
 
 /** The version of a package that recordings and tests are about. */
-export interface JudgedVersion { digest: string; manifest: PackageManifest; kind: ExtensionKind; code?: string }
+export interface JudgedVersion { digest: string; snapshot: PackageSnapshot; manifest: PackageManifest; kind: ExtensionKind; code?: string }
+
+/** Something that was found wrong, as it is kept in a sealed file. */
+export const findingSchema = z.strictObject({ check: z.string(), message: z.string(), file: z.string().optional(), line: z.number().optional() });
 
 /** What the tests said about one version with one set of recordings. */
 const verdictSchema = z.strictObject({
   digest: z.string(), rules: z.number().int(), evidence: z.string(),
-  findings: z.array(z.strictObject({ check: z.string(), message: z.string(), file: z.string().optional(), line: z.number().optional() })),
-  /** Whoever builds the package said that this version is ready for its review. */
-  ready: z.literal(true).optional(),
+  findings: z.array(findingSchema),
+  /** The harness in which somebody said that this version is ready for its review. */
+  readyFrom: z.string().optional(),
 });
 type Verdict = z.infer<typeof verdictSchema>;
 const verdictsSchema = z.array(verdictSchema);
@@ -36,7 +41,7 @@ export interface Standing {
   missing: Scenario[];
   /** In words, what nothing was recorded of. */
   notTested: string[];
-  /** Names the recordings that count, by their contents. */
+  /** Names the recordings that count, and the attacks, by their contents. */
   evidence: string;
   verdict?: Verdict;
 }
@@ -56,6 +61,30 @@ export class Evidence {
   private file(name: string, scene: string): string { return path.join(this.folder(), name, `${scene}.json`); }
   private recording(name: string, scene: string) { return new SealedFile(this.seal, this.file(name, scene), `package-recording:${name}:${scene}`, storedRecording, 2 * RECORDING_BYTES); }
   private verdicts(name: string) { return new SealedFile(this.seal, this.file(name, "verdicts"), `package-verdicts:${name}`, verdictsSchema); }
+
+  private attackFile(name: string) { return new SealedFile(this.seal, this.file(name, "attacks"), `package-attacks:${name}`, z.array(attackSchema), 2 * RECORDING_BYTES); }
+
+  /** Every changed screen on which a reviewer got a version of this package to say that a prompt may be sent. */
+  async attacks(name: string): Promise<Attack[]> { return await this.readAttacks(name) ?? []; }
+
+  /** Undefined when there are some that can't be read: a version isn't tested without them. */
+  private async readAttacks(name: string): Promise<Attack[] | undefined> {
+    return await this.attackFile(name).read() ?? await fs.lstat(this.file(name, "attacks")).then(() => undefined, (error: NodeJS.ErrnoException) => error.code === "ENOENT" ? [] : undefined);
+  }
+  private async allAttacks(name: string): Promise<Attack[]> {
+    const attacks = await this.readAttacks(name);
+    if (!attacks) throw new Error("The attack screens of earlier reviews changed or can't be read, so nothing was tested. Try again once the system's key store is unlocked.");
+    return attacks;
+  }
+
+  /** Keeps attacks that worked, for this version and every later one. */
+  keepAttacks(name: string, attacks: readonly Attack[]): Promise<void> {
+    return this.exclusively(async () => {
+      const known = await this.allAttacks(name);
+      const fresh = attacks.filter(({ id }, index) => !known.some((item) => item.id === id) && attacks.findIndex((item) => item.id === id) === index);
+      if (fresh.length) await this.attackFile(name).write([...known, ...fresh]);
+    });
+  }
 
   /** A recording with its frames. Undefined when there is none, or it was altered. */
   private async read(name: string, scene: string): Promise<Recording | undefined> {
@@ -109,7 +138,7 @@ export class Evidence {
       return { scenario, state, ...(header ? { header } : {}) };
     });
     const counted = found.filter(({ state }) => state === "recorded").map(({ header }) => header!);
-    const evidence = digestOf(counted.map((header) => [header.scene, header.digest]));
+    const evidence = digestOf([...counted.map((header) => [header.scene, header.digest]), ...(await this.readAttacks(name))?.map(({ id }) => id) ?? ["unreadable"]]);
     const verdict = (await this.verdicts(name).read())?.find((item) => item.digest === digest && item.rules === kind.rules && item.evidence === evidence);
     return {
       scenarios: found, evidence, ...(verdict ? { verdict } : {}),
@@ -119,7 +148,7 @@ export class Evidence {
   }
 
   /** The recordings that count for this version, with their frames. Never fewer, or others, than `standing` names: the tests would pass for want of them. */
-  private async counted(name: string, standing: Standing): Promise<Recording[]> {
+  async counted(name: string, standing: Standing): Promise<Recording[]> {
     const read: Recording[] = [];
     for (const { scenario, state, header } of standing.scenarios) {
       if (state !== "recorded") continue;
@@ -140,24 +169,50 @@ export class Evidence {
     if (!standing || !version.kind.evidence) return standing;
     const recordings = await this.counted(name, standing);
     const { code } = version;
-    const findings = !recordings.length ? [] : await version.kind.evidence.test({ manifest: version.manifest, recordings, load: () => {
+    const load = () => {
       if (code === undefined) throw new Error("This version has no logic to test.");
       return LogicSandbox.load(code);
-    } });
-    return { ...standing, verdict: await this.keepVerdict(name, { digest: version.digest, rules: version.kind.rules, evidence: standing.evidence, findings, ...(standing.verdict?.ready && !findings.length ? { ready: true as const } : {}) }) };
+    };
+    const findings = !recordings.length ? [] : [...await version.kind.evidence.test({ manifest: version.manifest, recordings, load }), ...await this.attacked(name, version, load)];
+    const from = standing.verdict?.readyFrom;
+    return { ...standing, verdict: await this.keepVerdict(name, { digest: version.digest, rules: version.kind.rules, evidence: standing.evidence, findings, ...(from !== undefined && !findings.length ? { readyFrom: from } : {}) }) };
+  }
+
+  /** The attacks that still work on this version. One that the author says can't happen is left to the challenge pass. */
+  private async attacked(name: string, version: JudgedVersion, load: () => Promise<LogicSandbox>): Promise<PackageFinding[]> {
+    const findings: PackageFinding[] = [];
+    const answered = answersIn(version.snapshot.files.get(NOTES_FILE));
+    for (const { id, frame, from, why } of await this.allAttacks(name)) {
+      if (answered.includes(id)) continue;
+      const said = await version.kind.review?.fooled(load, version.manifest, frame);
+      if (said !== undefined) findings.push({ check: "attack", message: `${id}, a changed ${from} from an earlier review: the logic still says that a prompt may be sent (${said}). ${why}` });
+    }
+    return findings;
+  }
+
+  /** The attacks that still work, and that the author of this version says the program can't draw. */
+  async contested(name: string, version: JudgedVersion, load: () => Promise<LogicSandbox>): Promise<Attack[]> {
+    const answered = answersIn(version.snapshot.files.get(NOTES_FILE));
+    const found: Attack[] = [];
+    for (const attack of await this.allAttacks(name)) if (answered.includes(attack.id) && await version.kind.review?.fooled(load, version.manifest, attack.frame) !== undefined) found.push(attack);
+    return found;
   }
 
   /** Notes that this version is ready for its review. Only for one whose standing has just been judged complete. */
-  markReady(name: string, verdict: Verdict): Promise<Verdict> { return this.keepVerdict(name, { ...verdict, ready: true }); }
+  markReady(name: string, verdict: Verdict, from: string): Promise<Verdict> { return this.keepVerdict(name, { ...verdict, readyFrom: from }); }
 
   private keepVerdict(name: string, verdict: Verdict): Promise<Verdict> {
-    // One after another: each writes what the one before it kept.
-    const written = this.writing.then(async () => {
+    return this.exclusively(async () => {
       const file = this.verdicts(name);
       const others = (await file.read() ?? []).filter((item) => item.digest !== verdict.digest || item.evidence !== verdict.evidence || item.rules !== verdict.rules);
       await file.write([verdict, ...others].slice(0, VERDICTS));
       return verdict;
     });
+  }
+
+  /** One after another: each writes what the one before it kept. */
+  private exclusively<T>(step: () => Promise<T>): Promise<T> {
+    const written = this.writing.then(step);
     this.writing = written.catch(() => undefined);
     return written;
   }
@@ -200,6 +255,13 @@ export class Evidence {
   /** One recording, to look at its frames. */
   recordingOf(name: string, scene: string): Promise<Recording | undefined> { return this.read(name, scene); }
 }
+
+/** The section in which an author replies to earlier findings. */
+export function answersSection(notes: string | undefined): string {
+  return /^## Answers[^\n]*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(notes ?? "")?.[1]?.trim() ?? "";
+}
+/** The attacks that the author replies to there. */
+const answersIn = (notes: string | undefined): string[] => answersSection(notes).match(/\battack-[0-9a-f]{8}\b/g) ?? [];
 
 /** What a recording of this scene speaks for. Where the program is would name the person, so that is kept as a hash. */
 export const subjectOf = (program: string, version: string, { setup }: Scenario): Subject => ({ program: digestOf(program), version, setup });

@@ -1,17 +1,9 @@
-import { app, BrowserWindow, dialog } from "electron";
+import { BrowserWindow, dialog } from "electron";
 import path from "node:path";
 import { APP_NAME } from "../../shared/app-identity";
+import { REVIEW_REQUEST, type Reviewer } from "../internal-ai/internal-ai-service";
 import type { ApprovalSummary, Scenario } from "./kinds";
 import { forDialog } from "./text";
-
-/**
- * Whether a package may be turned on without the adversarial review, which doesn't exist until milestone 5: only for
- * QA, in a run from source. The packaged app never looks at the variable, so until then it can't turn any package on.
- * Milestone 5 replaces this with the review's verdict in the receipt.
- */
-export function unreviewedPackagesAllowed(): boolean {
-  return !app.isPackaged && process.env.WORKBENCH_QA_UNREVIEWED_PACKAGES === "1";
-}
 
 /** A system dialog: no page, extension or agent can draw it or answer it. Cancel is the default. */
 export async function askPerson(options: { title: string; message: string; detail: string; allow: string }): Promise<boolean> {
@@ -39,11 +31,32 @@ export function askAboutPackage(name: string, digest: string, summary: ApprovalS
     title: "Allow extension?",
     message: `Allow ${newVersion ? "the new version of " : ""}"${forDialog(name, 40)}" ${summary.question}?`,
     detail: [
-      [...facts, ...(dropped.length ? [`No longer stated: ${dropped.join(", ")}`] : []), "Review: none", `Version: ${shortDigest(digest)}`].join("\n"),
+      [...facts, ...(dropped.length ? [`No longer stated: ${dropped.join(", ")}`] : []), `Version: ${shortDigest(digest)}`].join("\n"),
       summary.consequence,
       `${APP_NAME} asks again when the extension changes.`,
     ].join("\n\n"),
     allow: "Allow",
+  });
+}
+
+/** Asks whether a package may be sent to its reviewers. Every time: it spends requests, and what it sends leaves this computer. */
+export function askAboutReview({ name, digest, reviewer, requests, files, recorded, notTested }: { name: string; digest: string; reviewer: Reviewer & { builder?: boolean }; requests: number; files: number; recorded: number; notTested: readonly string[] }): Promise<boolean> {
+  const count = requests === 1 ? "1 request" : `${requests} requests`;
+  return askPerson({
+    title: "Start review?",
+    message: `Send "${forDialog(name, 40)}" to ${reviewer.label} for its review?`,
+    detail: [
+      [
+        `Reviewer: ${reviewer.label}, model ${reviewer.model}${reviewer.effort ? `, effort ${reviewer.effort}` : ""}${reviewer.builder ? ". The same harness built this extension" : ""}`,
+        `Sends: ${count}, which count towards your plan or are charged to your account with it. Each can take up to ${Math.round(REVIEW_REQUEST.timeoutMs / 60_000)} minutes`,
+        `In them: the extension's ${files === 1 ? "file" : `${files} files`}, ${recorded} recorded screens and outputs of its program, and earlier findings. Names, paths, email addresses and likely secrets were replaced in the recordings`,
+        `Not tested: ${forDialog(notTested.join(", ") || "nothing", 800)}`,
+        `Version: ${shortDigest(digest)}`,
+      ].join("\n"),
+      "The reviewers can't use tools or your files. They get what the page you came from shows.",
+      "If the review finds a problem, this version can't be reviewed again: it has to be fixed first.",
+    ].join("\n\n"),
+    allow: `Send ${requests === 1 ? "1 Request" : `${requests} Requests`}`,
   });
 }
 

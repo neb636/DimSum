@@ -107,7 +107,8 @@ conversation. They change lines on the recorded screens to make `detect` fail, a
 - Don't write code for a particular recording. The same rules are tested with the text around them replaced.
 
 When a review fails, its findings are in `.status.json`. Fix the cause, not the example. If a finding is wrong, say why
-under **Answers**, with the recorded screen that shows it.
+under **Answers**, with the recorded screen that shows it. A finding called `attack-…` is a changed screen on which your
+logic said that a prompt may be sent: `dimsum extension try attack-…` shows it, and every later version is tested on it.
 
 ## Before you say it is ready
 

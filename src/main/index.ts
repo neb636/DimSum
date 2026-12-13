@@ -77,6 +77,7 @@ export const extensionPackages = new ExtensionPackages({
   reservedNames: () => [APP_NAME, ...agentProviders.list().filter((provider) => agentProviders.sourceOf(provider) === "builtin").flatMap((provider) => [provider.label, provider.id.split(".")[0]!])],
   kinds: [agentProviderKind({ providers: agentProviders, workspaces: () => roots.list() })],
   admitPrompt: (program, prompt) => internalAi.admitWatched("extension-recording", program, prompt),
+  ai: () => internalAi,
 });
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);

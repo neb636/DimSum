@@ -68,6 +68,21 @@ export interface Recording {
 }
 
 const count = z.number().int().min(0);
+const screenFields = { lines: z.array(z.string()).min(1).max(500), cursorX: count, cursorY: count, dim: z.boolean(), bracketedPaste: z.boolean(), edited: z.boolean() };
+/**
+ * A recorded screen that a reviewer changed so that the logic of some version called it an empty prompt. Every later
+ * version of the package is tested on it.
+ */
+export const attackSchema = z.strictObject({
+  /** What the author calls it under "Answers" in NOTES.md, and `dimsum extension screens` shows it as. */
+  id: z.string().regex(/^attack-[0-9a-f]{8}$/),
+  /** The recorded screen it was made from. */
+  from: z.string(),
+  frame: z.strictObject({ at: count, ...screenFields, pasted: z.string().optional(), title: z.string(), reported: z.string().optional() }),
+  correct: z.string(),
+  why: z.string(),
+});
+export type Attack = z.infer<typeof attackSchema>;
 const frameFields = { at: count, cursorX: count, cursorY: count, dim: z.boolean(), bracketedPaste: z.boolean(), edited: z.boolean(), pasted: z.string().optional(), title: z.string(), reported: z.string().optional() };
 /** As it is stored: each frame has only the rows that differ from the one before. */
 export const storedRecording = z.strictObject({

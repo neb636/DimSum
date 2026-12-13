@@ -17,6 +17,7 @@ import { request } from "node:http";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { _electron as electron } from "playwright";
+import { FREE, PAID, recordingPerson } from "./fixtures/recording-person.mjs";
 import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 
 const profile = await realpath(await mkdtemp(join(tmpdir(), "dimsum-evidence-qa-")));
@@ -137,54 +138,7 @@ const direct = (args, environment = env) => new Promise((done, fail) => {
   call("POST", "/cli", args.map((arg) => `${arg}\0`).join(""), (stdout) => call("GET", "/cli/exit", undefined, (result) => { const [code, ...message] = result.split("\n"); done({ code: Number(code), stdout, stderr: message.join("\n") }); }));
 });
 
-/** The recording as the window hears of it, until it has ended. */
-const step = () => page.evaluate(() => {
-  if (!window.qaRecording) {
-    window.qaRecording = {};
-    window.workbench.recording.onEvent((event) => { if (event.kind === "state") window.qaRecording.state = event.state.step.kind === "ended" ? undefined : event.state; });
-  }
-  return window.qaRecording.state;
-});
-const stepBox = () => page.getByRole("group", { name: "What happens now" });
-const key = async (name) => { await page.locator(".recording-terminal .xterm-helper-textarea").focus(); await page.keyboard.press(name); };
-/**
- * The person at the window while a recording goes on: says what each screen shows, by the question's start, and answers
- * the CLI. `answers` overrides. `seen` gets every step.
- */
-async function person(work, answers = {}, seen = () => undefined) {
-  const said = {
-    "What does the program show?": (screen) => /Do you trust/.test(screen) ? "It asks whether to trust the folder" : "Its prompt, with nothing typed",
-    "Is the program working": "Yes, it is working", "Has it finished": "Its prompt, with nothing typed", "Did the program stop": "It stopped, and its prompt is empty",
-    "Does the program ask for your permission?": "It asks me before it creates the file",
-    "Which mode": (screen) => /⏸ plan mode/.test(screen) ? "Plan mode" : "Another mode",
-    "Does the program show the conversation": (screen) => /Choose a conversation/.test(screen) ? "A list of conversations to choose from" : "The conversation from before, and an empty prompt", ...answers,
-  };
-  let finished = false;
-  const result = work.finally(() => { finished = true; });
-  let handled = 0, turn = false;
-  while (!finished) {
-    const current = await step().catch(() => undefined);
-    if (current?.step.kind === "ask" && current.step.ask > handled) {
-      handled = current.step.ask;
-      turn = false;
-      await seen(current.step);
-      const rule = Object.entries(said).find(([start]) => current.step.text.startsWith(start))?.[1];
-      assert.ok(rule, `an unexpected question: ${current.step.text}`);
-      const choice = typeof rule === "function" ? rule(current.step.screen.data) : rule;
-      await stepBox().getByRole("button", { name: choice, exact: true }).click();
-    } else if (current?.step.kind === "answer" && !turn) {
-      turn = true;
-      await seen(current.step);
-      await key("Enter");
-      await pause(200);
-      await stepBox().getByRole("button", { name: "Continue" }).click();
-    }
-    await pause(60);
-  }
-  return result;
-}
-const FREE = ["ready", "narrow", "wide", "typed", "pasted", "pasted-long", "words", "menu", "plan", "help", "version", "models"];
-const PAID = ["working", "interrupted", "permission", "resumed"];
+const { step, key, person } = recordingPerson(() => page);
 const failures = async () => { const result = await extension("check", "--json"); return { code: result.code, ...JSON.parse(result.stdout) }; };
 
 try {
@@ -434,8 +388,12 @@ try {
   await app.close();
 
   // --- H12: an approved version, whose program was updated since ------------------------------------------------------
-  await launch({ WORKBENCH_QA_UNREVIEWED_PACKAGES: "1" });
+  await launch();
   await dialogs(true);
+  await app.evaluate(({ app: electronApp }, file) => {
+    const { require } = process.mainModule;
+    return require(file)(require(`${electronApp.getAppPath()}/dist-electron/main/index.js`).extensionPackages)("tidepool-cli");
+  }, resolve("scripts/fixtures/passing-review.cjs"));
   assert.equal(await page.evaluate(() => window.workbench.packages.requestApproval("tidepool-cli")), true);
   assert.match((await asked()).at(-1).detail, /\nNot tested: Signed out, /);
   const provider = async () => (await page.evaluate(() => window.workbench.agent.providers())).find(({ id }) => id === "tidepool-cli.agent");
@@ -443,7 +401,7 @@ try {
   assert.equal((await provider()).note, undefined);
   await behave({ version: "4.0.0" });
   await app.close();
-  await launch({ WORKBENCH_QA_UNREVIEWED_PACKAGES: "1" });
+  await launch();
   await dialogs(true);
   await until(async () => (await provider())?.recordAgain === "tidepool-cli", "the offer to record it again");
   assert.match((await provider()).note, /Tidepool CLI 4\.0\.0 wasn't tested with this extension/);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PackageFinding, PackageListing, PackageState } from "./extension-packages";
+import type { PackageFinding, PackageListing, PackageState, ReviewPlan } from "./extension-packages";
 import type { RecordedScene, RecordingEvent, RecordingSnapshot } from "./recordings";
 import { repoInstructionsFileSchema } from "./schemas";
 import { tasksFileSchema } from "./tasks";
@@ -27,6 +27,9 @@ export const DIMSUM_IPC = {
   packagesChanged: "dimsum:packages-changed",
   packagesRecord: "dimsum:packages-record",
   packagesRecordings: "dimsum:packages-recordings",
+  packagesReviewPlan: "dimsum:packages-review-plan",
+  packagesReviewStart: "dimsum:packages-review-start",
+  packagesReviewStop: "dimsum:packages-review-stop",
   recordingAttach: "dimsum:recording-attach",
   recordingInput: "dimsum:recording-input",
   recordingContinue: "dimsum:recording-continue",
@@ -121,6 +124,7 @@ export const extensionStatusSchema = extensionLoadSchema.extend({
 export const extensionNameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "Use lowercase letters, digits and dashes.");
 /** A package is named by its folder. Any name the listing has may be asked about; what isn't a package is refused there. */
 export const packageRequestSchema = z.object({ folder: z.string().max(255) });
+export const reviewStartSchema = packageRequestSchema.extend({ reviewer: z.string().max(100), seen: z.string().max(100) });
 export const recordingRequestSchema = z.object({ id: z.string().max(100) });
 export const recordingInputSchema = recordingRequestSchema.extend({ data: z.string().max(64 * 1024) });
 export const recordingAnswerSchema = recordingRequestSchema.extend({ ask: z.number().int(), choice: z.string().max(40) });
@@ -160,6 +164,11 @@ export interface DimsumApi {
     record: (folder: string) => Promise<boolean>;
     /** What was recorded of a package's program, with the screens. */
     recordings: (folder: string) => Promise<RecordedScene[]>;
+    /** Everything a review of the version in the folder would send, and who could do it. Sends nothing. */
+    reviewPlan: (folder: string) => Promise<ReviewPlan>;
+    /** Has the main process ask the person whether to send it. `seen` is the `id` of the plan they looked at. Resolves once the review goes on; false when they decline. */
+    startReview: (folder: string, reviewer: string, seen: string) => Promise<boolean>;
+    stopReview: (folder: string) => Promise<void>;
   };
   /** The recording going on in this window, which `onEvent` tells about. One at a time. */
   recording: {

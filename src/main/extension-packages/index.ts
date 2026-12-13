@@ -2,23 +2,25 @@ import { app, BrowserWindow, type WebContents } from "electron";
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { EXTENSIONS_DIR, PACKAGE_MANIFEST_FILE } from "../../shared/app-identity";
-import { DIMSUM_IPC, extensionNameSchema, packageRequestSchema, recordingAnswerSchema, recordingInputSchema, recordingRequestSchema, type DimsumSettings } from "../../shared/dimsum";
-import type { PackageFinding, PackageListing, PackageState } from "../../shared/extension-packages";
+import { DIMSUM_IPC, extensionNameSchema, packageRequestSchema, recordingAnswerSchema, recordingInputSchema, recordingRequestSchema, reviewStartSchema, type DimsumSettings } from "../../shared/dimsum";
+import type { PackageFinding, PackageListing, PackageReview, PackageState, ReviewPlan } from "../../shared/extension-packages";
 import type { RecordedScene } from "../../shared/recordings";
 import { readLayers } from "../config-layers";
 import { dimsumHome } from "../dimsum-home";
 import { packageFolders } from "../extensions/catalog";
 import { writeExtensionStatus } from "../extensions/status";
 import { handle } from "../ipc";
-import { askAboutPackage, askAboutRecording, unreviewedPackagesAllowed } from "./approval";
+import type { InternalAiService } from "../internal-ai/internal-ai-service";
+import { askAboutPackage, askAboutRecording, askAboutReview } from "./approval";
 import { Evidence, programVersion, subjectOf, type Standing } from "./evidence";
 import type { ExtensionKind, Scenario } from "./kinds";
 import { bundleLogic } from "./logic";
 import { parseManifest, type PackageManifest } from "./manifest";
-import { Receipts } from "./receipts";
+import { Receipts, type Receipt } from "./receipts";
 import { Recorder } from "./recorder";
-import type { Recording } from "./recording";
+import type { Attack, Recording } from "./recording";
 import { Redaction } from "./redact";
+import { failures, minorNotes, outcome, reviewerName, Reviews, UNREADABLE, type PreparedReview, type Review } from "./review";
 import { LogicSandbox, SandboxError } from "./sandbox";
 import type { Seal } from "./seal";
 import { readPackage, type PackageSnapshot } from "./snapshot";
@@ -37,8 +39,10 @@ interface PackageRecord {
   /** What recordings and tests are about: the candidate, or else the approved version while the folder holds nothing that fails the checks. */
   subject?: CheckedPackage;
   /** What the person allowed last, with its program's place: the approved version, or one whose program has moved since. */
-  allowed?: { checked: CheckedPackage; program?: string };
+  allowed?: { checked: CheckedPackage; receipt: Receipt };
 }
+/** How far a version that passed the checks has come, and what it has passed. */
+interface Progress { state: NonNullable<PackageListing["next"]>; standing?: Standing; review?: Review; problem?: string }
 interface CurrentRecording { folder: string; recorder?: Recorder; done?: Promise<unknown> }
 interface RunningPackage { digest: string; dispose: () => void; recorded?: () => void }
 
@@ -58,6 +62,9 @@ export class ExtensionPackages {
   private readonly store: PackageStore;
   private readonly receipts: Receipts;
   private readonly evidence: Evidence;
+  private readonly reviews: Reviews;
+  /** The review that is being asked for: one in the whole app. */
+  private startingReview?: string;
   /** The recording that is being asked for or going on: one in the whole app. */
   private recording?: CurrentRecording;
   private readonly records = new Map<string, PackageRecord>();
@@ -82,11 +89,14 @@ export class ExtensionPackages {
     kinds: readonly ExtensionKind[];
     /** The guard in front of every prompt the app sends by itself: throws when one may not go. */
     admitPrompt: (program: string, prompt: string) => void;
+    /** The app's own use of AI, for the reviews. */
+    ai: () => Pick<InternalAiService, "run" | "reviewers">;
   }) {
     this.kinds = new Map(options.kinds.map((kind) => [kind.id, kind]));
     this.store = new PackageStore(options.folder);
     this.receipts = new Receipts(options.folder, options.seal);
     this.evidence = new Evidence(options.evidence, options.seal);
+    this.reviews = new Reviews({ folder: options.evidence, seal: options.seal, evidence: this.evidence, ai: () => this.options.ai(), onChange: () => { void this.refresh(); } });
   }
 
   /**
@@ -128,22 +138,109 @@ export class ExtensionPackages {
     const record = this.records.get(folder);
     const candidate = record?.candidate;
     if (!record || !candidate) throw new Error("There is no checked version of this extension to allow.");
-    if (!unreviewedPackagesAllowed()) throw new Error("This extension needs a review first, which this version of DimSum can't do yet.");
     const place = candidate.kind.program?.(candidate.manifest);
     if (place && place.path === undefined) throw new Error(place.finding.message);
     const { allowed } = record;
-    const before = allowed && allowed.checked.kind.id === candidate.kind.id ? allowed.checked.kind.approval(allowed.checked.manifest, allowed.program) : undefined;
+    // Only its program has moved: what this version passed is in its receipt, and this is about the new place alone.
+    const passed = allowed?.checked.digest === candidate.digest ? allowed.receipt : await this.passedGate(folder, candidate, place?.path);
+    const before = allowed && allowed.checked.kind.id === candidate.kind.id ? allowed.checked.kind.approval(allowed.checked.manifest, allowed.receipt.program) : undefined;
     const summary = candidate.kind.approval(candidate.manifest, place?.path);
-    const standing = await this.evidence.standing(folder, candidate, place?.path, true);
-    if (standing) summary.facts.push({ label: "Not tested", value: standing.notTested.join(", ") || "nothing" });
-    if (!await askAboutPackage(candidate.manifest.name, candidate.digest, summary, before && standing ? { ...before, facts: [...before.facts, summary.facts.at(-1)!] } : before, allowed && allowed.checked.digest !== candidate.digest)) return false;
+    // These are about the version alone, so they aren't compared with what was allowed before.
+    const own = [...(passed.evidence ? [{ label: "Not tested", value: passed.evidence.notTested.join(", ") || "nothing" }] : []), { label: "Review", value: reviewed(passed.review) }];
+    summary.facts.push(...own);
+    if (!await askAboutPackage(candidate.manifest.name, candidate.digest, summary, before && { ...before, facts: [...before.facts, ...own] }, allowed && allowed.checked.digest !== candidate.digest)) return false;
     await this.exclusively(async () => {
       // The folder may have changed meanwhile, and its copy with it.
       await this.store.put(folder, candidate.snapshot);
-      await this.receipts.write({ version: 1, package: folder, digest: candidate.digest, kind: candidate.kind.id, rules: candidate.kind.rules, ...(place ? { program: place.path } : {}), approvedAt: new Date().toISOString() });
+      await this.receipts.write({
+        version: 2, package: folder, digest: candidate.digest, kind: candidate.kind.id, rules: candidate.kind.rules, ...(place ? { program: place.path } : {}),
+        ...(passed.evidence ? { evidence: passed.evidence } : {}), ...(passed.review ? { review: passed.review } : {}), approvedAt: new Date().toISOString(),
+      });
     });
     await this.refresh();
     return true;
+  }
+
+  /** What this version passed, for its receipt. Throws while there is anything between it and the person's approval. */
+  private async passedGate(folder: string, checked: CheckedPackage, program: string | undefined): Promise<Pick<Receipt, "evidence" | "review">> {
+    if (!gated(checked)) return {};
+    const { state, standing, review } = await this.progress(folder, checked, program, true);
+    if (state !== "waiting-for-approval" || !standing || !review) throw new Error(state === "review-failed" ? "This version failed its review, so it can't be allowed." : "This extension needs a review first.");
+    const { reviewer, builder, passes } = review;
+    return {
+      evidence: { digest: standing.evidence, notTested: standing.notTested },
+      review: {
+        reviewer, ...(builder ? { builder } : {}), criteria: [...new Set(passes.flatMap(({ id, criteria }) => checked.kind.review!.passes.some((pass) => pass.id === id) ? criteria.map((item) => item.id) : []))],
+        passes: passes.length, notes: minorNotes(review).length, endedAt: review.endedAt ?? review.startedAt,
+      },
+    };
+  }
+
+  /**
+   * How far a version has come on the way to the person's approval. Each step counts only for this very version: the
+   * tests and the review only with the recordings that count now and by the kind's rules now, and a failed review for good.
+   */
+  private async progress(folder: string, checked: CheckedPackage, program: string | undefined, fresh = false): Promise<Progress> {
+    if (!gated(checked)) return { state: "waiting-for-approval" };
+    if (!checked.kind.evidence || !checked.kind.review) return { state: "needs-review" };
+    const standing = await this.evidence.standing(folder, checked, program, fresh);
+    if (!standing) return { state: "needs-review" };
+    const found = await this.reviews.of(folder, checked.digest);
+    const review = found === "unreadable" ? undefined : found;
+    if (review && this.reviews.isRunning(folder, checked.digest)) return { state: "reviewing", standing, review };
+    if (review && outcome(review) === "failed") return { state: "review-failed", standing, review };
+    if (standing.missing.length) return { state: "needs-recordings", standing };
+    if (!standing.verdict || standing.verdict.findings.length) return { state: "needs-tests", standing };
+    if (standing.verdict.readyFrom === undefined) return { state: "tested", standing };
+    if (found === "unreadable") return { state: "ready-for-review", standing, problem: UNREADABLE };
+    const counts = review && review.evidence === standing.evidence && review.rules === checked.kind.rules && review.kind === checked.kind.id;
+    return { state: counts && outcome(review) === "passed" ? "waiting-for-approval" : "ready-for-review", standing, ...(counts ? { review } : {}) };
+  }
+
+  // The review ---------------------------------------------------------------------------------------------------------
+
+  private async prepared(folder: string): Promise<{ checked: CheckedPackage; prepared: PreparedReview; plan: ReviewPlan }> {
+    const { record, program } = await this.version(folder);
+    const checked = record.candidate;
+    if (!checked) throw new Error("There is no version of this extension to review.");
+    const { state, standing, problem } = await this.progress(folder, checked, program, true);
+    if (state !== "ready-for-review" || !standing || problem) throw new Error(problem ?? "This extension isn't ready for a review now.");
+    const prepared = await this.reviews.prepare(folder, checked, standing);
+    return { checked, prepared, plan: await this.reviews.plan(folder, checked.manifest.name, prepared) };
+  }
+
+  /** What a review of the version in the folder would send. */
+  async reviewPlan(folder: string): Promise<ReviewPlan> { return (await this.prepared(folder)).plan; }
+
+  /**
+   * Asks the person whether the version they looked at may go to its reviewers, and starts. `seen` is the plan they saw:
+   * with anything in it different, nothing is sent. False when they decline. Only a window can call this, never a session.
+   */
+  async startReview(folder: string, reviewerId: string, seen: string): Promise<boolean> {
+    if (this.startingReview !== undefined || this.reviews.reviewing !== undefined) throw new Error("Another review is going on. Only one can.");
+    if (this.recording?.folder === folder) throw new Error("This extension is being recorded. Review it after that.");
+    this.startingReview = folder;
+    try {
+      const look = async () => {
+        const now = await this.prepared(folder);
+        if (now.plan.id !== seen) throw new Error("The extension or its recordings changed since you looked at them. Look at them again.");
+        return now;
+      };
+      const { checked, plan } = await look();
+      const reviewer = plan.reviewers.find(({ id, unavailable }) => id === reviewerId && !unavailable);
+      if (!reviewer) throw new Error("This CLI can't review now. Choose another one.");
+      const recorded = plan.sources.filter(({ part }) => part === "evidence").length;
+      if (!await askAboutReview({ name: checked.manifest.name, digest: checked.digest, reviewer, requests: reviewer.requests, files: checked.snapshot.files.size, recorded, notTested: plan.notTested })) return false;
+      await this.reviews.start(folder, (await look()).prepared, reviewerId);
+    } finally { this.startingReview = undefined; }
+    await this.refresh();
+    return true;
+  }
+
+  /** Ends the review of this package, if one goes on. */
+  async stopReview(folder: string): Promise<void> {
+    await this.reviews.stop(folder);
+    await this.refresh();
   }
 
   /**
@@ -193,11 +290,11 @@ export class ExtensionPackages {
     return this.status(folder);
   }
 
-  /** Says that the version in the folder is ready for its review. It moves nothing further: the review is the person's to start. */
-  async markReady(folder: string): Promise<PackageStanding> {
+  /** Says that the version in the folder is ready for its review. It moves nothing further: the review is the person's to start. `builder`: the harness that says so. */
+  async markReady(folder: string, builder: string): Promise<PackageStanding> {
     const { checked, program } = await this.version(folder);
     const standing = checked && await this.evidence.judge(folder, checked, program);
-    if (standing?.verdict && !standing.missing.length && !standing.verdict.findings.length) await this.evidence.markReady(folder, standing.verdict);
+    if (standing?.verdict && !standing.missing.length && !standing.verdict.findings.length) await this.evidence.markReady(folder, standing.verdict, builder);
     return this.status(folder);
   }
 
@@ -214,6 +311,9 @@ export class ExtensionPackages {
     const id = checked?.kind.evidence?.scenarios(checked.manifest).find((item) => item.id === scene || item.also?.includes(scene))?.id;
     return id === undefined ? undefined : this.evidence.recordingOf(folder, id);
   }
+
+  /** The changed screens on which reviewers got a version of this package to call a question an empty prompt. */
+  attacks(folder: string): Promise<Attack[]> { return this.evidence.attacks(folder); }
 
   /** What the version in the folder makes of one screen. */
   async explain(folder: string, screen: Parameters<NonNullable<ExtensionKind["evidence"]>["explain"]>[2], title = "", reported?: string): Promise<string[]> {
@@ -232,6 +332,8 @@ export class ExtensionPackages {
    */
   async record(folder: string, { scenes, which, owner, askedBy, onProgress = () => undefined }: { scenes?: readonly string[]; which: "folder" | "approved"; owner: WebContents; askedBy: string; onProgress?: (text: string) => void }): Promise<boolean> {
     if (this.recording) throw new Error("Another recording is going on. Only one can.");
+    // Its result would be about recordings that no longer count.
+    if (this.startingReview === folder || this.reviews.reviewing === folder) throw new Error("This extension is being reviewed. Record it after that.");
     const mine: CurrentRecording = this.recording = { folder };
     try {
       const { record, checked: inFolder } = await this.version(folder);
@@ -339,30 +441,37 @@ export class ExtensionPackages {
     }
     // While settings.json can't be read, what runs goes on and nothing new starts.
     const on = off ? !off.has(id) : this.running.has(folder);
-    await this.apply(folder, approved, on, allowed?.program);
+    await this.apply(folder, approved, on, allowed?.receipt.program);
     const failure = this.failed.get(folder);
     const subject = candidate ?? (findings.length ? undefined : approved);
-    const standing = subject && !approvedOnly ? await this.evidence.standing(folder, subject, subject.kind.program?.(subject.manifest).path) : undefined;
-    const next: PackageListing["next"] = candidate ? unreviewedPackagesAllowed() ? "waiting-for-approval" : candidateState(standing) : findings.length ? "draft" : undefined;
-    // With nothing wrong in the checks, what the tests found: also in the approved version, whose program may have changed.
-    if (subject) findings = standing?.verdict?.findings ?? [];
-    const state: PackageState = !approved ? next ?? "draft"
-      : !unreviewedPackagesAllowed() ? "needs-review"
-      : !on ? "off" : this.running.has(folder) ? "on" : failure?.stopped ? "stopped" : "failed";
+    const at = subject && !approvedOnly ? await this.progress(folder, subject, subject.kind.program?.(subject.manifest).path) : undefined;
+    // The version was allowed, and only its program has moved: nothing but the person's answer is missing.
+    const moved = candidate !== undefined && allowed?.checked.digest === candidate.digest;
+    const next: PackageListing["next"] = moved ? "waiting-for-approval" : candidate ? at?.state : findings.length ? "draft" : undefined;
+    // With nothing wrong in the checks, what the review and the tests found: also in the approved version, whose program may have changed.
+    if (subject) findings = [...at?.state === "review-failed" && at.review ? failures(at.review) : [], ...at?.standing?.verdict?.findings ?? []];
+    const state: PackageState = !approved ? next ?? "draft" : !on ? "off" : this.running.has(folder) ? "on" : failure?.stopped ? "stopped" : "failed";
     const shown = approved ?? candidate;
-    const error = approved ? state === "failed" || state === "stopped" ? failure?.error : undefined : problem;
+    const error = approved ? state === "failed" || state === "stopped" ? failure?.error : candidate && at?.problem : problem ?? at?.problem;
+    // One that goes on is shown, to be followed and stopped, even when the folder has moved on from the version it is about.
+    const running = this.reviews.runningOf(folder);
+    const review = running ? { ...this.reviews.shown(folder, running), ...(running.digest !== candidate?.digest ? { outdated: true as const } : {}) }
+      : candidate && !moved ? at?.review && this.reviews.shown(folder, at.review) : shownReview(allowed?.receipt.review);
     return {
       approved, candidate, allowed, subject,
       listing: {
         id, folder, title: shown?.manifest.name ?? title ?? folder, state, findings,
         ...(shown ? { kind: shown.kind.label } : {}), ...(shown?.manifest.icon ? { icon: shown.manifest.icon } : {}),
-        ...(approved && next ? { next } : {}), ...(candidate && standing?.missing.length ? { missing: standing.missing.map(({ id: scene }) => scene) } : {}),
-        ...((approved ?? candidate)?.kind.evidence ? { records: true as const } : {}), ...(error ? { error } : {}),
+        ...(approved && next ? { next } : {}), ...(candidate && !moved && at?.standing?.missing.length ? { missing: at.standing.missing.map(({ id: scene }) => scene) } : {}),
+        ...((approved ?? candidate)?.kind.evidence ? { records: true as const } : {}), ...(review ? { review } : {}), ...(error ? { error } : {}),
       },
     };
   }
 
-  /** The version the person approved, if its receipt and its copy both still count, and its program is where it was. */
+  /**
+   * The version the person approved, if its receipt and its copy both still count, the receipt covers everything such a
+   * package has to pass, and its program is where it was. Nothing else makes a version one that may run.
+   */
   private async approvedVersion(folder: string): Promise<{ approved?: CheckedPackage; problem?: string; allowed?: PackageRecord["allowed"] }> {
     const receipt = await this.receipts.read(folder);
     if (!receipt) return {};
@@ -372,7 +481,9 @@ export class ExtensionPackages {
     // An update of the app may judge it by stricter rules than it was approved under.
     if (!result.ok) return { problem: `The approved version no longer passes the checks: ${result.findings[0]?.message ?? "unknown"}` };
     if (result.checked.kind.id !== receipt.kind || result.checked.kind.rules !== receipt.rules) return { problem: "This version of DimSum has newer rules for this kind of extension, so it has to be approved again." };
-    const allowed = { checked: result.checked, ...(receipt.program ? { program: receipt.program } : {}) };
+    const uncovered = notCovered(result.checked, receipt);
+    if (uncovered) return { problem: uncovered };
+    const allowed = { checked: result.checked, receipt };
     const place = result.checked.kind.program?.(result.checked.manifest);
     // Not installed now is no change: it can't run, and may come back to where it was.
     if (!place || (place.path === undefined ? place.missing && receipt.program : place.path === receipt.program)) return { approved: result.checked, allowed };
@@ -437,7 +548,7 @@ export class ExtensionPackages {
   /** Makes what runs match what is approved and turned on. The only place a package is ever started. */
   private async apply(folder: string, approved: CheckedPackage | undefined, on: boolean, program: string | undefined): Promise<void> {
     const running = this.running.get(folder);
-    const wanted = on && approved && unreviewedPackagesAllowed() ? approved : undefined;
+    const wanted = on ? approved : undefined;
     if (running && running.digest !== wanted?.digest) this.stop(folder);
     if (!wanted) { this.failed.delete(folder); return; }
     if (this.running.has(folder) || this.failed.get(folder)?.digest === wanted.digest) return;
@@ -507,13 +618,28 @@ export class ExtensionPackages {
   }
 }
 
-/** Where a version that passed the checks stands before its review. */
-function candidateState(standing: Standing | undefined): NonNullable<PackageListing["next"]> {
-  if (!standing) return "needs-review";
-  if (standing.missing.length) return "needs-recordings";
-  if (!standing.verdict || standing.verdict.findings.length) return "needs-tests";
-  return standing.verdict.ready ? "ready-for-review" : "tested";
+/**
+ * Whether a version has to be recorded, tested and reviewed: whatever runs a program or has logic. This goes by what the
+ * package has, never by what it says. Plain data needs only the checks and the person's approval.
+ */
+const gated = ({ kind, manifest }: CheckedPackage) => Boolean(kind.program) || manifest.logic !== undefined;
+
+/** What a receipt lacks for this version to run. */
+function notCovered(checked: CheckedPackage, { evidence, review }: Receipt): string | undefined {
+  if (!gated(checked)) return undefined;
+  const { kind } = checked;
+  if (!kind.evidence || !kind.review) return "This version of DimSum can't review this kind of extension, so it can't run.";
+  if (!evidence) return "It was approved without recordings and tests, so it has to be approved again.";
+  if (!review || !kind.review.criteria.every(({ id }) => review.criteria.includes(id))) return "It was approved without a full review, so it has to be reviewed and approved again.";
+  return undefined;
 }
+
+/** The review's line in the approval. */
+const reviewed = (review: Receipt["review"]) => !review ? "none. This extension has no logic and runs no program"
+  : `Passed. ${reviewerName(review.reviewer)}, ${review.passes} of ${review.passes} passes, ${review.notes === 1 ? "1 minor note" : `${review.notes || "no"} minor notes`}${review.builder === review.reviewer.id ? ". The same harness built this extension" : ""}`;
+
+/** The review an approved version passed, from its receipt. */
+const shownReview = (review: Receipt["review"]): PackageReview | undefined => review && { state: "passed", reviewer: reviewerName(review.reviewer), ...(review.builder === review.reviewer.id ? { sameAsBuilder: true as const } : {}), passes: [], notes: [] };
 
 /** The scenes by name, in the kind's order; without names, every required one. */
 function chooseScenes(all: readonly Scenario[], names: readonly string[] | undefined): Scenario[] {
@@ -539,12 +665,16 @@ export const extensionEvidenceFolder = () => path.join(app.getPath("userData"), 
 
 /**
  * What the window may do: see the states and the recordings, ask for the person to be asked, and pass on what the person
- * does in the recording it shows. It can't approve or start anything.
+ * does in the recording it shows. It can't approve anything, and a recording or a review starts only once the person
+ * has said so in a system dialog.
  */
 export function registerExtensionPackages(packages: ExtensionPackages): void {
   handle(DIMSUM_IPC.packagesList, () => packages.list());
   handle(DIMSUM_IPC.packagesRequestApproval, (_event, input) => packages.requestApproval(packageRequestSchema.parse(input).folder));
   handle(DIMSUM_IPC.packagesRecord, (event, input) => packages.record(packageRequestSchema.parse(input).folder, { which: "approved", owner: event.sender, askedBy: "You asked for it." }));
+  handle(DIMSUM_IPC.packagesReviewPlan, (_event, input) => packages.reviewPlan(packageRequestSchema.parse(input).folder));
+  handle(DIMSUM_IPC.packagesReviewStart, (_event, input) => { const { folder, reviewer, seen } = reviewStartSchema.parse(input); return packages.startReview(folder, reviewer, seen); });
+  handle(DIMSUM_IPC.packagesReviewStop, (_event, input) => packages.stopReview(packageRequestSchema.parse(input).folder));
   handle(DIMSUM_IPC.packagesRecordings, (_event, input) => packages.scenes(packageRequestSchema.parse(input).folder));
   const recorder = (event: Electron.IpcMainInvokeEvent, id: string) => {
     const found = packages.recorderFor(event.sender, id);

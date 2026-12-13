@@ -206,16 +206,17 @@ Terminals and agent CLIs get `DIMSUM_HOME` and `DIMSUM_GUIDE` in their environme
 
 ### Extension packages
 
-A folder in `~/.dimsum/extensions/` with an `extension.json` is an extension **package**, whatever else it holds: its code never runs in the app's page. `main/extension-packages/` decides everything about it, and the window only shows states (`shared/extension-packages.ts`). The agent CLI is the only kind so far, and nothing can be turned on in a normal build until the review exists ([plan](../plans/generated-extensions/README.md)).
+A folder in `~/.dimsum/extensions/` with an `extension.json` is an extension **package**, whatever else it holds: its code never runs in the app's page. `main/extension-packages/` decides everything about it, and the window only shows states (`shared/extension-packages.ts`). The agent CLI is the only kind so far ([plan](../plans/generated-extensions/README.md)).
 
 1. **Snapshot** (`snapshot.ts`). The folder is read once, into memory: plain files only, no links, within size limits, readable text without invisible characters. The digest is the SHA-256 of the sorted names, sizes and file hashes. Every later step uses that snapshot.
 2. **Checks** (`manifest.ts`, `text.ts`, `logic.ts`, the kind's own). The strict manifest, names that can't be mistaken for a built-in's, and logic that bundles from the snapshot alone and loads in the sandbox. Findings go to the folder's `.status.json`.
 3. **Store** (`store.ts`). What passed is copied to `<userData>/extension-store/<folder>/<digest>/`. Reading a copy hashes it again.
 4. **Recordings and tests** (`recorder.ts`, `evidence.ts`, the kind's `evidence`). See [below](#recordings-and-tests-of-a-package).
-5. **Approval** (`approval.ts`, `receipts.ts`). A system dialog for that digest, then a receipt. For a kind that runs a program, the dialog shows its full path and the receipt holds it: a program found somewhere else later needs a new answer. Receipts, and the approvals of page extensions, are sealed (`seal.ts`) with an HMAC key that `safeStorage` encrypts in `<userData>/approval-key`. The seal covers what the file is for, so a receipt doesn't count for another package.
-6. **Start** (`index.ts`, `apply`). Only an approved copy that is whole, passes today's checks, matches the kind's current rules and isn't turned off in `~/.dimsum/settings.json`. The approved version goes on running while the folder holds another one. Packages start before the window opens; one that hangs holds it up for at most five seconds.
+5. **Review** (`review.ts`, the kind's `review`). See [below](#the-review-of-a-package).
+6. **Approval** (`approval.ts`, `receipts.ts`). A system dialog for that digest, then a receipt. The receipt names the recordings and the review the version passed. For a kind that runs a program, the dialog shows its full path and the receipt holds it: a program found somewhere else later needs a new answer. Receipts, and the approvals of page extensions, are sealed (`seal.ts`) with an HMAC key that `safeStorage` encrypts in `<userData>/approval-key`. The seal covers what the file is for, so a receipt doesn't count for another package.
+7. **Start** (`index.ts`, `apply`). Only an approved copy that is whole, passes today's checks, matches the kind's current rules, has a receipt that covers all it had to pass (`notCovered`), and isn't turned off in `~/.dimsum/settings.json`. The approved version goes on running while the folder holds another one. Packages start before the window opens; one that hangs holds it up for at most five seconds.
 
-`WORKBENCH_QA_UNREVIEWED_PACKAGES=1` lets QA approve a package without the review. Main ignores it when `app.isPackaged`.
+A package with logic, or whose kind runs a program, needs steps 4 and 5. That goes by what it has, never by what it says. There is no switch or variable that skips one: QA passes a review with a simulated reviewer, from inside the main process (`scripts/fixtures/passing-review.cjs`). When only the program of an approved version has moved, its receipt still covers what it passed, and the person is asked about the new place alone.
 
 A **kind** (`kinds/index.ts`) is app code: its manifest schema, files, checks, the program it runs, what the approval dialog says, and `activate`. It owns the sandbox it is given and disposes it. The composition root (`main/index.ts`) hands the kinds to `ExtensionPackages`.
 
@@ -245,7 +246,28 @@ dimsum extension record / Record it again -> ExtensionPackages.record -> system 
 - **`evidence.ts`** decides what counts. A recording belongs to the program's path (stored as a hash), its version, and the arguments and keys of its scene. With one of them different, it is out of date. Recordings are per package, not per version of it, so a new `provider.ts` is tested on the ones there are. Verdicts are sealed as well, for a digest, the kind's rules and the exact recordings.
 - **`kinds/agent-provider/tests.ts`** has T1 to T8 ([what each is for](../plans/generated-extensions/security-and-review.md#step-3-tests)). They run on `check`, on `ready` and after a recording; an ordinary look at the packages only reads the verdict.
 
-The states before a review are **needs-recordings**, **needs-tests**, **tested** and, once the agent says so, **ready-for-review**. `dimsum extension` (`main/cli/extension.ts`) is the agent's side: main compares the session's real folder with `~/.dimsum/extensions/<name>` on every call, and there is no command that supplies a recording, starts a review or turns anything on. One recording runs at a time in the whole app.
+The states before a review are **needs-recordings**, **needs-tests**, **tested** and, once the agent says so, **ready-for-review**. After it comes **waiting-for-approval** or **review-failed**. `dimsum extension` (`main/cli/extension.ts`) is the agent's side: main compares the session's real folder with `~/.dimsum/extensions/<name>` on every call, and there is no command that supplies a recording, starts a review or turns anything on. One recording runs at a time in the whole app.
+
+#### The review of a package
+
+Independent AI reviewers try to break a version that is ready. Only the person starts it: the window shows everything that would be sent (`ReviewPlan`), main asks in a system dialog, and main refuses when anything differs from what the person looked at. The command channel of agent sessions has no way to it.
+
+```text
+Settings > Extensions > Review -> ExtensionPackages.startReview -> system dialog -> Reviews.start
+  -> one request per pass: extension-review.ts -> InternalAiService.run (purpose "extension-review") -> the CLI, one shot
+  -> Reviews decides -> <userData>/extension-evidence/<package>/reviews/<digest>.json, sealed -> state, .status.json
+```
+
+- **`internal-ai/extension-review.ts`** writes a request and reads its answer, and knows nothing about what an answer means. The package and the recordings are data between marks that are new in every request. An answer of any other form is no answer.
+- **`InternalAiService`** runs it with `effort: "review"`: the adapter's `oneShot.review` model and arguments, a new empty folder that is deleted afterwards, and ten minutes. Only a built-in harness can review. The guard compares the request without its marks, so a repeat still counts as one.
+- **`kinds/agent-provider/review.ts`** has the criteria, the first five passes, what reviewers see of the recordings, how an attack screen is tried, and the flaws DimSum can plant. A change there that asks more of a package raises the kind's `rules`.
+- **`review.ts`** decides. Five passes and the control run together, then the challenge, which gets what the others said. The control is one of the five again on a copy with a planted flaw. A reviewer that misses it makes the review **void**. Otherwise one objection fails the version: a criterion that isn't a pass, a blocker or major finding, or an attack screen on which the logic says that a prompt may be sent. Without an objection, a pass that has no answer that counts leaves the review **incomplete**: a timeout, a missing criterion, or a pass with a quotation that isn't there. Only those are asked again, by the same reviewer.
+- **A failed version stays failed**, whatever is recorded or asked later. A result that can't be read blocks its version too.
+- **Attacks that worked** are kept (`attacks.json`, sealed), also from a void review, and every later version is tested on them. One that `NOTES.md` disputes by name under "Answers" is put to the challenge instead.
+
+A passed review counts for one digest, with the recordings it was made with and the kind's rules at that time.
+
+#### After the approval
 
 A version of the CLI that the package doesn't name as tested shows a note with **Record it again…**. Once the approved version passes on recordings of the installed one, the note goes.
 

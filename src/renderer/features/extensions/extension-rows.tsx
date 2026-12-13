@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { Switch } from "react-aria-components";
 import { APP_DIR, APP_NAME, EXTENSIONS_DIR } from "../../../shared/app-identity";
-import type { PackageFinding, PackageListing } from "../../../shared/extension-packages";
+import type { PackageListing } from "../../../shared/extension-packages";
 import type { Workspace } from "../../../shared/models";
 import { errorMessage } from "../../core/errors";
 import { useActiveExtensions, type ExtensionRecord } from "../../extensions/host";
@@ -9,6 +9,7 @@ import { allowExtension, developExtension, setExtensionEnabled, trustWorkspaceEx
 import { Button } from "../../ui/controls";
 import { providerMark } from "../agent/provider-mark";
 import { openRecordings } from "./recording-store";
+import { findingText, hasReview, openReview } from "./review-store";
 
 const STATE_LABEL: Record<InstalledExtension["state"], string> = {
   "needs-trust": "Waiting for trust", "needs-approval": "Waiting for you to allow it", disabled: "Off", loading: "Starting…", active: "Running", failed: "Failed",
@@ -48,34 +49,36 @@ export function ExtensionRow({ item, icon, onProblem }: { item: InstalledExtensi
 
 const PACKAGE_LABEL: Record<PackageListing["state"], string> = {
   draft: "Draft", "needs-recordings": "Checked. Needs recordings of its program", "needs-tests": "Recorded. Hasn't passed its tests", tested: "Tested. Not finished yet",
-  "ready-for-review": "Ready for review", "needs-review": "Checked. Needs a review", "waiting-for-approval": "Waiting for you to allow it", on: "On", off: "Off", failed: "Failed", stopped: "Stopped",
+  "ready-for-review": "Ready for review", reviewing: "Being reviewed", "review-failed": "Failed its review", "needs-review": "Checked. Can't be reviewed", "waiting-for-approval": "Waiting for you to allow it", on: "On", off: "Off", failed: "Failed", stopped: "Stopped",
 };
 const NEXT_LABEL: Record<NonNullable<PackageListing["next"]>, string> = {
   draft: "The approved version is kept. The folder has a newer draft", "needs-recordings": "The approved version is kept. The newer one needs recordings",
   "needs-tests": "The approved version is kept. The newer one hasn't passed its tests", tested: "The approved version is kept. The newer one passed its tests",
-  "ready-for-review": "The approved version is kept. The newer one is ready for review", "needs-review": "The approved version is kept. The newer one needs a review",
+  "ready-for-review": "The approved version is kept. The newer one is ready for review", reviewing: "The approved version is kept. The newer one is being reviewed",
+  "review-failed": "The approved version is kept. The newer one failed its review", "needs-review": "The approved version is kept. The newer one can't be reviewed",
   "waiting-for-approval": "The approved version is kept. The newer one waits for you",
 };
-const findingText = ({ message, file, line }: PackageFinding) => `${file ? `${file}${line ? `:${line}` : ""}: ` : ""}${message}`;
 
 /** One extension package. The main process decided everything this shows. */
 export function PackageRow({ item, icon, onProblem }: { item: PackageListing; icon?: ReactNode; onProblem: (problem: string) => void }) {
   const Mark = useMemo(() => item.icon && providerMark(item.icon), [item.icon]);
   const waiting = item.state === "waiting-for-approval" || item.next === "waiting-for-approval";
   const approved = item.state === "on" || item.state === "off" || item.state === "failed" || item.state === "stopped";
-  const look = item.state === "on" ? "active" : item.state === "failed" || item.state === "stopped" ? "failed" : waiting ? "waiting" : item.state;
+  const reviewable = (item.next ?? item.state) === "ready-for-review";
+  const look = item.state === "on" ? "active" : item.state === "failed" || item.state === "stopped" || item.state === "review-failed" ? "failed" : waiting || reviewable ? "waiting" : item.state;
   return <li className="extension-row">
     {Mark ? <Mark size={15} /> : icon}
     <div className="extension-row-copy">
       <span className="extension-row-title">{item.title}</span>
       <small className={`extension-state is-${look}`}>{[item.kind, PACKAGE_LABEL[item.state], `${EXTENSIONS_DIR}/${item.folder}`].filter(Boolean).join(" · ")}</small>
       {item.next && <small>{NEXT_LABEL[item.next]}.</small>}
-      {!waiting && [item.state, item.next].some((state) => state === "needs-review" || state === "ready-for-review") && <small>This version of {APP_NAME} can't do that review yet, so the extension can't be turned on.</small>}
+      {(item.next ?? item.state) === "needs-review" && <small>This version of {APP_NAME} has no review for this kind of extension, so it can't be turned on.</small>}
       {item.state === "stopped" && <small>It gave no usable answers, so {APP_NAME} stopped using it. Sessions still running in it go on in the terminal. Turn it off and on to try again.</small>}
       {item.error && <pre className="extension-error-text" role="alert">{item.error}</pre>}
       {item.findings.length > 0 && <ul className="extension-findings" aria-label={`What to fix in ${item.title}`}>{item.findings.map((finding, index) => <li key={index}>{findingText(finding)}</li>)}</ul>}
     </div>
     {item.records && <Button className="extension-allow" aria-label={`Recordings of ${item.title}`} onPress={() => attempt(() => Promise.resolve().then(() => openRecordings(item.folder, item.title)), onProblem)}>Recordings</Button>}
+    {hasReview(item) && <Button className="extension-allow" aria-label={`Review of ${item.title}`} onPress={() => openReview(item.folder)}>{reviewable ? "Review…" : "Review"}</Button>}
     {waiting && <Button className="extension-allow" aria-label={`Allow ${item.title}`} onPress={() => attempt(async () => { await window.workbench.packages.requestApproval(item.folder); }, onProblem)}>Allow…</Button>}
     {approved && <OnSwitch label={item.title} on={item.state !== "off"} onChange={(on) => attempt(() => setExtensionEnabled({ id: item.id, layer: "user" }, on), onProblem)} />}
   </li>;

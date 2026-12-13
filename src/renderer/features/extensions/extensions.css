@@ -65,3 +65,22 @@
 .recording-list figure { margin: 0 var(--wb-space-3) var(--wb-space-3); }
 .recording-list pre { margin: var(--wb-space-1) 0 0; padding: var(--wb-space-3); overflow: auto; border-radius: var(--wb-radius-sm); background: var(--wb-terminal-bg); color: var(--wb-terminal-fg); font: var(--wb-font-size-xs)/15px var(--wb-font-mono); }
 .recording-list details > pre { margin: 0 var(--wb-space-3) var(--wb-space-3); }
+/* The review of a package: what it sends, how it goes, and what it found. */
+.review-page > header { display: flex; align-items: center; gap: var(--wb-space-3); }
+.review-page > header h3 { margin: 0; color: var(--wb-text-primary); font-size: var(--wb-font-size-md); font-weight: 600; }
+.review-page h4 { margin: var(--wb-space-2) 0 0; color: var(--wb-text-primary); font-size: var(--wb-font-size-sm); font-weight: 600; }
+.review-result, .review-start { display: grid; justify-items: start; gap: var(--wb-space-2); padding-bottom: var(--wb-space-3); }
+.review-result p, .review-start p { margin: 0; color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); line-height: 17px; }
+.review-passes { display: grid; justify-self: stretch; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.review-passes li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--wb-space-2); align-items: baseline; color: var(--wb-text-primary); font-size: var(--wb-font-size-sm); }
+.review-passes small { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); overflow-wrap: anywhere; }
+.review-passes li[data-state="done"] small { color: var(--wb-status-ready); }
+.review-passes li[data-state="found"] small, .review-passes li[data-state="undone"] small { color: var(--wb-status-error); }
+.review-result[data-state="void"] .review-passes small { color: var(--wb-text-secondary); }
+.review-choices { display: grid; gap: var(--wb-space-1); padding-bottom: var(--wb-space-3); }
+.review-choice { display: block; padding: var(--wb-space-2); border-radius: var(--wb-radius-sm); background: var(--wb-bg-raised); outline: none; }
+.review-choice[data-focus-visible] { box-shadow: 0 0 0 3px var(--wb-focus-ring); }
+.review-choice[data-disabled] { opacity: 0.6; }
+.review-sources li { background: var(--wb-bg-raised); }
+.review-sources:last-child { padding-bottom: var(--wb-space-3); }
+.review-sources pre { max-height: 420px; }

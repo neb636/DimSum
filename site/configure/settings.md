@@ -71,4 +71,11 @@ See [Personas and instructions](/guide/personas-instructions#instructions).
 
 Everything that adds to DimSum, in three groups: **Yours, everywhere** (from `~/.dimsum/extensions`), the active workspace's own, and **Built in**. Each of the first two kinds shows whether it is running, off, failed (with the error) or waiting for you, and has a switch. The workspace's wait until you [trust the workspace](/guide/trust). Your own wait until you [allow them](/extend/#allowing-your-own-extensions) with **Allow…**, and again when they change, unless **Develop** is on. Built-in ones are always on. The [Extensions panel](/extend/#the-extensions-panel) has the same switches, and creates new extensions.
 
+An extension **package**, which connects an agent CLI, has to pass a review before you can allow it. When it is ready, **Review…** shows who can review it (Claude Code or Codex), how many requests that takes, and every file and recorded screen it sends. **Start review…** asks once more. The requests count towards your plan, or are charged to your account. The review takes minutes, and you can go on working. Afterwards:
+
+- **Passed**: press **Allow…** to turn the package on.
+- **Failed**: this version can't be turned on or reviewed again. Its findings are listed, and the agent that builds it reads them too.
+- **Isn't complete**: some requests gave no usable answer, for example because of a timeout. **Continue review…** asks only for those.
+- **Doesn't count**: DimSum tests every reviewer with a broken copy, and this one didn't notice. Start another.
+
 Off here means the extension isn't loaded. That differs from [AI providers](#ai-providers), where off means a harness isn't offered for new sessions.

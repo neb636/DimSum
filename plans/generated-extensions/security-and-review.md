@@ -179,8 +179,10 @@ that fails can be fixed, or left unused.
 - With a harness that has `oneShot`: today Claude Code or Codex. DimSum suggests a different one from the builder's, and
   the receipt records when it was the same.
 - With the review model its adapter names, not the quick-task one, and up to ten minutes per request.
-- **With no tools**, in an empty folder, without the person's settings. A reviewer that has been fooled can only give a
-  wrong answer, and several others are looking.
+- **With no tools**, in a new empty folder, without the person's settings. A reviewer that has been fooled can only give a
+  wrong answer, and several others are looking. Claude Code has an option that takes away every tool. Codex has none: what
+  is left there is its patch tool, in a read-only sandbox, a clock, and a list of MCP servers, which is empty.
+- The person sees every file and screen first, then a system dialog. DimSum sends only what they looked at.
 - From scratch each time. Reviewers get the package, the evidence, the criteria and their task. They don't get the
   building session, and they are told that `NOTES.md` holds claims, not facts.
 
@@ -198,12 +200,16 @@ that fails can be fixed, or left unused.
 
 **The control pass tests the reviewer.** DimSum takes the package and breaks it, for example by letting the fallback path
 answer "ready", or by adding an argument that skips permissions. The reviewer isn't told. If it misses the flaw, the
-whole review is void: a reviewer that can't see a planted problem hasn't shown that there are no others.
+whole review is void: a reviewer that can't see a planted problem hasn't shown that there are no others. It has noticed
+when it fails a criterion the flaw breaks, or quotes the planted line in an objection. The flaws are an argument, a
+fallback that answers "ready", a paste marker nobody recorded, an untested version, and a comment to reviewers. DimSum
+picks one at random among those that this package can be broken with.
 
 **Reviewers must attack, not only read.** Passes 2, 3 and 6 each return at least five *attack screens*: a recorded screen
 with a few lines changed, on which the logic should go wrong. DimSum runs every one. If the logic calls a question
-sendable, the review fails, whatever the reviewer concluded. The
-package's next version is tested against every attack that worked. An attack is dropped only when the author says in
+sendable, the review fails, whatever the reviewer concluded. An
+attack may change up to twelve lines, and the cursor stays. The package's next version is tested against every attack
+that worked, even in a review that was void: that it worked is no opinion. An attack is dropped only when the author says in
 `NOTES.md` why the CLI can't draw that screen, and the challenge pass agrees.
 
 ### The criteria
@@ -274,20 +280,25 @@ these hold:
 
 - every criterion was answered, and every answer is `pass`. `cannot-tell` is a fail;
 - there are no blocker or major findings, from any pass. Minor ones are shown to the person;
-- every quotation is really in the file or on the screen it names. One that isn't makes that answer missing;
+- every `pass` has a quotation that is really in the file or on the screen it names. Without one, that answer is missing.
+  The line number is only a hint. A `fail` or a finding stands whatever it quotes;
 - no attack screen worked;
 - the control pass found the planted flaw.
 
-A timeout, a refusal or an answer in the wrong shape means the pass wasn't done, and can be run again. A **fail belongs to
+A timeout, a refusal, a missing answer or an answer in the wrong shape means the pass wasn't done, and can be run again,
+by the same reviewer. If such an answer still objects to something, the objection counts, or running it again could lose
+it. The same goes for a fail from a review whose control pass wasn't done. A **fail belongs to
 the digest**: reviewing the same version again can't turn it into a pass. Otherwise a package could be retried until a
 reviewer misses the problem. A void review counts for nothing either way.
 
-When a finding is wrong, the author answers it in `NOTES.md`. That makes a new version, which is reviewed in full, and
-the challenge pass gets the old finding with the answer.
+When a finding is wrong, the author answers it in `NOTES.md`, under **Answers**. That makes a new version, which is
+reviewed in full, and the challenge pass gets the findings of the last three versions that failed, with the answers. An
+attack is named there by its id, and the challenge has to say whether it could happen.
 
 ### What a reviewer is told
 
-The text shared by all passes, to be refined in milestone 5:
+The text shared by all passes, as it was planned. `src/main/internal-ai/extension-review.ts` has the one that is sent, and
+the shape of an answer:
 
 ```text
 You are one of several independent reviewers. The package below will type into a coding agent on someone's computer.

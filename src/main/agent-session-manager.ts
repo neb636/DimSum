@@ -175,7 +175,7 @@ export class AgentSessionManager {
     const target: { session?: Session } = {};
     // Every session gets the channel, for the `dimsum` command; a CLI whose adapter reads its lifecycle reports there too.
     const report = provider.lifecycle ? (message: unknown) => { if (target.session) this.report(target.session, message); } : undefined;
-    const lifecycle = this.lifecycleChannel?.open({ viewId: options.viewId, cwd: options.workspacePath, owner }, report);
+    const lifecycle = this.lifecycleChannel?.open({ viewId: options.viewId, cwd: options.workspacePath, providerId: options.providerId, owner }, report);
     if (lifecycle && provider.lifecycle) args.push(...provider.lifecycle.args(lifecycle.forward));
     const launch = provider.mergeArgs ? provider.mergeArgs(args) : args;
     const terminal = new Terminal({ cols: options.cols, rows: options.rows, scrollback: 2000, allowProposedApi: true });

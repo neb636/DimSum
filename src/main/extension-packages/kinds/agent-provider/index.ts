@@ -4,13 +4,14 @@ import { APP_NAME } from "../../../../shared/app-identity";
 import type { PackageFinding } from "../../../../shared/extension-packages";
 import { RESERVED_PROVIDER_IDS } from "../../../../shared/provider-ids";
 import type { AgentProviderRegistry } from "../../../agent-provider-registry";
-import type { ExtensionKind } from "..";
+import { NOTES_FILE, type ExtensionKind } from "..";
 import { mistakenFor, mixesAlphabets } from "../../text";
 import { packageAdapter } from "./adapter";
 import { argumentProblems, commandLines, configuringArguments, shownArguments } from "./arguments";
 import { agentProviderManifest, type AgentProviderManifest, type Launch } from "./manifest";
-import { noteFindings, NOTES_FILE } from "./notes";
+import { noteFindings } from "./notes";
 import { commandProblem, locateProgram } from "./programs";
+import { agentProviderReview } from "./review";
 import { gaps, play, scenarios, SHOWS, type Shows } from "./scenarios";
 import { explain, testLogic } from "./tests";
 
@@ -28,6 +29,7 @@ export function agentProviderKind({ providers, workspaces }: { providers: AgentP
   // The harnesses DimSum ships: what people call each, which is also its command, and the program it runs.
   const builtin = () => providers.list().filter((provider) => providers.sourceOf(provider) === "builtin");
   const harnesses = () => builtin().map((provider) => ({ command: provider.id.split(".")[0]!, program: provider.executable }));
+  const helpers = readFileSync(path.join(__dirname, "sdk.js"), "utf8");
   const locate = (manifest: AgentProviderManifest) => locateProgram(manifest.provider.executable.command, { builtin: harnesses(), workspaces: workspaces() });
 
   return {
@@ -36,7 +38,7 @@ export function agentProviderKind({ providers, workspaces }: { providers: AgentP
     rules: 1,
     manifest: agentProviderManifest,
     files: /\.ts$/,
-    modules: { [HELPERS]: readFileSync(path.join(__dirname, "sdk.js"), "utf8") },
+    modules: { [HELPERS]: helpers },
     functions: ({ provider: { planning, models } }) => ["detect",
       ...(planning ? ["mode"] : []),
       ...(planning && ("command" in planning.enter || "command" in planning.leave) ? ["commandTyped"] : []),
@@ -84,6 +86,7 @@ export function agentProviderKind({ providers, workspaces }: { providers: AgentP
       versionArgs: (manifest) => manifest.provider.executable.version,
       words: (shows) => SHOWS[shows as Shows] ?? shows,
     },
+    review: agentProviderReview({ name: HELPERS, text: helpers }),
     activate({ manifest, folder, logic, program, moved, stopped, tested }) {
       if (!logic || !program) throw new Error("An agent CLI needs its logic and an approved program.");
       const { adapter, dispose, recorded } = packageAdapter({ manifest, folder, logic, program, host: {

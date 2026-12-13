@@ -7,6 +7,7 @@ import { ExtensionsPanel } from "./ExtensionsPanel";
 import { ExtensionsSettings } from "./ExtensionsSettings";
 import { RECORDING_VIEW, recordingFolder, startRecordings, useRecording } from "./recording-store";
 import { RecordingView } from "./RecordingView";
+import { startReviewNotice } from "./review-store";
 import "./extensions.css";
 
 /** Loads the person's and each workspace's extensions, and lists them in a side panel and in Settings. */
@@ -31,6 +32,6 @@ export const extensions = defineExtension({
         };
       },
     });
-    ctx.subscriptions.push(...[startWorkspaceExtensions(), startExtensionPackages(), startRecordings(), startApprovalNotice()].map((dispose) => ({ dispose })));
+    ctx.subscriptions.push(...[startWorkspaceExtensions(), startExtensionPackages(), startRecordings(), startApprovalNotice(), startReviewNotice()].map((dispose) => ({ dispose })));
   },
 });

@@ -1,17 +1,26 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { APP_DIR, EXTENSIONS_DIR } from "../../../shared/app-identity";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { FolderIcon, LayersIcon, PuzzleIcon } from "../../ui/icons";
+import { useSettingsDialog } from "../settings/settings-dialog";
 import { SettingsCard } from "../settings/settings-ui";
 import { useExtensionGroups } from "./extension-groups";
 import { BuiltinRow, ExtensionRow, PackageRow, TrustNotice } from "./extension-rows";
+import { useReviewPage } from "./review-store";
+import { ReviewPage } from "./ReviewPage";
+
+const back = () => useReviewPage.setState({ folder: undefined });
 
 /** Settings › Extensions: everything that adds to DimSum, wherever it comes from, with a switch for what can be turned off. */
 export function ExtensionsSettings({ workspaceId }: { workspaceId: string }) {
   const workspace = useWorkbenchStore((state) => state.workspaces.find((item) => item.id === workspaceId));
   const { user, packages, own, builtins } = useExtensionGroups(workspace);
   const [problem, setProblem] = useState("");
+  const reviewed = useReviewPage((state) => packages.find((item) => item.folder === state.folder));
   const icon = <PuzzleIcon size={15} />;
+  // Opened again later, Settings starts with the list.
+  useEffect(() => () => { if (!useSettingsDialog.getState().open) back(); }, []);
+  if (reviewed) return <ReviewPage key={reviewed.folder} item={reviewed} onBack={back} />;
   return <div className="settings-stack extension-settings">
     {problem && <p className="agent-error" role="alert">{problem}</p>}
     <SettingsCard title="Yours, everywhere" description={`From ~/${APP_DIR}/${EXTENSIONS_DIR}. They run in every workspace, once you allow them, and ask again when they change.`} icon={<PuzzleIcon size={15} />}>

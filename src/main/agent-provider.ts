@@ -124,8 +124,12 @@ export interface AgentProviderAdapter {
   conversations?: (folder: string) => Promise<FolderConversation[]>;
   /** Whether the CLI has any conversation in `folder`, titled or not, read from its own files. Sends nothing. */
   hasConversations?: (folder: string) => Promise<boolean>;
-  /** Run once without a terminal: prompt on stdin, answer as plain text on stdout. Used only by InternalAiService. */
-  oneShot?: { args: () => string[]; quickTaskModel: AgentModelSettings };
+  /**
+   * Run once without a terminal: prompt on stdin, answer as plain text on stdout. Used only by InternalAiService.
+   * `review`: a strong model, for judging what somebody else made, and the arguments that take away what `args` leaves
+   * of the CLI's tools and of the person's and the folder's instructions.
+   */
+  oneShot?: { args: () => string[]; quickTaskModel: AgentModelSettings; review: { model: AgentModelSettings; args?: () => string[] } };
   /**
    * Combines launch arguments the CLI takes only once (Claude Code applies only the last `--settings`), after every
    * feature has added its own.

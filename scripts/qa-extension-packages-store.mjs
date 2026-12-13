@@ -5,7 +5,7 @@
 // - The sandbox measurements of plans/generated-extensions, inside Electron, with the app's own sandbox.
 // - Every package in scripts/fixtures/hostile-packages is refused for the reason it was written for.
 // - What runs is the approved copy: edits, altered copies, and altered or borrowed receipts never do.
-// - Without the variable QA sets, or in a packaged app, nothing is turned on.
+// - A receipt without the recordings, the tests and the review turns nothing on, and neither does the variable QA once set.
 // - The person's own page extensions run only as the version they allowed, or under Develop until the app closes.
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile, chmod } from "node:fs/promises";
@@ -47,7 +47,7 @@ let page;
 const errors = [];
 const launch = async (env = {}) => {
   app = await electron.launch({ args: [resolve("scripts/fixtures/hostile-packages/main.cjs")], env: qaEnvironment({
-    WORKBENCH_USER_DATA_DIR: profile, DIMSUM_HOME: home, WORKBENCH_QA_UNREVIEWED_PACKAGES: "1",
+    WORKBENCH_USER_DATA_DIR: profile, DIMSUM_HOME: home,
     WORKBENCH_CODEX_PATH: join(profile, "missing"), WORKBENCH_CLAUDE_PATH: join(profile, "missing"), WORKBENCH_COPILOT_PATH: join(profile, "missing"), WORKBENCH_OPENCODE_PATH: join(profile, "missing"),
     ...env,
   }) });
@@ -75,6 +75,8 @@ const dialogs = (allow, meanwhile) => app.evaluate(({ dialog }, options) => {
     return { response: options.allow ? 0 : 1, checkboxChecked: false };
   };
 }, { allow, meanwhile });
+/** Takes the version in the folder through its tests and a review that passes. */
+const review = (folder) => app.evaluate((_electron, name) => globalThis.qaPass(name), folder);
 const asked = () => app.evaluate(() => globalThis.qaDialogs);
 const shot = async (name) => {
   for (const scheme of ["light", "dark"]) {
@@ -231,6 +233,9 @@ try {
   assert.equal((await page.evaluate(() => window.workbench.extensions.list())).some((item) => item.name === "p1-page-code"), false);
   assert.deepEqual((await readdir(store)).sort(), ["acme"], "only a package that passes is copied");
   assert.equal(await app.evaluate(() => Object.keys(globalThis.qaRunning ?? {}).length), 0);
+  assert.equal(listed.acme.state, "needs-tests");
+  await assert.rejects(page.evaluate(() => window.workbench.packages.requestApproval("acme")), /needs a review first/);
+  await review("acme");
   await openExtensions();
   await row("Acme Agent").getByText(/QA agent · Waiting for you to allow it/).waitFor();
   await shot("10-packages");
@@ -249,22 +254,22 @@ try {
   assert.equal(question.buttons[question.defaultId], "Cancel");
   assert.equal(question.cancelId, question.defaultId);
   assert.match(question.message, /^Allow "Acme Agent" to run as a QA agent\?$/);
-  assert.match(question.detail, /Program: \/usr\/bin\/true\nReview: none\nVersion: [0-9a-f]{4} [0-9a-f]{4}/);
+  assert.match(question.detail, /Program: \/usr\/bin\/true\nNot tested: nothing\nReview: Passed\. QA reviewer \(simulated\), 3 of 3 passes, no minor notes\nVersion: [0-9a-f]{4} [0-9a-f]{4}/);
   assert.equal(await answer("acme"), undefined);
   // The package changes while the question is open: the answer is for what was asked about.
   await dialogs(true, { file: join(source, "provider.ts"), text: good("two")["provider.ts"] });
   await openExtensions();
   await row("Acme Agent").getByRole("button", { name: "Allow Acme Agent" }).click();
   await until(async () => await answer("acme") === "ONE", "the approved version to run");
-  await row("Acme Agent").getByText(/The newer one waits for you/).waitFor();
+  await row("Acme Agent").getByText(/The newer one hasn't passed its tests/).waitFor();
   listed = await packages();
-  assert.deepEqual([listed.acme.state, listed.acme.next], ["on", "waiting-for-approval"]);
+  assert.deepEqual([listed.acme.state, listed.acme.next], ["on", "needs-tests"]);
   assert.ok((await page.evaluate(() => window.workbench.agent.providers())).some((provider) => provider.id === "acme.agent" && provider.source === "extension"));
   await shot("11-approved-and-changed");
   // An edit after the approval never runs: not on save, not on refresh, not after a restart.
   await writeFile(join(source, "provider.ts"), good("three")["provider.ts"]);
   await page.waitForTimeout(800);
-  assert.equal((await packages()).acme.next, "waiting-for-approval");
+  assert.equal((await packages()).acme.next, "needs-tests");
   assert.equal(await answer("acme"), "ONE");
   // A package's own files don't reload the person's page extensions.
   await dialogs(true);
@@ -280,11 +285,12 @@ try {
   await page.locator(".qa-greeter", { hasText: "greeter one" }).waitFor({ state: "attached" });
   // Even a manifest that claims an approval, or a status file that does, is only a package that says so.
   await writeFile(join(source, ".status.json"), JSON.stringify({ status: "on", approved: true }));
-  assert.equal((await packages()).acme.next, "waiting-for-approval");
+  assert.equal((await packages()).acme.next, "needs-tests");
 
   // Approving the newer version replaces the one that runs, and the question says what changed.
   await writeFile(join(source, "extension.json"), good("three", { program: "/usr/bin/false" })["extension.json"]);
-  await until(async () => (await packages()).acme.next === "waiting-for-approval", "the new version to be checked");
+  await review("acme");
+  assert.equal((await packages()).acme.next, "waiting-for-approval");
   await dialogs(true);
   assert.equal(await page.evaluate(() => window.workbench.packages.requestApproval("acme")), true);
   [question] = await asked();
@@ -325,7 +331,7 @@ try {
     await cp(join(store, "acme", digest), join(store, "copycat", digest), { recursive: true });
     await cp(receipt, join(store, "copycat", "receipt.json"));
   });
-  assert.equal(listed.copycat.state, "waiting-for-approval");
+  assert.equal(listed.copycat.state, "needs-tests", "neither the receipt nor the review of another package counts");
   assert.equal(await answer("copycat"), undefined);
   assert.equal(await answer("acme"), "THREE");
   // An altered receipt, whatever it says now.
@@ -345,7 +351,7 @@ try {
   for (const tamper of [alter, () => writeFile(join(store, "acme", digest, ".status.json"), "{}")]) {
     listed = await relaunched(async () => { await writeFile(receipt, kept); await writeFile(join(source, "provider.ts"), good("four")["provider.ts"]); await tamper(); });
     assert.equal(await answer("acme"), undefined);
-    assert.equal(listed.acme.state, "waiting-for-approval");
+    assert.equal(listed.acme.state, "needs-tests");
     assert.match(listed.acme.error, /missing or was altered/);
     // The folder has the approved version again, byte for byte: its copy is made anew, and runs.
     await writeFile(join(source, "provider.ts"), approvedText);
@@ -361,25 +367,40 @@ try {
   assert.match(listed.acme.findings[0].message, /no extensions of the kind "qa-agent"/);
   assert.equal(await silent(), true);
 
-  // --- A normal build turns nothing on -------------------------------------------------------------------------------
-  listed = await relaunched(undefined, { WORKBENCH_QA_UNREVIEWED_PACKAGES: "" });
-  assert.equal(listed.acme.state, "needs-review");
-  assert.equal(await answer("acme"), undefined, "an approved package stays off without the review");
-  await assert.rejects(page.evaluate(() => window.workbench.packages.requestApproval("copycat")), /needs a review first/);
-  await openExtensions();
-  await row("Acme Agent").first().getByText(/can't do that review yet/).waitFor();
-  assert.equal(await row("Acme Agent").first().getByRole("switch").count(), 0);
-  await shot("12-needs-review");
-  listed = await relaunched();
+  // --- A receipt that covers less than all of it ---------------------------------------------------------------------
+  // Sealed by the app itself, as the builds before the review did, or by a kind that asked for less.
+  const sealReceipt = (change) => app.evaluate(async (_electron, change) => {
+    const { receipts } = globalThis.qaMain("index.js").extensionPackages;
+    const whole = await receipts.read("acme");
+    const file = receipts.file("acme");
+    const receipt = { ...whole, ...change };
+    for (const key of Object.keys(receipt)) if (receipt[key] === null) delete receipt[key];
+    await file.write(receipt);
+  }, change);
+  await relaunched();
   assert.equal(await answer("acme"), "THREE");
-  // The packaged app decides by itself that it is packaged, and then the variable means nothing.
-  await app.evaluate(({ app: electronApp }) => { Object.defineProperty(electronApp, "isPackaged", { get: () => true }); });
-  listed = await packages();
-  assert.equal(listed.acme.state, "needs-review");
-  assert.equal(await answer("acme"), undefined);
+  for (const [change, says] of [
+    [{ version: 1, evidence: null, review: null }, undefined],
+    [{ evidence: null }, /approved without recordings and tests/],
+    [{ review: null }, /approved without a full review/],
+    [{ review: { reviewer: { id: "x", label: "X", model: "x" }, criteria: ["Q2"], passes: 3, notes: 0, endedAt: "" } }, /approved without a full review/],
+  ]) {
+    await sealReceipt(change);
+    for (const env of [{}, { WORKBENCH_QA_UNREVIEWED_PACKAGES: "1" }]) {
+      listed = await relaunched(undefined, env);
+      assert.notEqual(listed.acme.state, "on");
+      assert.equal(await answer("acme"), undefined, `nothing runs with ${JSON.stringify(change)}`);
+      if (says) assert.match(listed.acme.error, says);
+    }
+    await writeFile(receipt, kept);
+    await relaunched();
+    assert.equal(await answer("acme"), "THREE");
+  }
+  await assert.rejects(page.evaluate(() => window.workbench.packages.requestApproval("copycat")), /needs a review first/);
   // A package that can't start says why, and one that is removed stops.
   listed = await relaunched(() => write(join(extensions, "faulty"), good("one", { name: "Faulty Agent", description: "Fails to start." })));
   await dialogs(true);
+  await review("faulty");
   await page.evaluate(() => window.workbench.packages.requestApproval("faulty"));
   listed = await packages();
   assert.deepEqual([listed.faulty.state, listed.faulty.error], ["failed", "This one never starts."]);
@@ -501,9 +522,9 @@ try {
   await page.getByText(/of your extensions wait for you/).waitFor();
   assert.equal((await page.evaluate(() => window.workbench.extensions.load("user:greeter"))).approval, "new");
   // The window has no way to approve, start or vouch for anything: it can only have the person asked
-  // (`record` does too), and read what was recorded.
+  // (`record` and `startReview` do too), read what was recorded or would be sent, and stop a review.
   assert.deepEqual(await page.evaluate(() => [Object.keys(window.workbench.packages).sort(), Object.keys(window.workbench.extensions).sort()]),
-    [["list", "onChanged", "record", "recordings", "requestApproval"], ["develop", "list", "load", "reportStatus", "requestApproval", "scaffold", "trust"]]);
+    [["list", "onChanged", "record", "recordings", "requestApproval", "reviewPlan", "startReview", "stopReview"], ["develop", "list", "load", "reportStatus", "requestApproval", "scaffold", "trust"]]);
 
   assert.deepEqual(errors, []);
   console.log(`Extension package store QA passed. Screenshots: ${shots}`);

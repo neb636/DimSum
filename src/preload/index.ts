@@ -120,6 +120,9 @@ const api: WorkbenchApi = {
     },
     record: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRecord, { folder }),
     recordings: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesRecordings, { folder }),
+    reviewPlan: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesReviewPlan, { folder }),
+    startReview: (folder, reviewer, seen) => ipcRenderer.invoke(DIMSUM_IPC.packagesReviewStart, { folder, reviewer, seen }),
+    stopReview: (folder) => ipcRenderer.invoke(DIMSUM_IPC.packagesReviewStop, { folder }),
   },
   recording: {
     attach: (id) => ipcRenderer.invoke(DIMSUM_IPC.recordingAttach, { id }),

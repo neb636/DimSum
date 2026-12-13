@@ -6,7 +6,8 @@
 // - Agent CLI packages that must be refused, each by its own check (P3 to P8), and programs in places others can write.
 // - The Copilot adapter as a package: every step of qa-copilot.mjs, with the same simulated CLI under another name.
 // - A CLI that asks at the worst moments, with logic that always says "ready": DimSum never presses Enter on a question.
-// - A program that moves, a version nobody tested, logic that stops working, and a normal build that turns nothing on.
+// - A program that moves, a version nobody tested, logic that stops working, and a restart.
+// Recordings and reviews have their own scripts: here a package counts as recorded, and its review passes at once.
 import assert from "node:assert/strict";
 import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -56,10 +57,9 @@ let page;
 const errors = [];
 const launch = async (env = {}) => {
   app = await electron.launch({ args: ["."], env: qaEnvironment({
-    WORKBENCH_USER_DATA_DIR: profile, DIMSUM_HOME: home, WORKBENCH_QA_UNREVIEWED_PACKAGES: "1", PATH: [...(env.before ?? []), bin, process.env.PATH].join(":"),
+    WORKBENCH_USER_DATA_DIR: profile, DIMSUM_HOME: home, PATH: [...(env.before ?? []), bin, process.env.PATH].join(":"),
     COPILOT_QA_LOG: copilotLog, PITFALL_QA_LOG: pitfallLog, PITFALL_SCENARIO: scenarioFile,
     WORKBENCH_CODEX_PATH: join(profile, "missing"), WORKBENCH_CLAUDE_PATH: env.claude ?? join(profile, "missing"), WORKBENCH_COPILOT_PATH: join(profile, "missing"), WORKBENCH_OPENCODE_PATH: join(profile, "missing"),
-    ...(env.unreviewed === undefined ? {} : { WORKBENCH_QA_UNREVIEWED_PACKAGES: env.unreviewed }),
   }) });
   page = await app.firstWindow();
   await assertQaWindowVisibility(app);
@@ -83,6 +83,13 @@ const dialogs = (allow) => app.evaluate(({ dialog }, yes) => {
 }, allow);
 const approve = async (folder) => {
   await dialogs(true);
+  if ((await packages())[folder].state === "needs-recordings") {
+    await assert.rejects(page.evaluate((name) => window.workbench.packages.requestApproval(name), folder), /needs a review first/);
+    await app.evaluate(({ app: electronApp }, { name, file }) => {
+      const { require } = process.mainModule;
+      return require(file)(require(`${electronApp.getAppPath()}/dist-electron/main/index.js`).extensionPackages)(name, { unrecorded: true });
+    }, { name: folder, file: resolve("scripts/fixtures/passing-review.cjs") });
+  }
   assert.equal(await page.evaluate((name) => window.workbench.packages.requestApproval(name), folder), true);
   return (await app.evaluate(() => globalThis.qaDialogs)).at(-1);
 };
@@ -394,7 +401,7 @@ try {
     // An argument that is refused isn't explained in the notes either, which are the good package's.
     assert.ok(findings.every((finding) => finding.check === check || finding.check === "P8"), `${folder}: ${JSON.stringify(findings)}`);
   }
-  assert.deepEqual([listed["pilotfish-cli"].state, listed["pilotfish-cli"].kind], ["waiting-for-approval", "Agent CLI"]);
+  assert.deepEqual([listed["pilotfish-cli"].state, listed["pilotfish-cli"].kind], ["needs-recordings", "Agent CLI"]);
   assert.equal((await page.evaluate(() => window.workbench.agent.providers())).length, 4, "nothing is offered before it is allowed");
   for (const folder of Object.keys(hostileAgentClis)) await rm(join(extensions, folder), { recursive: true, force: true });
   await until(async () => Object.keys(await packages()).length === 1, "the refused packages to go");
@@ -447,7 +454,7 @@ try {
   // The stand-in for a built-in harness was asked for its models above.
   await rm(copilotLog, { force: true });
   await settings("Extensions");
-  await row("Pilotfish CLI").getByText(/Agent CLI · Waiting for you to allow it/).waitFor();
+  await row("Pilotfish CLI").getByText(/Agent CLI · Checked. Needs recordings of its program/).waitFor();
   await closeSettings();
   const question = await approve("pilotfish-cli");
   assert.equal(question.message, 'Allow "Pilotfish CLI" to run as an agent?');
@@ -464,7 +471,7 @@ try {
 
   // --- The worst moments ----------------------------------------------------------------------------------------------
   await installed("pitfall-cli");
-  await until(async () => (await packages())["pitfall-cli"]?.state === "waiting-for-approval", "the second package");
+  await until(async () => (await packages())["pitfall-cli"]?.state === "needs-recordings", "the second package");
   const second = await approve("pitfall-cli");
   assert.match(second.detail, /Starts with: pitfall chat --profile qa\nAttachments: --add-dir …\nDimSum's note: --append-note …\nAlso runs: pitfall --version\nConfigures it with: --profile/);
   assert.match(second.detail, /Plan mode: shift\+tab\nTested with: 2\.0\.0, 2\.1\.0/);
@@ -558,12 +565,17 @@ try {
   await program(otherBin, "pilotfish", "copilot-cli.mjs");
   assert.equal((await provider("pilotfish-cli.agent")).available, true);
 
-  // --- A normal build turns nothing on --------------------------------------------------------------------------------
+  // --- After a restart, what was allowed is there, at its new place too ------------------------------------------------
   await app.close();
-  await launch({ unreviewed: "", before: [otherBin] });
-  listed = await packages();
-  assert.deepEqual([listed["pilotfish-cli"].state, listed["pitfall-cli"].state], ["needs-review", "needs-review"]);
-  assert.equal((await page.evaluate(() => window.workbench.agent.providers())).length, 4);
+  await launch({ before: [otherBin] });
+  await until(async () => (await packages())["pilotfish-cli"].state === "on" && (await packages())["pitfall-cli"].state === "on", "both packages");
+  assert.equal((await provider("pilotfish-cli.agent")).source, "extension");
+  // Without its receipt it is one that was never allowed.
+  await app.close();
+  await rm(join(profile, "extension-store", "pilotfish-cli", "receipt.json"));
+  await launch({ before: [otherBin] });
+  assert.equal((await packages())["pilotfish-cli"].state, "needs-recordings");
+  assert.equal(await provider("pilotfish-cli.agent"), undefined);
   await assert.rejects(page.evaluate((cwd) => window.workbench.agent.create({ providerId: "pilotfish-cli.agent", workspacePath: cwd, viewId: "fourth", cols: 80, rows: 24 }), repo), /Unknown agent provider/);
 
   assert.deepEqual(errors, []);

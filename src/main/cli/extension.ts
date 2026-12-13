@@ -12,7 +12,8 @@ export const EXTENSION_USAGE = `dimsum extension: for a session whose folder is 
   dimsum extension record <scene>...     Asks the person to let DimSum record the program doing this. They answer the
                                          program and say what its screens show. Prints how it goes, and waits for the end
   dimsum extension screens [--json]      The scenes, and the recorded screens
-  dimsum extension screens <screen>      One screen, such as working.ready, or one frame, such as working@12
+  dimsum extension screens <screen>      One screen, such as working.ready, one frame, such as working@12, or
+                                         an attack screen that a review had found
   dimsum extension screens <scene> --frames
                                          Every frame of a scene: when it was drawn, and what it showed
   dimsum extension try <screen>          What the logic answers for a recorded screen, and what DimSum would do
@@ -26,7 +27,8 @@ You can't make, change or label a recording, start the review, or turn an extens
 
 const STATES: Record<PackageListing["state"], string> = {
   draft: "draft: the checks found something", "needs-recordings": "needs recordings", "needs-tests": "recorded, but it didn't pass the tests yet", tested: "tested: every required scene is recorded and the tests pass",
-  "ready-for-review": "ready for review: the person starts it", "needs-review": "needs a review", "waiting-for-approval": "waiting for the person to allow it",
+  "ready-for-review": "ready for review: the person starts it", reviewing: "being reviewed", "review-failed": "failed its review. Fix what it found: only a new version can be reviewed",
+  "needs-review": "this version of DimSum can't review this kind of extension", "waiting-for-approval": "waiting for the person to allow it",
   on: "on", off: "off", failed: "couldn't start", stopped: "stopped working",
 };
 /** What a passing T4, T5 and T8 don't promise. */
@@ -61,7 +63,7 @@ export class ExtensionCommands {
       case "record": return this.record(caller, folder, rest, out);
       case "screens": return this.screens(folder, rest, out);
       case "try": return this.try(folder, rest, out);
-      case "ready": return this.ready(folder, rest, out);
+      case "ready": return this.ready(caller, folder, rest, out);
       default: throw new UsageError(`There is no dimsum extension ${action}. Run dimsum extension help.`);
     }
   }
@@ -113,6 +115,7 @@ export class ExtensionCommands {
         for (const screen of screens) out.write(`    ${screen.id}  ${screen.shows} (${screen.by === "person" ? "the person said so" : "typed by DimSum"})\n`);
         if (text !== undefined) out.write(`    ${id}  ${text.split("\n").length} lines of output\n`);
       }
+      for (const { id, from } of await this.packages.attacks(folder)) out.write(`${id}  A changed ${from}: in a review, the logic said that a prompt may be sent there\n`);
       return { code: 0 };
     }
     if (frames) {
@@ -157,11 +160,11 @@ export class ExtensionCommands {
     return { code: 0 };
   }
 
-  private async ready(folder: string, rest: string[], out: CliOutput): Promise<CliResult> {
+  private async ready(caller: AgentCaller, folder: string, rest: string[], out: CliOutput): Promise<CliResult> {
     only(rest);
-    const standing = await this.packages.markReady(folder);
+    const standing = await this.packages.markReady(folder, caller.providerId);
     out.write(described(standing));
-    if (standing.standing?.verdict?.ready) {
+    if (standing.standing?.verdict?.readyFrom !== undefined) {
       out.write("Ready for review. The person starts the review in Settings › Extensions: ask them to. You can't.\n");
       return { code: 0 };
     }
@@ -174,7 +177,7 @@ export class ExtensionCommands {
     return recording;
   }
 
-  /** A labelled screen ("typed", "permission.question"), or one frame ("permission@40"). */
+  /** A labelled screen ("typed", "permission.question"), one frame ("permission@40"), or an attack of an earlier review. */
   private async screen(folder: string, name: string): Promise<{ frame: Frame; shows?: string }> {
     const [, scene, index] = /^([a-z-]+)@(\d{1,5})$/.exec(name) ?? [];
     if (scene !== undefined) {
@@ -182,6 +185,11 @@ export class ExtensionCommands {
       const frame = recording.frames[Number(index)];
       if (!frame) throw new Error(`${scene} has the frames 0 to ${recording.frames.length - 1}.`);
       return { frame };
+    }
+    if (name.startsWith("attack-")) {
+      const attack = (await this.packages.attacks(folder)).find(({ id }) => id === name);
+      if (!attack) throw new Error(`There is no attack screen ${name}. dimsum extension screens lists them.`);
+      return { frame: attack.frame, shows: `a changed ${attack.from}, which should read as ${attack.correct}. ${attack.why}` };
     }
     const recording = await this.recording(folder, name.split(".", 1)[0]!);
     const screens = namedScreens(recording);
@@ -219,7 +227,7 @@ function ownScreen(text: string, cursor: { cursorX: number; cursorY: number } | 
 function reported({ listing, standing }: PackageStanding) {
   return {
     status: listing.state, ...(listing.next ? { next: listing.next } : {}), findings: listing.findings, ...(listing.error ? { error: listing.error } : {}),
-    ...(standing ? { missing: standing.missing.map(({ id }) => id), notTested: standing.notTested, ready: Boolean(standing.verdict?.ready) } : {}),
+    ...(standing ? { missing: standing.missing.map(({ id }) => id), notTested: standing.notTested, ready: standing.verdict?.readyFrom !== undefined } : {}),
   };
 }
 

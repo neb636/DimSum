@@ -1,6 +1,7 @@
 # Generated extensions, starting with agent CLIs
 
-Status: in progress, 2026-12-13. Milestones 1 to 3 are built. The agent CLI kind ships, and a normal build still turns no package on.
+Status: in progress, 2026-12-13. Milestones 1 to 5 are built. An agent CLI package can be recorded, reviewed, approved
+and turned on. What is missing is the way to build one from the app.
 
 A person names a CLI that DimSum doesn't support. An agent builds the integration, DimSum checks it, independent AI
 reviewers try to break it, and the person approves it. Only then can a session start in it. The result is a global
@@ -129,7 +130,8 @@ package can't describe itself.
 | Needs recordings | No | Every required screen is recorded |
 | Needs tests | No | This version passes the tests on the recordings |
 | Tested | No | The agent says that this version is finished (`dimsum extension ready`) |
-| Ready for review | No | The person starts the review |
+| Ready for review | No | The person starts the review. Also after one that was incomplete or void. |
+| Being reviewed | No | The reviewers have answered |
 | Review failed | No | The source changes |
 | Waiting for approval | No | The person approves |
 | On / Off | On: yes | The switch |
@@ -167,7 +169,9 @@ runs a program or has logic goes through all five steps. Plain data needs only t
 This is the whole shape. Milestones 2 and 3 built the part they use (`kinds/index.ts`): `rules`, the version of the kind's
 rules; `files` as one pattern, with the size limits shared by every kind; `modules` that logic may import; `functions` it
 must export; `check`; `program`, which finds the program a package runs, so that its place goes into the approval and the
-receipt; `approval` and `activate`. The rest joins with the milestone that reads it.
+receipt; `approval` and `activate`. Milestones 4 and 5 added `evidence`, which holds the tests as well, and `review`. `capabilities`
+never became a field: a kind with `program`, or a package with logic, goes through all five steps. `authoring` joins with
+milestone 6.
 
 How the next two kinds would fit, to show the seam holds. Neither is part of this plan's work:
 
@@ -201,8 +205,8 @@ a button to the section. The Extensions side panel stays, for building workspace
 
 ## Milestones
 
-One pull request each, in this order. **Until milestone 5 lands, no package can be turned on in a normal build**, since
-the required review doesn't exist yet. QA turns packages on through an environment variable that the packaged app ignores.
+One pull request each, in this order. Until milestone 5, no package could be turned on in a normal build, since the
+required review didn't exist. The environment variable with which QA got around that is gone.
 
 Instructions for whoever builds a milestone:
 
@@ -290,10 +294,13 @@ empty prompt fails the tests.
 
 ### 5. The adversarial review
 
+**Built in PR #PRNUM.** No real review has run: every reviewer in QA is simulated.
+
 - `src/main/internal-ai/extension-review.ts`, a purpose of its own in `InternalAiService`, beside commit messages and
   session titles. Adapters with `oneShot` name a review model. The request guard stays in front.
-- The reviewer passes, the planted-flaw check, running the reviewers' attack screens, verdicts and receipts.
-- Packages can now be turned on.
+- The reviewer passes, the planted-flaw check, running the reviewers' attack screens, verdicts and receipts
+  (`extension-packages/review.ts`, and the kind's `review.ts` for the criteria, passes, flaws and attacks).
+- Packages can now be turned on. A receipt names the recordings and the review, and one without them counts for nothing.
 
 Done when simulated reviewers cover a pass, a finding, an unreadable answer, a timeout, a missing criterion, a false
 quotation and a missed planted flaw, and only the first leads to the approval dialog.

@@ -52,6 +52,7 @@ export class ClaudeAgentProvider implements AgentProviderAdapter {
   readonly oneShot = {
     args: () => ["-p", "--safe-mode", "--tools", "", "--no-session-persistence"],
     quickTaskModel: { model: "haiku", effort: "medium" },
+    review: { model: { model: "opus", effort: "high" } },
   };
   readonly lifecycle = claudeLifecycle;
   mergeArgs = mergeClaudeSettings;

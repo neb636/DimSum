@@ -1,8 +1,8 @@
 import type { PackageFinding } from "../../../../shared/extension-packages";
+import { NOTES_FILE } from "..";
 import { declaredArguments } from "./arguments";
 import type { AgentProviderManifest } from "./manifest";
 
-export const NOTES_FILE = "NOTES.md";
 const REQUIRED = ["CLI", "Arguments", "Screen rules", "Not tested"];
 
 /** P8: the notes have their headings, each once and with something under it, and say what every argument does. */

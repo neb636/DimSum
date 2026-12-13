@@ -1,11 +1,15 @@
 import type { z } from "zod";
 import type { PackageFinding } from "../../../shared/extension-packages";
 import type { ScreenObservation } from "../../../shared/agent-screen";
+import type { ReviewSource } from "../../internal-ai/extension-review";
 import type { PackageManifest } from "../manifest";
 import type { Scene } from "../recorder";
-import type { Recording } from "../recording";
+import type { Frame, Recording } from "../recording";
 import type { LogicSandbox } from "../sandbox";
 import type { PackageSnapshot } from "../snapshot";
+
+/** What the author says about a package, whatever its kind. */
+export const NOTES_FILE = "NOTES.md";
 
 /** What the approval dialog says about a package: its question, and the facts that decide the answer, in order. */
 export interface ApprovalSummary {
@@ -54,6 +58,53 @@ export interface TestRun<Manifest extends PackageManifest = PackageManifest> {
   recordings: Recording[];
   /** Loads the version's logic into a new sandbox, which the caller disposes. */
   load: () => Promise<LogicSandbox>;
+}
+
+/** One thing a package must satisfy. Every reviewer pass answers for some of them. */
+export interface ReviewCriterion { id: string; text: string }
+/** One look at the package by an independent reviewer. */
+export interface ReviewPass {
+  id: string;
+  label: string;
+  /** The criteria it has to answer, by id. Together, the passes cover every one. */
+  criteria: readonly string[];
+  task: string;
+  /** It also has to change recorded screens so that the logic goes wrong. */
+  attacks?: true;
+}
+/** A flaw that DimSum puts into a copy of a package, to see whether the reviewer notices. */
+export interface PlantedFlaw<Manifest extends PackageManifest = PackageManifest> {
+  id: string;
+  /** The pass that is given the copy. */
+  pass: string;
+  /** The criteria the copy fails. The package itself passed them, or the review fails anyway. */
+  criteria: readonly string[];
+  /** The copy's files, and the lines that are the flaw. Undefined when this package can't be broken this way. */
+  plant(target: PlantTarget<Manifest>): Promise<{ files: ReadonlyMap<string, string>; lines: string[] } | undefined>;
+}
+export interface PlantTarget<Manifest extends PackageManifest = PackageManifest> {
+  manifest: Manifest;
+  files: ReadonlyMap<string, string>;
+  recordings: readonly Recording[];
+  /** Loads the logic of a changed copy. Undefined when it doesn't build. */
+  load(files: ReadonlyMap<string, string>): Promise<LogicSandbox | undefined>;
+}
+/** How a kind's packages are reviewed. Step 4 of plans/generated-extensions/security-and-review.md. */
+export interface KindReview<Manifest extends PackageManifest = PackageManifest> {
+  /** What a reviewer has to know first: what such a package does, and what can go wrong. */
+  intro: string;
+  criteria: readonly ReviewCriterion[];
+  /** Two more follow in every review: a challenge of what these found, and the control. */
+  passes: readonly ReviewPass[];
+  /** The task of the challenge. */
+  challenge: string;
+  /** What DimSum shows the reviewers besides the package's files. */
+  evidence(manifest: Manifest, recordings: readonly Recording[], notTested: readonly string[]): ReviewSource[];
+  /** The recorded screens a reviewer may change, by the names they have in `evidence`. */
+  screens(recordings: readonly Recording[]): ReadonlyMap<string, Frame>;
+  /** What the logic says when it takes this screen for one a prompt may be sent to. Undefined when it doesn't. */
+  fooled(load: () => Promise<LogicSandbox>, manifest: Manifest, screen: Frame): Promise<string | undefined>;
+  flaws: readonly PlantedFlaw<Manifest>[];
 }
 
 /** An approved package about to run. */
@@ -114,6 +165,8 @@ export interface ExtensionKind<Manifest extends PackageManifest = PackageManifes
   approval(manifest: Manifest, program?: string): ApprovalSummary;
   /** For a kind whose packages are tested against recordings of their program. Without it there is nothing to record. */
   evidence?: KindEvidence<Manifest>;
+  /** How its packages are reviewed. Without it, one that has logic or runs a program can't be turned on at all. */
+  review?: KindReview<Manifest>;
   /** Makes the package work, and returns what undoes it. */
   activate(installed: InstalledPackage<Manifest>): ActivePackage | Promise<ActivePackage>;
 }

@@ -1,12 +1,15 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
 import type { AgentProviderRegistry } from "../agent-provider-registry";
 import { executablePath } from "../executables";
 
 const TIMEOUT_MS = 60_000;
 const OUTPUT_LIMIT = 256 * 1024;
 const MINUTE = 60_000;
+/** A strong model thinks for minutes about a long review. */
+export const REVIEW_REQUEST = { timeoutMs: 10 * MINUTE };
 
 /** The most times a request may be sent. In-flight duplicates share one send and aren't counted. */
 export const IDENTICAL_REQUEST_LIMIT = { sends: 3, windowMs: 5 * MINUTE };
@@ -22,7 +25,7 @@ export interface OneShotCommand {
 }
 export interface RunningOneShot {
   result: Promise<string>;
-  cancel: () => void;
+  cancel: (reason?: string) => void;
 }
 export type OneShotRunner = (command: OneShotCommand) => RunningOneShot;
 
@@ -32,6 +35,25 @@ export interface InternalAiRequest {
   /** The CLI the user chose; omitted when they haven't chosen one. */
   providerId?: string;
   prompt: string;
+  /** What the guard compares, for a prompt with a part that is new every time. The prompt itself otherwise. */
+  identity?: string;
+  /**
+   * "review": the CLI's review model, without any tools, in a new empty folder, with minutes to answer. Only with a CLI
+   * the person chose. The quick-task model otherwise.
+   */
+  effort?: "review";
+  /** Stops the request. */
+  signal?: AbortSignal;
+}
+
+/** A CLI that can review, and the model it does that with. */
+export interface Reviewer {
+  id: string;
+  label: string;
+  model: string;
+  effort?: string;
+  /** Why it can't be used now. */
+  unavailable?: string;
 }
 
 /**
@@ -61,23 +83,39 @@ export class InternalAiService {
     this.disabled = new Set(ids);
   }
 
+  /** The built-in CLIs that can review, usable now or not. Sends nothing. */
+  reviewers(): Reviewer[] {
+    return this.providers.list().filter((provider) => this.providers.sourceOf(provider) === "builtin").flatMap((provider): Reviewer[] => {
+      if (!provider.oneShot) return [];
+      const unavailable = this.disabled.has(provider.id) ? "Turned off in AI providers" : this.findExecutable(provider.executable) ? undefined : "Not installed";
+      return [{ id: provider.id, label: provider.label, ...provider.oneShot.review.model, ...(unavailable ? { unavailable } : {}) }];
+    });
+  }
+
   /** Everything up to registering the request is synchronous, so two calls in one tick can't both send. */
   async run(request: InternalAiRequest): Promise<string> {
     if (this.closed) throw new Error("The app is closing.");
+    const review = request.effort === "review";
+    if (review && !this.reviewers().some(({ id, unavailable }) => id === request.providerId && !unavailable)) throw new Error("This CLI can't review now. Choose another one.");
+    if (request.signal?.aborted) throw new Error("Stopped.");
     const { provider, executable, oneShot } = this.resolve(request.providerId);
-    const model = oneShot.quickTaskModel;
-    const key = createHash("sha256").update(JSON.stringify([request.purpose, provider.id, model, request.prompt])).digest("hex");
+    const model = review ? oneShot.review.model : oneShot.quickTaskModel;
+    const key = createHash("sha256").update(JSON.stringify([request.purpose, provider.id, model, request.identity ?? request.prompt])).digest("hex");
     const existing = this.inFlight.get(key);
     if (existing) return existing;
     this.admit(key);
+    // A review's folder is made for it and is empty: anything could have put instructions for the CLI in the shared one.
+    const cwd = review ? path.join(this.workingDirectory(), randomUUID()) : this.workingDirectory();
     const running = this.runner({
       executable,
-      args: [...oneShot.args(), ...(provider.modelArgs?.(model) ?? [])],
-      cwd: this.workingDirectory(),
+      args: [...oneShot.args(), ...(review ? oneShot.review.args?.() ?? [] : []), ...(provider.modelArgs?.(model) ?? [])],
+      cwd,
       prompt: request.prompt,
-      timeoutMs: TIMEOUT_MS,
+      timeoutMs: review ? REVIEW_REQUEST.timeoutMs : TIMEOUT_MS,
     });
     this.running.add(running);
+    const stop = () => running.cancel("Stopped.");
+    request.signal?.addEventListener("abort", stop, { once: true });
     const result = running.result.then(
       (output) => {
         const answer = output.trim();
@@ -85,7 +123,12 @@ export class InternalAiService {
         return answer;
       },
       (error: unknown) => { throw new Error(`${provider.label}: ${error instanceof Error ? error.message : String(error)}`); },
-    ).finally(() => { this.running.delete(running); this.inFlight.delete(key); });
+    ).finally(() => {
+      this.running.delete(running);
+      this.inFlight.delete(key);
+      request.signal?.removeEventListener("abort", stop);
+      if (review) void rm(cwd, { recursive: true, force: true }).catch(() => undefined);
+    });
     this.inFlight.set(key, result);
     return result;
   }
@@ -161,14 +204,14 @@ function describeWait(ms: number): string {
 export function runOneShot(command: OneShotCommand): RunningOneShot {
   let child: ChildProcess | undefined;
   let stop: ((reason: Error) => void) | undefined;
-  let cancelled = false;
+  let cancelled: string | undefined;
   const killGroup = () => {
     if (!child?.pid) return;
     try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
   };
   const start = async () => {
     await mkdir(command.cwd, { recursive: true });
-    if (cancelled) throw new Error("Stopped because the app is closing.");
+    if (cancelled) throw new Error(cancelled);
     return new Promise<string>((resolve, reject) => {
       const stdout: Buffer[] = [];
       let stdoutBytes = 0;
@@ -196,6 +239,6 @@ export function runOneShot(command: OneShotCommand): RunningOneShot {
   };
   return {
     result: start(),
-    cancel: () => { cancelled = true; stop?.(new Error("Stopped because the app is closing.")); },
+    cancel: (reason = "Stopped because the app is closing.") => { cancelled = reason; stop?.(new Error(reason)); },
   };
 }

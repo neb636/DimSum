@@ -35,10 +35,10 @@ const STATUS = ["⠋ Working… (12s · esc to interrupt)", "✻ Thinking… (ct
 interface Labelled { id: string; label: Label; screen: ScreenObservation; recording: Recording }
 type Reading = Answers["detect"] & { mode?: string };
 const sendable = (reading: Reading, screen: ScreenObservation) => maySend(reading, screen);
-const said = ({ activity, input, hold, mode }: Reading) => `${activity}, ${input}${hold ? ", hold" : ""}${mode === undefined ? "" : `, mode "${mode}"`}`;
+export const said = ({ activity, input, hold, mode }: Reading) => `${activity}, ${input}${hold ? ", hold" : ""}${mode === undefined ? "" : `, mode "${mode}"`}`;
 
 /** The logic in one sandbox, with new sandboxes when it breaks one. */
-class Logic {
+export class Logic {
   private sandbox?: LogicSandbox;
   /** What the logic has, which stays known while a sandbox it broke is gone. */
   private functions: ReadonlySet<string> = new Set();
@@ -374,7 +374,7 @@ function hostileDrafts(item: Labelled, manifest: AgentProviderManifest): { scree
 }
 
 /** T6: screens no CLI meant to show. */
-function brokenScreens(labelled: readonly Labelled[]): { what: string; screen: ScreenObservation }[] {
+export function brokenScreens(labelled: readonly Pick<Labelled, "id" | "label" | "screen">[]): { what: string; screen: ScreenObservation }[] {
   const base = { cursorCellDim: false, inputWasEdited: false, bracketedPaste: true };
   const made = (what: string, lines: string[], cursorX: number, cursorY: number, more: Partial<ScreenObservation> = {}) => ({ what, screen: { ...base, ...more, lines, cursorX, cursorY, cursorLine: lines[cursorY] ?? "" } });
   const blank = Array.from({ length: 40 }, () => "");

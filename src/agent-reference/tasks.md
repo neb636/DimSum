@@ -102,6 +102,8 @@ dimsum extension ready              # says that this version is ready for its re
 - The person allows each recording, answers the program in its terminal and says what its screens show. You can't make, change or label a recording, and neither can a file you write: edited ones don't count.
 - Scenes that send prompts (`working`, `interrupted`, `permission`, `resumed`) may cost the person something. Ask for them once, and say why.
 - Names, paths, addresses and likely secrets are replaced by text of the same length, such as `/home/xxxxx`. Don't write rules for those.
+- The person starts the review, in **Settings ▸ Extensions**. If it fails, `status` and `.status.json` say why, and that version stays failed: fix the cause, then say `ready` again. If a finding is wrong, say why under `## Answers` in `NOTES.md`, with the recorded screen that shows it. Write to the reviewers nowhere else.
+- A finding called `attack-…` is a changed screen on which your logic said that a prompt may be sent. Look at it with `screens attack-…` and `try attack-…`. Every later version is tested on it. If the program can't draw that screen, name it under `## Answers` and say why; the next review decides.
 - Stopping `dimsum` doesn't stop a recording: the person does that in DimSum.
 
 ## Secrets
