@@ -60,4 +60,4 @@ After every build and activation, DimSum writes `.status.json` into the extensio
 
 ## Asking an agent to write one
 
-Agents can write extensions too. DimSum writes `.dimsum/AGENTS.md` into the workspace and sets `DIMSUM_GUIDE` in every session, so the agent can read the [SDK guide](/extend/sdk). Turn on the *Extension guide* instruction to point the agent at it.
+Agents can write extensions too. DimSum writes `.dimsum/AGENTS.md` into the workspace and sets `DIMSUM_GUIDE` in every session, so the agent can read the [SDK guide](/extend/sdk). Claude Code and Codex sessions are pointed at it automatically. With other agents, ask them to read the file named in `$DIMSUM_GUIDE` first.

@@ -182,7 +182,7 @@ try {
   // Layers: the saved state's instructions moved to their files, merged with the seeded defaults.
   const everywhere = await json(join(home, "instructions.json"));
   assert.ok(everywhere.instructions.some((option) => option.id === "mine-everywhere"));
-  assert.ok(everywhere.instructions.some((option) => option.id === "app-extension-guide"));
+  assert.ok(everywhere.instructions.some((option) => option.id === "write-report"));
   assert.deepEqual((await json(join(repo, ".dimsum", "instructions.local.json"))).instructions.map((option) => option.id), ["mine-here"]);
   const ignore = await readFile(join(repo, ".dimsum", ".gitignore"), "utf8");
   assert.match(ignore, /^node_modules\/\n/);
