@@ -44,6 +44,8 @@ export interface RecorderOptions {
   program: string;
   /** Throws when the program isn't the one the person allowed any more. */
   confirmProgram: () => void;
+  /** Called before every Enter, with what it sends. Throws when that was sent too often (`InternalAiService`). */
+  admit: (text: string) => void;
   scenes: { id: string; label: string }[];
   owner: WebContents;
   onProgress: (text: string) => void;
@@ -422,7 +424,8 @@ export class Scene {
 
   /**
    * Presses Enter on what was just typed or pasted, by the rules a session has (H3, H4): the text shows near the cursor,
-   * and nothing around it asks a question. If something may, the person says whether it does.
+   * and nothing around it asks a question. If something may, the person says whether it does. Each Enter counts as an AI
+   * request of the app's, and is refused like one when the same text was sent too often.
    */
   async enter(text: string, before: readonly string[], marker?: string): Promise<void> {
     const deadline = Date.now() + ECHO_MS;
@@ -431,6 +434,8 @@ export class Scene {
       if (question === undefined) break;
       if (Date.now() >= deadline) await this.clear(question);
     }
+    try { this.options.admit(text); }
+    catch (error) { throw new RecordingProblem(error instanceof Error ? error.message : String(error)); }
     // Right after that look, so that nothing was drawn in between.
     this.alive().pty!.write("\r");
     this.edited = false;

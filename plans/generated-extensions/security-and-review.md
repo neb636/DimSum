@@ -112,7 +112,8 @@ something, the person does. All scenes of one recording share the folder, emptie
 asks once.
 
 A system dialog asks before every recording. It names the program, every command line, the scenes, and how many prompts
-are sent.
+are sent. The guard of `InternalAiService` counts each of those prompts with the app's other AI requests, and refuses one
+that was sent too often.
 
 | Scenario | How | Spends a prompt | Required | What it must show |
 | --- | --- | --- | --- | --- |

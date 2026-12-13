@@ -326,6 +326,7 @@ try {
   assert.equal(result.code, 1);
   assert.notEqual((await listing()).state, "ready-for-review");
   await finds("T1", /threw: /, ["  const last = lastLine(screen);", '  const last = lastLine(screen);\n  if (screen.lines.some((line) => line.includes("number 42"))) throw new Error("forty-two");']);
+  await finds("T1", /startupBusy stopped responding/, ["export default defineProviderLogic({ ", "const startupBusy = (title: string): boolean => ([] as unknown[]).includes.call({ length: 2 ** 53 - 1 }, title);\n\nexport default defineProviderLogic({ startupBusy, "]);
   await finds("T4", /the answer changed from "ready, empty/, ["  // The placeholder is dim", '  if (/Do you want to/.test(screen.lines.join("\\n"))) return { activity: "waiting-for-input", input: "unavailable", rule: "words", reason: "Asks." };\n  // The placeholder is dim']);
   await finds("T5", /was read as "waiting-for-input/, ["  // The placeholder is dim", '  if (/Do you trust/.test(editor.text)) return { activity: "waiting-for-input", input: "unavailable", rule: "words", reason: "Asks." };\n  // The placeholder is dim']);
   await finds("T6", /without the row of its prompt: the logic says that a prompt may be sent/, ['  if (!editor || screen', '  if (!editor && footer.test(last)) return { activity: "ready", input: "empty", rule: "footer", reason: "Ready." };\n  if (!editor || screen']);
@@ -393,6 +394,12 @@ try {
   result = await person(extension("record", "permission"), { "Does the program ask for your permission?": "It finished without asking me", "Does this program ever ask": "No, it never asks" });
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /Not tested: .*A permission question: you said that it never asks/);
+  // The permission prompt has been sent twice since the restart. The app's guard for its own AI requests lets a third go.
+  const unasked = { "Does the program ask for your permission?": "It finished without asking me", "Does this program ever ask": "No, it never asks" };
+  assert.equal((await person(extension("record", "permission"), unasked)).code, 0);
+  result = await person(extension("record", "permission"), unasked);
+  assert.match(result.stdout, /not recorded: This same AI request was already sent 3 times in the last 5 minutes, so it wasn't sent again\./);
+  assert.match((await extension("status")).stdout, /you said that it never asks/, "and the recording there was still counts");
   await behave({});
   result = await person(extension("record", "interrupted"), { "Did the program stop": "It goes on working on the prompt" });
   assert.equal(result.code, 0, "a scene that went wrong doesn't replace the good one");

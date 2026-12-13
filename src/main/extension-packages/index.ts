@@ -72,7 +72,15 @@ export class ExtensionPackages {
   private queued?: Promise<void>;
   private announced = "[]";
 
-  constructor(private readonly options: { folder: () => string; evidence: () => string; seal: Seal; reservedNames: () => string[]; kinds: readonly ExtensionKind[] }) {
+  constructor(private readonly options: {
+    folder: () => string;
+    evidence: () => string;
+    seal: Seal;
+    reservedNames: () => string[];
+    kinds: readonly ExtensionKind[];
+    /** The guard in front of every prompt the app sends by itself: throws when one may not go. */
+    admitPrompt: (program: string, prompt: string) => void;
+  }) {
     this.kinds = new Map(options.kinds.map((kind) => [kind.id, kind]));
     this.store = new PackageStore(options.folder);
     this.receipts = new Receipts(options.folder, options.seal);
@@ -240,6 +248,7 @@ export class ExtensionPackages {
       const version = await programVersion(program, versionArgs);
       const recorder = mine.recorder = new Recorder({
         folder, title: manifest.name, program, owner, onProgress, scenes: chosen.map(({ id, label }) => ({ id, label })),
+        admit: (text) => this.options.admitPrompt(program, text),
         confirmProgram: () => { if (kind.program?.(manifest).path !== program) throw new Error(`The program isn't at ${program} any more, so nothing more was recorded.`); },
       });
       let redaction: Redaction | undefined;

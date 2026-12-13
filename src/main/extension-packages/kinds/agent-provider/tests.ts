@@ -40,12 +40,18 @@ const said = ({ activity, input, hold, mode }: Reading) => `${activity}, ${input
 /** The logic in one sandbox, with new sandboxes when it breaks one. */
 class Logic {
   private sandbox?: LogicSandbox;
+  /** What the logic has, which stays known while a sandbox it broke is gone. */
+  private functions: ReadonlySet<string> = new Set();
   asked = 0;
   silent = 0;
   constructor(private readonly load: () => Promise<LogicSandbox>, private readonly planning: boolean) {}
 
-  has(name: string): boolean { return this.sandbox!.functions.has(name); }
-  async open(): Promise<this> { this.sandbox ??= await this.load(); return this; }
+  has(name: string): boolean { return this.functions.has(name); }
+  async open(): Promise<this> {
+    this.sandbox ??= await this.load();
+    this.functions = this.sandbox.functions;
+    return this;
+  }
   close(): void { this.sandbox?.dispose(); this.sandbox = undefined; }
 
   /** The answer, or why there is none. */

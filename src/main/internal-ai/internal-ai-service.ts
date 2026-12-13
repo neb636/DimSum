@@ -36,7 +36,8 @@ export interface InternalAiRequest {
 
 /**
  * The only way the app itself uses AI (agent sessions are the user's own and run elsewhere). Each request is one run
- * of the CLI, and the guard here stops a hook or loop from spending the user's tokens on repeats.
+ * of the CLI, and the guard here stops a hook or loop from spending the user's tokens on repeats. The one thing that
+ * can't be such a run is recording a CLI; it passes the same guard (`admitWatched`).
  */
 export class InternalAiService {
   private readonly inFlight = new Map<string, Promise<string>>();
@@ -87,6 +88,16 @@ export class InternalAiService {
     ).finally(() => { this.running.delete(running); this.inFlight.delete(key); });
     this.inFlight.set(key, result);
     return result;
+  }
+
+  /**
+   * Counts a prompt that the app sends by itself in a terminal the person watches, or refuses it: recording an extension
+   * package's CLI. That can't be a one-shot run, and the CLI may be none that runs built-in AI, but the same limits
+   * apply. Call it right before the prompt is sent. `target` is what gets it.
+   */
+  admitWatched(purpose: string, target: string, prompt: string): void {
+    if (this.closed) throw new Error("The app is closing.");
+    this.admit(createHash("sha256").update(JSON.stringify([purpose, target, prompt])).digest("hex"));
   }
 
   terminateAll(): void {

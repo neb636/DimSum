@@ -76,6 +76,7 @@ export const extensionPackages = new ExtensionPackages({
   // The names of what ships with the app, and the first part of their ids, which is what people call them.
   reservedNames: () => [APP_NAME, ...agentProviders.list().filter((provider) => agentProviders.sourceOf(provider) === "builtin").flatMap((provider) => [provider.label, provider.id.split(".")[0]!])],
   kinds: [agentProviderKind({ providers: agentProviders, workspaces: () => roots.list() })],
+  admitPrompt: (program, prompt) => internalAi.admitWatched("extension-recording", program, prompt),
 });
 const agentModels = new AgentModelCatalogue(agentProviders);
 const aiUsage = createAiUsage(agentProviders);
