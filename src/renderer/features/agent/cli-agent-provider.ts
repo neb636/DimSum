@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { AgentProvider } from "../../core/session-provider-registry";
-import type { AgentSessionEvent, AgentSessionStatus, AgentTurn } from "../../../shared/models";
+import type { AgentSessionEvent, AgentSessionStatus, AgentSessionUsage, AgentTurn } from "../../../shared/models";
 import { onAgentSessionEvent } from "../../core/session-events";
 
 export function cliAgentProvider(id: string, label: string, icon?: ComponentType<{ size?: number }>): AgentProvider {
@@ -17,6 +17,9 @@ export function cliAgentProvider(id: string, label: string, icon?: ComponentType
     const turns = new Map<string, AgentTurn>();
     const heardAt = new Map<string, number>();
     const turnListeners = new Set<(turn: AgentTurn) => void>();
+    let usage: AgentSessionUsage | null = null;
+    let usageSequence = 0;
+    const usageListeners = new Set<(usage: AgentSessionUsage | null) => void>();
     const off = onAgentSessionEvent(sessionId, (event) => {
       if (event.type === "status") {
         statusSequence = event.sequence;
@@ -26,11 +29,16 @@ export function cliAgentProvider(id: string, label: string, icon?: ComponentType
         turns.set(event.turn.id, event.turn);
         heardAt.set(event.turn.id, event.sequence);
         turnListeners.forEach((listener) => listener(event.turn));
+      } else if (event.type === "usage") {
+        usageSequence = event.sequence;
+        usage = event.usage;
+        usageListeners.forEach((listener) => listener(event.usage));
       }
     });
     try {
       const initial = await window.workbench.agent.attach(sessionId);
       if (initial.sequence >= statusSequence) status = initial.status;
+      if (initial.sequence >= usageSequence) usage = initial.usage ?? null;
       conversationId = initial.conversationId;
       const heard = new Map(turns);
       turns.clear();
@@ -48,6 +56,7 @@ export function cliAgentProvider(id: string, label: string, icon?: ComponentType
       interrupt: () => window.workbench.agent.interrupt(sessionId),
       onStatus: (listener) => { listeners.add(listener); if (status) listener(status); return () => { listeners.delete(listener); }; },
       onTurn: (listener) => { turnListeners.add(listener); turns.forEach((turn) => listener(turn)); return () => { turnListeners.delete(listener); }; },
+      onUsage: (listener) => { usageListeners.add(listener); if (usage) listener(usage); return () => { usageListeners.delete(listener); }; },
       attach: (onSnapshot, onData, onError) => {
         let active = true;
         let sequence: number | undefined;
@@ -70,7 +79,7 @@ export function cliAgentProvider(id: string, label: string, icon?: ComponentType
         }).catch((error: unknown) => { if (active) onError(String(error)); detach(); });
         return detach;
       },
-      dispose: () => { off(); attachments.forEach((detach) => detach()); listeners.clear(); turnListeners.clear(); },
+      dispose: () => { off(); attachments.forEach((detach) => detach()); listeners.clear(); turnListeners.clear(); usageListeners.clear(); },
       terminate: () => window.workbench.agent.terminate(sessionId),
     };
   } };

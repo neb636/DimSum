@@ -28,6 +28,7 @@ import { clearComposerResult, emptyComposerRuntime, patchComposer, pendingSettin
 import { ComposerAttachments } from "./ComposerAttachments";
 import { PromptMenuBar } from "./prompt-menus/PromptMenuBar";
 import { useComposerFocus } from "./send-selection";
+import { SessionStripWidgets } from "./SessionStripWidgets";
 import { TurnChanges } from "./TurnChanges";
 
 export interface ComposerSession {
@@ -149,6 +150,7 @@ export function AgentComposer({ workspaceId, viewId, root, agentLabel, state, se
           <Tooltip className="wb-tooltip">{session.display.description}</Tooltip>
         </TooltipTrigger>
         {status?.activity === "working" && <Button className="strip-button" onPress={session.interrupt}><StopIcon size={13} />Interrupt</Button>}
+        <SessionStripWidgets workspaceId={workspaceId} viewId={viewId} />
       </div>
       <div className="session-strip-end">
         <TurnChanges workspaceId={workspaceId} viewId={viewId} root={root} />

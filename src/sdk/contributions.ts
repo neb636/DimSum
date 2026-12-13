@@ -108,7 +108,7 @@ export interface WidgetProps {
 
 /**
  * A component placed in a named slot. Slots today: `sidebar.footer`, `sidebar.workspace.meta`, `statusbar.start`,
- * `statusbar.end`, `settings.general`, `agent.composer.toolbar`.
+ * `statusbar.end`, `settings.general`, `agent.composer.toolbar`, and `agent.session.strip`, beside a running agent's status.
  */
 export interface WidgetDefinition {
   id: string;

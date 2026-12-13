@@ -16,6 +16,7 @@ import { defaultHarness, enabledHarnesses, modelSettings, needsModelChoice, reme
 import { prepareSessionFolder } from "./composer-state";
 import { SessionLauncher } from "./SessionLauncher";
 import { SessionResume } from "./SessionResume";
+import { SessionStripWidgets } from "./SessionStripWidgets";
 import { agentRuntimeStatus } from "./session-status";
 import { TerminalSurface } from "../terminal/TerminalSurface";
 
@@ -85,7 +86,10 @@ export function AgentView({ view, workspace, embedded }: ViewComponentProps) {
   if (state.composerCollapsed) return <section className={`${classes} is-composer-collapsed`} aria-label="Agent session">
     <div className="agent-display">{top}</div>
     <div className="composer-collapsed">
-      {session && <span className={`session-pill tone-${session.display.tone}`}><span className="status-dot" />{session.display.label}</span>}
+      {session && <div className="session-strip-start">
+        <span className={`session-pill tone-${session.display.tone}`}><span className="status-dot" />{session.display.label}</span>
+        <SessionStripWidgets workspaceId={workspace.id} viewId={view.id} />
+      </div>}
       <Button className="strip-button" onPress={() => patch({ composerCollapsed: false })}><ChevronUpIcon size={13} />Show composer</Button>
     </div>
   </section>;

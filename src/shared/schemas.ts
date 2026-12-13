@@ -320,6 +320,7 @@ export const agentPromptSchema = z.object({
 export const agentSessionActionSchema = z.object({ sessionId: z.string().min(1) });
 
 export const agentTurnDiffSchema = z.object({ turnId: z.string().min(1).max(100), path: z.string().min(1).max(4096) }).strict();
+export const priceDownloadsSchema = z.object({ allowed: z.boolean() }).strict();
 export const agentTurnRevertSchema = z.object({ turnId: z.string().min(1).max(100), force: z.boolean() }).strict();
 
 export const attachmentSaveSchema = z.object({

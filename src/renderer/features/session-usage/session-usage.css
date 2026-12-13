@@ -1,0 +1,11 @@
+/* Session usage: the figure beside an agent's status, its popover and its setting. Theme tokens only. */
+.session-usage { font-size: var(--wb-font-size-sm); font-variant-numeric: tabular-nums; }
+.session-usage-popover { width: min(320px, 92vw); padding: 0; }
+.session-usage-dialog { display: grid; gap: var(--wb-space-2); padding: var(--wb-space-3); outline: none; color: var(--wb-text-primary); font-size: var(--wb-font-size-sm); }
+.session-usage-dialog p { margin: 0; color: var(--wb-text-secondary); line-height: 1.45; }
+.session-usage-head { display: flex; align-items: baseline; justify-content: space-between; font-size: var(--wb-font-size-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+.session-usage-tokens { display: grid; grid-template-columns: 1fr auto; gap: var(--wb-space-1) var(--wb-space-3); margin: 0; padding: var(--wb-space-2) 0; border-block: 1px solid var(--wb-border-subtle); }
+.session-usage-tokens dt { color: var(--wb-text-secondary); }
+.session-usage-tokens dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.session-usage-settings { display: grid; gap: var(--wb-space-2); justify-items: start; }
+.session-usage-settings .settings-help { margin: 0; }

@@ -1,5 +1,5 @@
 import type { AgentDetection, ScreenObservation } from "../shared/agent-screen";
-import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentProviderIcon, AgentResume } from "../shared/models";
+import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentProviderIcon, AgentResume, AgentSessionUsage } from "../shared/models";
 
 export interface AgentSubmission {
   /** The bracketed paste as separate writes (markers and small pieces of the body). */
@@ -70,6 +70,26 @@ export interface AgentLifecycle {
   parse: (message: unknown) => LifecycleReport | undefined;
 }
 
+/** Reads one session's usage until `close`. */
+export interface AgentUsageReader {
+  /** The session's status changed: look again, and keep looking while it works. */
+  check: (working: boolean) => void;
+  close: () => void;
+}
+
+/**
+ * How a session's usage is learned: a CLI that reports it does so through the session's channel (`launchArgs`, `parse`);
+ * for one that only keeps it in its own files, `watch` reads those. Either way no prompt is sent.
+ */
+export interface AgentUsage {
+  /** The launch arguments so far, changed so that the CLI also pipes what it reports, as JSON, into the `forward` shell command. */
+  launchArgs?: (args: string[], forward: string, cwd: string) => string[];
+  /** Reads one forwarded message; undefined when it isn't about usage. */
+  parse?: (message: unknown) => AgentSessionUsage | undefined;
+  /** `pid`: the process DimSum started. Reports null once the CLI runs a conversation nothing is known about yet. */
+  watch?: (pid: number, report: (usage: AgentSessionUsage | null) => void) => AgentUsageReader;
+}
+
 /** Executable, native UI and key protocol knowledge belongs to an adapter. */
 export interface AgentProviderAdapter {
   id: string;
@@ -136,6 +156,7 @@ export interface AgentProviderAdapter {
    */
   mergeArgs?: (args: string[]) => string[];
   lifecycle?: AgentLifecycle;
+  usage?: AgentUsage;
   detect: (screen: ScreenObservation) => AgentDetection;
   capabilities?: { planning: boolean };
   /** Quiet time a first input prompt must hold before it accepts a submission; some CLIs draw it before startup dialogs. */

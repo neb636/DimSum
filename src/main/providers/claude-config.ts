@@ -50,3 +50,22 @@ export function acceptClaudeFolderTrust(folder: string): void {
     }
   } catch { /* Claude asks in the terminal instead. */ }
 }
+
+export type ClaudeStatusLine = { type?: unknown; command?: unknown } & Record<string, unknown>;
+
+/** The status line a settings JSON text sets. */
+export function statusLineIn(settings: string): ClaudeStatusLine | undefined {
+  try {
+    const value = (JSON.parse(settings) as { statusLine?: unknown }).statusLine;
+    return typeof value === "object" && value !== null ? value as ClaudeStatusLine : undefined;
+  } catch { return undefined; }
+}
+
+/** The person's own status line for a session in `cwd`, from the settings Claude Code would use: local, then project, then user. */
+export function theirStatusLine(cwd: string): ClaudeStatusLine | undefined {
+  return [path.join(cwd, ".claude", "settings.local.json"), path.join(cwd, ".claude", "settings.json"), path.join(claudeConfigDir(), "settings.json")]
+    .map((file) => { try { return statusLineIn(readFileSync(file, "utf8")); } catch { return undefined; } }).find(Boolean);
+}
+
+/** Whether it is a shell command, which can run inside another one; anything else is left alone. */
+export const plainStatusLine = (line: ClaudeStatusLine): boolean => line.type === "command" && typeof line.command === "string" && line.command.trim() !== "";

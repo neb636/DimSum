@@ -12,8 +12,16 @@ function codexHome(): string {
   return process.env.CODEX_HOME || path.join(homedir(), ".codex");
 }
 
+export interface Rollout {
+  cwd?: string;
+  id?: string;
+  /** The conversation it belongs to: its own id, or that of the thread it was started from (a subagent, a review). */
+  sessionId?: string;
+  at: number;
+}
+
 /** Which folder each rollout ran in. Rollouts don't change folder, so each file's first line is read once. */
-const rollouts = new Map<string, { cwd?: string; id?: string; at: number }>();
+const rollouts = new Map<string, Rollout>();
 
 async function firstLine(file: string): Promise<string> {
   const handle = await open(file, "r");
@@ -48,15 +56,22 @@ async function readRollouts(): Promise<void> {
       const known = rollouts.get(file);
       // A resumed conversation is written to again: its time moves, its folder and id don't.
       if (known) { known.at = info.mtimeMs; return; }
-      const meta = JSON.parse(await firstLine(file)) as { type?: string; payload?: { cwd?: unknown; id?: unknown } };
+      const meta = JSON.parse(await firstLine(file)) as { type?: string; payload?: { cwd?: unknown; id?: unknown; session_id?: unknown } };
       const payload = meta.type === "session_meta" ? meta.payload : undefined;
       rollouts.set(file, {
         at: info.mtimeMs,
         ...(typeof payload?.cwd === "string" ? { cwd: payload.cwd } : {}),
         ...(typeof payload?.id === "string" ? { id: payload.id } : {}),
+        ...(typeof payload?.session_id === "string" ? { sessionId: payload.session_id } : {}),
       });
     } catch { /* unreadable or still being written: tried again next time */ }
   }));
+}
+
+/** Every rollout file, as Codex left it after reading the new ones. */
+export async function codexRollouts(): Promise<ReadonlyMap<string, Rollout>> {
+  await indexRollouts();
+  return rollouts;
 }
 
 /** Codex's names for its threads, by id; later lines rename earlier ones. */

@@ -289,6 +289,7 @@ const api: WorkbenchApi = {
       ipcRenderer.on(IPC.agentEvent, wrapped);
       return () => ipcRenderer.removeListener(IPC.agentEvent, wrapped);
     },
+    setPriceDownloads: (allowed) => ipcRenderer.invoke(IPC.agentPriceDownloads, { allowed }),
     turnDiff: (turnId, path) => ipcRenderer.invoke(IPC.agentTurnDiff, { turnId, path }),
     revertTurn: (turnId, force) => ipcRenderer.invoke(IPC.agentTurnRevert, { turnId, force }),
   },
