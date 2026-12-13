@@ -19,7 +19,7 @@ Instructions add text after your draft by default. Change **Prompt position** to
 
 An option can appear only when something else is true, for example only when another option is on, or only for one harness.
 
-DimSum starts you with a few: *Create issue*, *Open PR*, *Write report*, *Unit tests*, *Test focus* and *Extension guide*. Edit or delete them like any other. **Restore default instructions** brings back the ones you deleted.
+DimSum starts you with a few: *Create issue*, *Open PR*, *Write report*, *Unit tests* and *Test focus*. Edit or delete them like any other. **Restore default instructions** brings back the ones you deleted.
 
 ## Who gets an instruction
 

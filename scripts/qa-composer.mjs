@@ -614,11 +614,11 @@ try {
   await page.getByRole("button", { name: "Manage", exact: true }).click();
   const manager = page.getByRole("dialog", { name: "Settings" });
   const summary = manager.locator(".instructions-summary");
-  assert.equal(await summary.innerText(), "In Composer QA, the composer offers 8 instructions: 6 everywhere, 1 shared, 1 only yours.");
+  assert.equal(await summary.innerText(), "In Composer QA, the composer offers 7 instructions: 5 everywhere, 1 shared, 1 only yours.");
   const everywhere = manager.getByRole("grid", { name: "Everywhere" });
   const sharedList = manager.getByRole("grid", { name: "Shared in Composer QA" });
   const onlyMe = manager.getByRole("grid", { name: "Only me in Composer QA" });
-  for (const label of ["Create issue", "Open PR", "Write report", "Unit tests", "Extension guide", "Test focus"]) await everywhere.getByRole("row", { name: label }).waitFor();
+  for (const label of ["Create issue", "Open PR", "Write report", "Unit tests", "Test focus"]) await everywhere.getByRole("row", { name: label }).waitFor();
   await sharedList.getByRole("row", { name: "Follow the team style" }).waitFor();
   await onlyMe.getByRole("row", { name: "Explain the tradeoffs." }).waitFor();
   await shot("instructions-manager");
@@ -628,7 +628,7 @@ try {
   assert.equal(await writeReport.getByRole("switch", { name: "On in Composer QA" }).isChecked(), true);
   await writeReport.locator(".instruction-row-switch").click();
   await everywhere.getByRole("row", { name: "Write report" }).getByText("Off in Composer QA").waitFor();
-  assert.equal(await summary.innerText(), "In Composer QA, the composer offers 7 instructions: 5 everywhere, 1 shared, 1 only yours. 1 turned off here.");
+  assert.equal(await summary.innerText(), "In Composer QA, the composer offers 6 instructions: 4 everywhere, 1 shared, 1 only yours. 1 turned off here.");
 
   // Former built-ins are ordinary instructions: edit one.
   const EDITED_PR = "Open a draft pull request and link it in your reply.";
