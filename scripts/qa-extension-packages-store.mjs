@@ -451,6 +451,39 @@ try {
   await develop("greeter").click();
   await page.locator(".qa-greeter").waitFor({ state: "detached" });
   await row("greeter").getByText(/Changed\. Waiting/).waitFor();
+  // Also when a save made under Develop is still on its way: main has let it through, but it hasn't started yet, or its
+  // `activate` hasn't finished.
+  await app.evaluate(({ ipcMain }) => {
+    const handlers = ipcMain._invokeHandlers;
+    const load = handlers.get("dimsum:extensions-load");
+    handlers.set("dimsum:extensions-load", async (...args) => {
+      const result = await load(...args);
+      if (globalThis.qaSlowLoad) { globalThis.qaLoadWaits = true; await new Promise((resolve) => setTimeout(resolve, 1500)); }
+      return result;
+    });
+  });
+  const entry = join(extensions, "greeter", "index.tsx");
+  const entryText = await readFile(entry, "utf8");
+  for (const slow of ["load", "activate"]) {
+    await develop("greeter").click();
+    await greeter("greeter three").waitFor({ state: "attached" });
+    if (slow === "load") {
+      await app.evaluate(() => { globalThis.qaSlowLoad = true; });
+      await editPage("greeter", "greeter late");
+      await until(() => app.evaluate(() => globalThis.qaLoadWaits === true), "the load to be let through");
+    } else {
+      await writeFile(entry, entryText.replace("activate(ctx) {", "async activate(ctx) { document.body.dataset.late = 'yes'; await new Promise((resolve) => setTimeout(resolve, 1500));"));
+      await until(() => page.evaluate(() => document.body.dataset.late === "yes"), "the slow activation to begin");
+    }
+    await develop("greeter").click();
+    await page.waitForTimeout(2500);
+    await row("greeter").getByText(/Changed\. Waiting/).waitFor();
+    assert.equal(await page.locator(".qa-greeter").count(), 0, `a slow ${slow} doesn't outlive Develop`);
+    await app.evaluate(() => { globalThis.qaSlowLoad = false; });
+    await writeFile(entry, entryText);
+    await editPage("greeter", "greeter three");
+    await page.waitForTimeout(600);
+  }
   await develop("greeter").click();
   await greeter("greeter three").waitFor({ state: "attached" });
   await app.close();

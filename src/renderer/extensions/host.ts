@@ -400,9 +400,10 @@ function setRecord(record: ExtensionRecord): void {
 
 /**
  * Runs an extension's `activate`. Whatever it registered before failing is removed again, so a broken extension
- * leaves nothing half-installed. Activating one that is already running replaces it (a reload).
+ * leaves nothing half-installed. Activating one that is already running replaces it (a reload). Undefined when it was
+ * stopped or replaced before its `activate` finished: what it registered is gone too.
  */
-export async function activateExtension(definition: ExtensionDefinition, info: ExtensionInfo): Promise<ExtensionRecord> {
+export async function activateExtension(definition: ExtensionDefinition, info: ExtensionInfo): Promise<ExtensionRecord | undefined> {
   const key = extensionKey(info);
   deactivateExtension(key, false);
   const subscriptions: Disposable[] = [];
@@ -411,12 +412,14 @@ export async function activateExtension(definition: ExtensionDefinition, info: E
   try {
     const result = await definition.activate(createContext(info, subscriptions));
     if (result) subscriptions.push(result);
+    if (running.get(key) !== subscriptions) { disposeAll(subscriptions); return undefined; }
     const record: ExtensionRecord = { ...base, status: "active" };
     setRecord(record);
     services.events.emit("extension.activated", { extensionId: info.id, workspaceId: info.workspaceId });
     return record;
   } catch (error) {
     disposeAll(subscriptions);
+    if (running.get(key) !== subscriptions) return undefined;
     running.delete(key);
     const record: ExtensionRecord = { ...base, status: "failed", error: errorMessage(error), stack: error instanceof Error ? error.stack : undefined };
     setRecord(record);

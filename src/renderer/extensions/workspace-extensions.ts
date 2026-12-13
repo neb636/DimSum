@@ -135,6 +135,7 @@ async function start(listing: ExtensionListing, workspace?: Workspace): Promise<
   // Trust was reset, it was turned off, or its workspace closed while it was loading.
   if (stale()) return;
   const record = await activateExtension(definition, info);
+  if (!record) return;
   report(listing, record.status === "active" ? { status: "running" } : { status: "failed", error: record.error, stack: record.stack }, true);
 }
 
@@ -222,7 +223,8 @@ export async function allowExtension(listing: ExtensionListing): Promise<void> {
 export async function developExtension(listing: ExtensionListing, on: boolean): Promise<void> {
   if (await window.workbench.extensions.develop(listing.id, on) !== on) return;
   // What ran under Develop may never have been allowed, so it stops; the version in the folder starts again if it was.
-  if (!on) deactivateExtension(listingKey(listing));
+  // A start that main let through before that is void too: the reconcile below starts over.
+  if (!on) { stopWanting(listingKey(listing)); deactivateExtension(listingKey(listing)); }
   await reconcile(undefined, true, new Set([listing.id]));
 }
 
