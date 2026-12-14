@@ -1,9 +1,9 @@
-import { mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { mkdirSync, watch, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { UsageWindow } from "../../../shared/ai-usage";
 import { executablePath } from "../../executables";
-import { claudeConfigDir } from "./claude-credentials";
+import { plainStatusLine, theirStatusLine } from "../../providers/claude-config";
 import { claudeWindow } from "./claude-usage-parse";
 
 /**
@@ -27,15 +27,6 @@ const DEBOUNCE_MS = 500;
 
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
-type StatusLine = { type?: unknown; command?: unknown } & Record<string, unknown>;
-
-function statusLineIn(file: string): StatusLine | undefined {
-  try {
-    const value = (JSON.parse(readFileSync(file, "utf8")) as { statusLine?: unknown }).statusLine;
-    return typeof value === "object" && value !== null ? value as StatusLine : undefined;
-  } catch { return undefined; }
-}
-
 export class ClaudeStatusLine {
   constructor(private readonly folder: () => string) {}
 
@@ -51,9 +42,8 @@ export class ClaudeStatusLine {
     if (!this.supported) return [];
     const node = executablePath("node");
     if (!node) return [];
-    const theirs = [join(cwd, ".claude", "settings.local.json"), join(cwd, ".claude", "settings.json"), join(claudeConfigDir(), "settings.json")]
-      .map(statusLineIn).find(Boolean);
-    if (theirs && (theirs.type !== "command" || typeof theirs.command !== "string" || !theirs.command.trim())) return [];
+    const theirs = theirStatusLine(cwd);
+    if (theirs && !plainStatusLine(theirs)) return [];
     const folder = this.folder();
     const script = join(folder, "claude-statusline.sh");
     try {

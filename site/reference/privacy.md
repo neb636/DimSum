@@ -4,7 +4,12 @@ DimSum runs on your computer and has no account. It sends no telemetry.
 
 ## Network use
 
-DimSum itself connects to the network only to read your [plan usage](/guide/ai-usage-resources), using the credentials the CLI already has. Everything else on the network is done by the agent CLIs, under their own settings and terms.
+DimSum itself connects to the network for two things:
+
+- To read your [plan usage](/guide/ai-usage-resources), using the credentials the CLI already has.
+- To download a public list of model prices from GitHub, at most once a day, for the [cost estimate of Codex sessions](/guide/ai-usage-resources#session-usage). The request says nothing about you or your sessions, and you can turn it off in Settings.
+
+Everything else on the network is done by the agent CLIs, under their own settings and terms.
 
 That includes what DimSum asks your CLIs to do for a feature, such as a commit message. One of these sends more than the rest: the [review of an extension package](/configure/settings#extensions) gives Claude Code or Codex the package's files and the recorded screens of its program. DimSum shows you all of it first, and sends it only when you say so.
 
@@ -26,6 +31,7 @@ A workspace's [services](/guide/tasks#services) (development servers) listen onl
 | What reviewers said about each version of an extension package | `extension-evidence/<package>/reviews/` in your profile, sealed with the same key |
 | The output of recent task runs (secret values replaced) | `tasks/<run>.log` in your profile; the newest 200 are kept |
 | A workspace's shared and local configuration | `<workspace>/.dimsum/` |
+| The model prices last downloaded | `model-prices.json` in your profile |
 | Agent conversations | Wherever each CLI keeps them, managed by the CLI |
 
 On macOS the profile is `~/Library/Application Support/DimSum` (`DimSum Dev` when you run from source). Set `WORKBENCH_USER_DATA_DIR` to use a different folder.

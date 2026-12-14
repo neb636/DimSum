@@ -4,7 +4,7 @@ Open Settings with the button at the bottom of the left sidebar. It fills the wi
 
 ## General
 
-The General section groups its settings into **Built-in AI**, **Pull requests**, **Storage and trust** and **AI usage**.
+The General section groups its settings into **Built-in AI**, **Pull requests**, **Storage and trust**, **AI usage** and **Session usage**.
 
 - **Default CLI** runs DimSum’s built-in AI actions, including writing commit messages and naming sessions. You choose the agent session’s harness separately. Harnesses turned off in [AI providers](#ai-providers) aren't offered.
 - **Fallback CLI** defaults to **None**. Choose another CLI to retry built-in AI requests once when the default CLI fails, for example when it hits a plan limit. The fallback receives the same text or repository changes. Extension package reviews use the reviewer you select for each review.
@@ -13,6 +13,7 @@ The General section groups its settings into **Built-in AI**, **Pull requests**,
 - **Remove attachments for closed views**: deletes attachment copies that belong to views you have closed. Attachments for open views are kept so their conversations still work.
 - **Reset workspace execution trust**: forgets which workspaces you trusted. See [Workspace trust](/guide/trust).
 - **AI usage**: show or hide the plan-usage meter, and choose which CLIs it shows. See [AI usage and resources](/guide/ai-usage-resources).
+- **Session usage**: **Download current model prices** is on by default. It keeps the [cost estimate of Codex sessions](/guide/ai-usage-resources#session-usage) current. Turned off, DimSum uses the prices it already has.
 
 Extensions can add their own groups to this section.
 

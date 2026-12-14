@@ -21,7 +21,7 @@ Around the sessions, DimSum gives you:
 
 ## Local first
 
-Everything runs on your computer. Drafts, layout and attachments stay in your profile. DimSum has no account and sends no telemetry. The only network traffic is what the agent CLIs do themselves, plus reading your plan usage for the [usage meter](/guide/ai-usage-resources).
+Everything runs on your computer. Drafts, layout and attachments stay in your profile. DimSum has no account and sends no telemetry. The only network traffic is what the agent CLIs do themselves, plus reading your plan usage for the [usage meter](/guide/ai-usage-resources) and downloading public model prices for [cost estimates](/guide/ai-usage-resources#session-usage).
 
 ## Where to start
 

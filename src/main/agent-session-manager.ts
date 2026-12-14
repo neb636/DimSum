@@ -4,10 +4,10 @@ import type { WebContents } from "electron";
 import { Terminal } from "@xterm/headless";
 import { SerializeAddon } from "@xterm/addon-serialize";
 import type { IDisposable, IPty } from "node-pty";
-import type { AgentDeliveryResult, AgentPromptRequest, AgentTurn, AgentTurnDiff, AgentTurnRevert, AgentProviderInfo, AgentSessionCreateOptions, AgentSessionEvent, AgentSessionSnapshot, AgentSessionStatus } from "../shared/models";
+import type { AgentDeliveryResult, AgentPromptRequest, AgentTurn, AgentTurnDiff, AgentTurnRevert, AgentProviderInfo, AgentSessionCreateOptions, AgentSessionEvent, AgentSessionSnapshot, AgentSessionStatus, AgentSessionUsage } from "../shared/models";
 import { IPC } from "../shared/ipc";
 import type { AgentDetection, ScreenObservation } from "../shared/agent-screen";
-import type { AgentProviderAdapter } from "./agent-provider";
+import type { AgentProviderAdapter, AgentUsageReader } from "./agent-provider";
 import type { AgentProviderRegistry } from "./agent-provider-registry";
 import type { AgentLifecycleChannel, LifecycleEndpoint } from "./agent-lifecycle-channel";
 import type { AgentTurns } from "./agent-turns";
@@ -76,6 +76,8 @@ interface Session {
   /** Prompts the CLI reported taking, and how many it had when the last Enter went. */
   submitted: number;
   submittedAtEnter: number;
+  usage?: AgentSessionUsage;
+  usageReader?: AgentUsageReader;
 }
 
 // A CLI's spinner alone writes about ten chunks a second. Sending each one to the window, and reading the whole
@@ -148,7 +150,7 @@ export class AgentSessionManager {
     if (!provider) throw new Error("Unknown agent provider.");
     const { program: executable, problem } = providerProgram(provider);
     if (!executable) throw new Error(problem ?? `${provider.label} executable was not found. Install it or configure its executable path.`);
-    const args = provider.args(options.resume);
+    let args = provider.args(options.resume);
     let conversationId = options.resume?.kind === "id" ? options.resume.id : undefined;
     if (!options.resume && provider.conversationArgs) {
       conversationId = randomUUID();
@@ -174,9 +176,11 @@ export class AgentSessionManager {
     // Messages can only come once the CLI runs, by which time the session exists.
     const target: { session?: Session } = {};
     // Every session gets the channel, for the `dimsum` command; a CLI whose adapter reads its lifecycle reports there too.
-    const report = provider.lifecycle ? (message: unknown) => { if (target.session) this.report(target.session, message); } : undefined;
+    const report = provider.lifecycle || provider.usage?.parse ? (message: unknown) => { if (target.session) this.report(target.session, message); } : undefined;
     const lifecycle = this.lifecycleChannel?.open({ viewId: options.viewId, cwd: options.workspacePath, providerId: options.providerId, owner }, report);
     if (lifecycle && provider.lifecycle) args.push(...provider.lifecycle.args(lifecycle.forward));
+    // Last, because it may have to build on an argument another feature added.
+    if (lifecycle && provider.usage?.launchArgs) args = provider.usage.launchArgs(args, lifecycle.forward, options.workspacePath);
     const launch = provider.mergeArgs ? provider.mergeArgs(args) : args;
     const terminal = new Terminal({ cols: options.cols, rows: options.rows, scrollback: 2000, allowProposedApi: true });
     const serialize = new SerializeAddon();
@@ -195,6 +199,7 @@ export class AgentSessionManager {
     target.session = session;
     this.sessions.set(session.id, session);
     this.turns?.open(session.id, session.viewId, session.cwd, owner, (turn) => { if (!session.disposed) this.emit(session, { type: "turn", turn }); });
+    session.usageReader = session.provider.usage?.watch?.(processInstance.pid, (usage) => this.setUsage(session, usage));
     const reported = session.provider.reportedState;
     if (reported) terminal.parser.registerOscHandler(reported.osc, (data) => {
       const state = reported.parse(data);
@@ -224,6 +229,7 @@ export class AgentSessionManager {
       this.emitPending(session);
       if (session.working) { session.working = false; this.turns?.ended(session.id, "failed"); }
       session.lifecycle?.close();
+      session.usageReader?.finish();
       session.release();
       session.status = { ...session.status, lifecycle: exitCode === 0 ? "exited" : "failed", activity: "unknown", canSubmit: false, inputState: "unavailable",
         reason: `CLI exited with code ${exitCode}.`, rule: "process.exit", observedAt: Date.now(), exitCode };
@@ -240,7 +246,7 @@ export class AgentSessionManager {
     // And a status read that was waiting: the snapshot's status is never older than its screen.
     if (s.detectTimer) { clearTimeout(s.detectTimer); s.detectTimer = undefined; this.detect(s); }
     return { sessionId: id, sequence: s.sequence, screen: s.serialize.serialize(), cols: s.terminal.cols, rows: s.terminal.rows, status: s.status, conversationId: s.conversationId,
-      turns: this.turns?.list(id) ?? [] };
+      turns: this.turns?.list(id) ?? [], usage: s.usage };
   }
 
   async sendPrompt(id: string, request: AgentPromptRequest, owner: WebContents): Promise<AgentDeliveryResult> {
@@ -402,6 +408,7 @@ export class AgentSessionManager {
     s.listeners.forEach((listener) => listener.dispose());
     s.terminal.dispose();
     s.lifecycle?.close();
+    s.usageReader?.close();
     s.release();
     this.turns?.close(id);
     if (s.status.lifecycle === "exited" || s.status.lifecycle === "failed") return Promise.resolve();
@@ -583,11 +590,21 @@ export class AgentSessionManager {
     s.status = next;
     if (previous.activity !== next.activity || previous.canSubmit !== next.canSubmit || previous.lifecycle !== next.lifecycle || previous.rule !== next.rule
       || previous.completed !== completed || previous.started !== started || previous.confirmedDeliveries !== confirmedDeliveries
-      || Boolean(previous.queuedPrompt) !== Boolean(next.queuedPrompt)) this.emit(s, { type: "status", status: next });
+      || Boolean(previous.queuedPrompt) !== Boolean(next.queuedPrompt)) {
+      this.emit(s, { type: "status", status: next });
+      s.usageReader?.check(next.activity === "working");
+    }
+  }
+  private setUsage(s: Session, usage: AgentSessionUsage | null): void {
+    if (s.disposed || JSON.stringify(usage) === JSON.stringify(s.usage ?? null)) return;
+    s.usage = usage ?? undefined;
+    this.emit(s, { type: "usage", usage });
   }
   /** One message from the CLI's lifecycle channel. */
   private report(s: Session, message: unknown): void {
     if (s.disposed || s.status.lifecycle === "exited" || s.status.lifecycle === "failed") return;
+    const usage = s.provider.usage?.parse?.(message);
+    if (usage) { this.setUsage(s, usage); return; }
     const report = s.provider.lifecycle?.parse(message);
     if (!report) return;
     if (report.submitted) s.submitted++;
@@ -644,7 +661,7 @@ export class AgentSessionManager {
     s.pendingData = "";
     this.emit(s, { type: "data", data });
   }
-  private emit(s: Session, event: { type: "data"; data: string } | { type: "status"; status: AgentSessionStatus } | { type: "turn"; turn: AgentTurn }): void {
+  private emit(s: Session, event: { type: "data"; data: string } | { type: "status"; status: AgentSessionStatus } | { type: "turn"; turn: AgentTurn } | { type: "usage"; usage: AgentSessionUsage | null }): void {
     const payload: AgentSessionEvent = { ...event, sessionId: s.id, sequence: ++s.sequence };
     if (!s.owner.isDestroyed()) s.owner.send(IPC.agentEvent, payload);
   }

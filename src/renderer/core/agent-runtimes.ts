@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { AgentModelSettings, AgentSessionStatus } from "../../shared/models";
+import type { AgentModelSettings, AgentSessionStatus, AgentSessionUsage } from "../../shared/models";
 import type { AgentProvider, AgentSessionController, SessionCreateContext } from "./session-provider-registry";
 import { forgetAgentTurns, recordAgentTurn } from "./agent-turns";
 
@@ -9,6 +9,8 @@ export interface AgentRuntime {
   /** The provider it started with: its name, mark and capabilities stay, even when the provider goes or is replaced while this runs. */
   provider: AgentProvider;
   status?: AgentSessionStatus;
+  /** What its conversation has used, when its CLI tells. */
+  usage?: AgentSessionUsage;
   seenCompletion?: number;
   /** The model and effort it was launched with (null: the CLI's defaults); undefined for a resumed conversation. */
   settings?: AgentModelSettings | null;
@@ -37,7 +39,10 @@ export function startAgentRuntime(viewId: string, provider: AgentProvider, conte
       ...state.sessions, [viewId]: { ...state.sessions[viewId], controller, providerId: provider.id, provider, status },
     } })));
     const offTurns = controller.onTurn(recordAgentTurn);
-    offStatus.set(viewId, () => { offState(); offTurns(); });
+    const offUsage = controller.onUsage((usage) => useAgentRuntimes.setState((state) => ({ sessions: {
+      ...state.sessions, [viewId]: { ...state.sessions[viewId], usage: usage ?? undefined },
+    } })));
+    offStatus.set(viewId, () => { offState(); offTurns(); offUsage(); });
     return controller;
   }).finally(() => { if (pending.get(viewId) === promise) pending.delete(viewId); });
   pending.set(viewId, promise);

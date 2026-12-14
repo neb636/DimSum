@@ -21,12 +21,14 @@ Use the ids in [instruction conditions](/configure/config-files#conditions) and 
 - **Plan** mode uses Claude Code's own plan mode.
 - The note that tells the agent it is in DimSum ([What agents know about DimSum](/guide/agent-sessions#what-agents-know-about-dimsum)) is passed with `--append-system-prompt`.
 - Session status (working, ready, needs input) comes from Claude Code's [hooks](https://code.claude.com/docs/en/hooks). DimSum passes them with `--settings` for that session only, so your settings files are not edited, and your own hooks still run alongside them. They need macOS or Linux with `curl`. If no hook ever reports (when hooks are turned off, for example), DimSum reads the status from the terminal screen instead.
+- [Session usage](/guide/ai-usage-resources#session-usage) comes from Claude Code's status line, set the same way for that session only. Your own status line command runs inside it and still shows. A status line that isn't a command is left alone, and no usage shows.
 
 ## Codex
 
 - Runs `codex` interactively.
 - **Plan** mode uses Codex's own `/plan`.
 - The note that tells the agent it is in DimSum is passed as `-c developer_instructions=…` for that session only. If your `config.toml` sets `developer_instructions`, DimSum's note takes its place in sessions DimSum starts.
+- [Session usage](/guide/ai-usage-resources#session-usage) is read from the conversation file Codex has open. Nothing in Codex's configuration or footer changes.
 
 ## OpenCode
 

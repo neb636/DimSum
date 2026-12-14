@@ -34,6 +34,7 @@ import { SessionSummary } from "../features/status/StatusItems";
 import { ResourceManager } from "../features/resources/ResourceManager";
 import { SettingsButton } from "../features/settings/SettingsButton";
 import { aiUsage } from "../features/ai-usage/register-ai-usage";
+import { sessionUsage } from "../features/session-usage/register-session-usage";
 import { quickCommands } from "../features/quick-commands/register-quick-commands";
 import { tasks } from "../features/tasks/register-tasks";
 import { secrets as secretsSettings } from "../features/secrets/register-secrets";
@@ -275,7 +276,7 @@ const sendGuards = defineExtension({
   },
 });
 
-const builtins: [string, ExtensionDefinition][] = [["workbench", workbench], ["send-guards", sendGuards], ["ai-usage", aiUsage], ["quick-commands", quickCommands], ["tasks", tasks], ["secrets", secretsSettings], ["extensions", extensions]];
+const builtins: [string, ExtensionDefinition][] = [["workbench", workbench], ["send-guards", sendGuards], ["ai-usage", aiUsage], ["session-usage", sessionUsage], ["quick-commands", quickCommands], ["tasks", tasks], ["secrets", secretsSettings], ["extensions", extensions]];
 let registered = false;
 
 /** Activates every built-in feature. Their registrations happen synchronously, before the shell first renders. */

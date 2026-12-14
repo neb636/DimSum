@@ -14,9 +14,10 @@ import { InternalAiService } from "./internal-ai/internal-ai-service";
 import { isWorkspaceTrusted, loadExecutionTrust } from "./workspace-trust";
 import { executablePath } from "./executables";
 import { APP_URL, assertAppSender, registerAppWindow, developmentUrl, configureSecurity } from "./security";
-import { registerIpc } from "./ipc";
+import { handle, registerIpc } from "./ipc";
 import { ClaudeAgentProvider } from "./providers/claude-agent-provider";
 import { CodexAgentProvider } from "./providers/codex-agent-provider";
+import { ModelPrices } from "./providers/model-prices";
 import { CopilotAgentProvider } from "./providers/copilot-agent-provider";
 import { OpenCodeAgentProvider } from "./providers/opencode-agent-provider";
 import { GitSourceControlProvider } from "./providers/git-source-control-provider";
@@ -29,6 +30,7 @@ import { ResourceMonitor } from "./resource-monitor";
 import { adoptLoginShellPath, forgetLaunchingTerminal } from "./shell-environment";
 import { APP_NAME } from "../shared/app-identity";
 import { IPC } from "../shared/ipc";
+import { priceDownloadsSchema } from "../shared/schemas";
 import type { MenuCommand } from "../shared/models";
 import { SourceControlService } from "./source-control/source-control-provider";
 import { WorkspaceFiles, WorkspaceRoots } from "./workspace-files";
@@ -61,12 +63,13 @@ if (app.isPackaged) adoptLoginShellPath();
 
 const ptyManager = new PtyManager();
 const attachments = new PromptAttachments(() => path.join(app.getPath("userData"), "attachments"), (bytes) => imagePreview(bytes, THUMBNAIL_SIDE));
+const modelPrices = new ModelPrices(() => path.join(app.getPath("userData"), "model-prices.json"));
 /**
  * Exported for QA, which adds a simulated provider from inside the main process (`npm run qa:extension-packages`). It
  * opens nothing to a window, an agent or the environment, and the packaged app's fuses keep debuggers out of its main
  * process (`scripts/harden-package.mjs`).
  */
-export const agentProviders = new AgentProviderRegistry([new ClaudeAgentProvider(), new CodexAgentProvider(), new CopilotAgentProvider(), new OpenCodeAgentProvider()]);
+export const agentProviders = new AgentProviderRegistry([new ClaudeAgentProvider(), new CodexAgentProvider(modelPrices), new CopilotAgentProvider(), new OpenCodeAgentProvider()]);
 /** What the person allowed is sealed with one key, for extension packages and for their own page extensions. */
 const approvalSeal = new Seal(() => path.join(app.getPath("userData"), "approval-key"));
 const pageApprovals = new PageApprovals(() => path.join(app.getPath("userData"), "page-extension-approvals.json"), approvalSeal);
@@ -297,6 +300,7 @@ app.whenReady().then(async () => {
   });
   registerIpc(ptyManager, agentSessionManager, workspaceServices, attachments, resources, agentProviders, internalAi, [tasks.service, tasks.services]);
   registerAiUsage(aiUsage);
+  handle(IPC.agentPriceDownloads, (_event, input) => modelPrices.allowDownloads(priceDownloadsSchema.parse(input).allowed));
   registerDimsum(roots, extensionPackages, pageApprovals);
   registerQuickCommands({ showWindow });
   // The page says when it listens for files to open; anything that arrived before then is delivered at that point.

@@ -586,7 +586,24 @@ export type AgentSessionEvent = { sessionId: string; sequence: number } & (
   | { type: "status"; status: AgentSessionStatus }
   | { type: "data"; data: string }
   | { type: "turn"; turn: AgentTurn }
+  /** Null: the CLI moved to a conversation nothing is known about yet. */
+  | { type: "usage"; usage: AgentSessionUsage | null }
 );
+
+/** What an agent session's conversation has used so far, read from what its CLI reports or keeps on this computer. */
+export interface AgentSessionUsage {
+  /**
+   * US dollars at API prices, whatever the person really pays. "reported": the CLI's own figure. "estimated": worked out
+   * from the tokens and the published prices of `pricesAt` (Unix ms). Unset when it can't be told.
+   */
+  cost?: { usd: number; basis: "reported" } | { usd: number; basis: "estimated"; pricesAt: number };
+  /** Input that was neither read from nor written to the provider's cache, those two, and output (reasoning included). */
+  tokens?: { input: number; cachedInput: number; cacheWrite: number; output: number };
+  /** The CLI said it runs on a subscription plan. Unset when it didn't say. */
+  subscription?: boolean;
+  /** What the figures leave out, and why a cost is missing: sentences shown as they are. */
+  notes?: string[];
+}
 
 /** A file that differs between two snapshots of a folder (checkpoints), such as an agent turn's start and end. */
 export interface CheckpointChange {
@@ -650,6 +667,7 @@ export interface AgentSessionSnapshot {
   conversationId?: string;
   /** The session's turns so far, oldest first (the last 50). */
   turns: AgentTurn[];
+  usage?: AgentSessionUsage;
 }
 
 export interface WorkbenchApi {
@@ -824,6 +842,8 @@ export interface WorkbenchApi {
     interrupt: (sessionId: string) => void;
     terminate: (sessionId: string) => void;
     onEvent: (listener: (event: AgentSessionEvent) => void) => () => void;
+    /** Whether the published model prices behind cost estimates may be downloaded (once a day, when one is needed). */
+    setPriceDownloads: (allowed: boolean) => Promise<void>;
     /** One changed file of a turn of this window's sessions, before and after it. */
     turnDiff: (turnId: string, path: string) => Promise<AgentTurnDiff>;
     /**

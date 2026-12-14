@@ -1,7 +1,9 @@
 import { realpathSync } from "node:fs";
-import type { AgentModelListing, AgentProviderAdapter, AgentSubmission } from "../agent-provider";
+import type { AgentModelListing, AgentProviderAdapter, AgentSubmission, AgentUsage } from "../agent-provider";
 import type { ScreenObservation } from "../../shared/agent-screen";
 import { codexConversations, codexConversationTitles, codexHasConversations } from "./codex-conversations";
+import { CodexUsageReader } from "./codex-session-usage";
+import type { ModelPrices } from "./model-prices";
 import { codexPlanMode, detectCliScreen, pasteChunks } from "./cli-screen";
 import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume } from "../../shared/models";
 
@@ -16,6 +18,11 @@ function parseCodexModels(stdout: string): AgentModelChoice[] {
 }
 
 export class CodexAgentProvider implements AgentProviderAdapter {
+  /** `prices`: what its usage is priced with. */
+  constructor(prices: ModelPrices) {
+    this.usage = { watch: (pid, report) => new CodexUsageReader(pid, prices, report) };
+  }
+  readonly usage: AgentUsage;
   readonly id = "codex.cli";
   readonly label = "Codex";
   readonly vendor = "OpenAI";

@@ -139,7 +139,7 @@
 .settings-select { width: 240px; }
 .settings-notice { margin: 0 0 var(--wb-space-2); color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); animation: settings-rise 240ms ease-out both; }
 .settings-font-popover { min-width: 240px; }
-.settings-card .ai-usage-settings-label { color: var(--wb-text-primary); font-size: var(--wb-font-size-md); font-weight: 600; }
+.settings-card .ai-usage-settings-label, .settings-card .session-usage-settings-label { color: var(--wb-text-primary); font-size: var(--wb-font-size-md); font-weight: 600; }
 
 /* Font size stepper */
 .settings-stepper-group {
