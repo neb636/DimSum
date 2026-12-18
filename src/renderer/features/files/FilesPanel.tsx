@@ -20,6 +20,8 @@ import {
   Tree,
   TreeItem,
   TreeItemContent,
+  useDragAndDrop,
+  type DropTarget,
   type Key,
 } from "react-aria-components";
 import type { FileEntry, FileViewState, SearchMatch, SearchResult, SourceControlChange } from "../../../shared/models";
@@ -29,11 +31,12 @@ import { services } from "../../core/services";
 import { watchWorkspace } from "../../core/workspace-watch";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { IconButton } from "../../ui/controls";
-import { ChevronRightIcon, CloseIcon, FileIcon, FolderIcon, PlusIcon, RefreshIcon, SearchIcon } from "../../ui/icons";
+import { ChevronRightIcon, CloseIcon, FileIcon, FolderIcon, GripIcon, PlusIcon, RefreshIcon, SearchIcon } from "../../ui/icons";
 import { type FileSearchMode, useExplorerRequests } from "../explorer/explorer-store";
 import { CHANGE_LETTERS, useSourceControlStatus } from "../source-control/source-control-store";
 
 type Listing = FileEntry[] | { error: string };
+const FILE_TREE_DRAG_TYPE = "application/x-dimsum-file-tree";
 
 const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 const ancestorsOf = (path: string) => path.split("/").slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join("/"));
@@ -82,6 +85,9 @@ export function FilesPanel({ workspace }: PanelProps) {
   const [notice, setNotice] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const treeRef = useRef<HTMLDivElement>(null);
+  const dropTreeRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ workspaceId: string; root: string; sources: FileLocation[] } | null>(null);
+  const transferring = useRef(false);
   const loaded = useRef<string[]>([]);
   useEffect(() => { loaded.current = Object.keys(listings); }, [listings]);
   const status = useSourceControlStatus(root, true)?.status;
@@ -172,7 +178,12 @@ export function FilesPanel({ workspace }: PanelProps) {
       };
       setExpanded((keys) => new Set([...keys].map((key) => remap(String(key))).filter((key): key is string => key !== undefined)));
       setSelected((keys) => new Set([...keys].map((key) => remap(String(key))).filter((key): key is string => key !== undefined)));
-      loaded.current.forEach(load); loadIgnored();
+      setListings((current) => Object.fromEntries(Object.entries(current).filter(([path]) => remap(path) === path)));
+      for (const path of loaded.current) {
+        const next = remap(path);
+        if (next !== undefined) load(next);
+      }
+      loadIgnored();
     };
     window.addEventListener("workbench:file-effects", changed); return () => window.removeEventListener("workbench:file-effects", changed);
   }, [root, load, loadIgnored]);
@@ -202,19 +213,75 @@ export function FilesPanel({ workspace }: PanelProps) {
     const paths = entry && selected.has(entry.path) ? [...selected].map(String) : entry ? [entry.path] : [];
     return paths.filter((path) => !paths.some((parent) => parent !== path && path.startsWith(`${parent}/`))).map((path) => ({ root, path }));
   };
-  const paste = async (folder: string) => {
-    const clipboard = useFileActions.getState().clipboard;
-    if (!clipboard?.paths.length) return;
-    const entries = await window.workbench.files.list(root, folder);
-    const collision = clipboard.paths.some((p) => entries.some((e) => e.name === p.path.split("/").at(-1)));
-    let policy: "error" | "keep-both" | "skip" = "error";
-    if (collision) {
-      const choice = await choose("Files already exist", "Choose how to handle existing names. Existing files are never overwritten.", ["Keep Both", "Skip", "Cancel"]);
-      if (choice === "Cancel") return;
-      policy = choice === "Keep Both" ? "keep-both" : "skip";
+  const transfer = async (sources: FileLocation[], folder: string, move: boolean) => {
+    if (!sources.length || transferring.current || useFileActions.getState().busy) return;
+    transferring.current = true;
+    try {
+      const entries = await window.workbench.files.list(root, folder);
+      const names = new Set(entries.map((entry) => entry.name));
+      const collision = sources.some((source) => {
+        if (move && source.root === root && parentOf(source.path) === folder) return false;
+        const name = source.path.slice(source.path.lastIndexOf("/") + 1);
+        if (names.has(name)) return true;
+        names.add(name);
+        return false;
+      });
+      let policy: "error" | "keep-both" | "skip" = "error";
+      if (collision) {
+        const choice = await choose("Files already exist", "Choose how to handle existing names. Existing files are never overwritten.", ["Keep Both", "Skip", "Cancel"]);
+        if (choice === "Cancel") return;
+        policy = choice === "Keep Both" ? "keep-both" : "skip";
+      }
+      await operateFiles({ kind: "transfer", sources, destination: { root, path: folder }, move, collision: policy });
+    } finally {
+      transferring.current = false;
     }
-    await operateFiles({ kind: "transfer", sources: clipboard.paths, destination: { root, path: folder }, move: clipboard.cut, collision: policy });
   };
+  const paste = (folder: string) => {
+    const clipboard = useFileActions.getState().clipboard;
+    if (clipboard) return transfer(clipboard.paths, folder, clipboard.cut);
+  };
+
+  const dropDestination = (target: DropTarget) => {
+    const current = drag.current;
+    if (!current || current.workspaceId !== workspace.id || current.root !== root || transferring.current || useFileActions.getState().busy) return;
+    const folder = target.type === "root" ? "" : String(target.key);
+    if (target.type === "item" && (target.dropPosition !== "on" || entryFor(folder)?.kind !== "directory")) return;
+    if (current.sources.some(({ path }) => path === folder || folder.startsWith(`${path}/`))) return;
+    const sources = current.sources.filter(({ path }) => parentOf(path) !== folder);
+    if (sources.length) return { folder, sources };
+  };
+  const { dragAndDropHooks } = useDragAndDrop({
+    isDisabled: fileActions.busy,
+    acceptedDragTypes: [FILE_TREE_DRAG_TYPE],
+    getItems: () => [{ [FILE_TREE_DRAG_TYPE]: "move" }],
+    getAllowedDropOperations: () => ["move"],
+    onDragStart: ({ keys }) => {
+      drag.current = { workspaceId: workspace.id, root, sources: [...keys].map(String).filter(entryFor).map((path) => ({ root, path })) };
+    },
+    onDragEnd: () => { drag.current = null; },
+    getDropOperation: (target, _, allowed) => allowed.includes("move") && dropDestination(target) ? "move" : "cancel",
+    dropTargetDelegate: {
+      getDropTargetFromPoint(x, y, isValidDropTarget) {
+        const tree = dropTreeRef.current;
+        if (!tree) return null;
+        const bounds = tree.getBoundingClientRect();
+        const element = document.elementFromPoint(bounds.left + x, bounds.top + y);
+        if (!element || !tree.contains(element)) return null;
+        const row = element.closest<HTMLElement>("[role=row]");
+        const key = row?.dataset.key;
+        const target: DropTarget | null = key !== undefined ? { type: "item", key, dropPosition: "on" } : row ? null : { type: "root" };
+        // Returning null prevents React Aria from falling back to the root over an invalid row.
+        return target && isValidDropTarget(target) ? target : null;
+      },
+    },
+    onDrop: ({ target, dropOperation }) => {
+      const destination = dropOperation === "move" ? dropDestination(target) : undefined;
+      if (!destination) return;
+      setNotice("");
+      void transfer(destination.sources, destination.folder, true).catch((error: unknown) => setNotice(errorMessage(error)));
+    },
+  });
   const actionsFor = (entry?: FileEntry): ContextAction[] => {
     const location = { root, path: entry?.path ?? "" }, directory = !entry || entry.kind === "directory";
     const folder = directory ? location.path : parentOf(location.path);
@@ -276,9 +343,9 @@ export function FilesPanel({ workspace }: PanelProps) {
 
   const renderEntries = (directory: string) => {
     const listing = listings[directory];
-    if (!listing) return [<TreeItem key={`${directory}/…`} id={`${directory}/…`} textValue="Loading" className="file-tree-item is-placeholder">
+    if (!listing) return [<TreeItem key={`${directory}/…`} id={`${directory}/…`} textValue="Loading" isDisabled className="file-tree-item is-placeholder">
       <TreeItemContent><span className="file-tree-note">Loading…</span></TreeItemContent></TreeItem>];
-    if (!Array.isArray(listing)) return [<TreeItem key={`${directory}/!`} id={`${directory}/!`} textValue="Error" className="file-tree-item is-placeholder">
+    if (!Array.isArray(listing)) return [<TreeItem key={`${directory}/!`} id={`${directory}/!`} textValue="Error" isDisabled className="file-tree-item is-placeholder">
       <TreeItemContent><span className="file-tree-note">{listing.error}</span></TreeItemContent></TreeItem>];
     return listing.map((entry) => {
       const kind = marks.files.get(entry.path);
@@ -300,6 +367,7 @@ export function FilesPanel({ workspace }: PanelProps) {
             {kind ? <span className={`change-letter kind-${kind}`} title={kind}>{CHANGE_LETTERS[kind]}</span>
               : entry.kind === "directory" && marks.folders.has(entry.path) ? <span className="change-dot" title="Has changes" /> : null}
             {menu.overflow(actionsFor(entry), entry.name)}
+            <AriaButton slot="drag" className="file-tree-drag"><GripIcon size={14} /></AriaButton>
           </div>}
         </TreeItemContent>
         {entry.kind === "directory" && expanded.has(entry.path) && renderEntries(entry.path)}
@@ -394,7 +462,7 @@ export function FilesPanel({ workspace }: PanelProps) {
       </div>
     ) : (
       <div ref={treeRef} className="file-tree-scroll" tabIndex={-1} {...menu.bind((target) => actionsFor(entryFor(target.closest("[role=row]")?.getAttribute("data-key") ?? "")))}>
-        <Tree aria-label={`Files in ${workspace.name}`} className="file-tree" selectionMode="multiple" selectionBehavior="replace" selectedKeys={selected} onSelectionChange={(keys) => setSelected(keys === "all" ? new Set(Object.values(listings).flatMap((list) => Array.isArray(list) ? list.map((e) => e.path) : [])) : new Set(keys))} expandedKeys={expanded} onExpandedChange={changeExpanded}
+        <Tree ref={dropTreeRef} aria-label={`Files in ${workspace.name}`} className="file-tree" dragAndDropHooks={dragAndDropHooks} selectionMode="multiple" selectionBehavior="replace" selectedKeys={selected} onSelectionChange={(keys) => setSelected(keys === "all" ? new Set(Object.values(listings).flatMap((list) => Array.isArray(list) ? list.map((e) => e.path) : [])) : new Set(keys))} expandedKeys={expanded} onExpandedChange={changeExpanded}
           onAction={(key) => {
             const entry = entryFor(String(key));
             if (entry?.kind === "file") open(entry.path);
