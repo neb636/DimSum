@@ -33,6 +33,16 @@ page.on("pageerror", (error) => errors.push(String(error)));
 try {
   await assertQaWindowVisibility(app);
   await row("src/nested").waitFor();
+  // An item selected with its ancestor stays in that folder when dropped on the root.
+  await row("src/alpha.txt").click();
+  await row("src").click({ modifiers: ["Meta"] });
+  await page.locator('.file-tree-item[data-key="src"][data-selected]').waitFor();
+  await page.locator('.file-tree-item[data-key="src/alpha.txt"][data-selected]').waitFor();
+  await row("src/alpha.txt").dragTo(tree, { targetPosition: { x: 20, y: 400 } });
+  await page.waitForTimeout(300);
+  assert.equal(await readFile(join(root, "src/alpha.txt"), "utf8"), "alpha\n");
+  await expectMissing("alpha.txt");
+  await row("src").click({ modifiers: ["Meta"] });
   // Dropping onto a descendant, a file, or the current parent must leave the source in place.
   await row("src").dragTo(row("src/nested"));
   await row("src/alpha.txt").dragTo(row("src/beta.txt"));
