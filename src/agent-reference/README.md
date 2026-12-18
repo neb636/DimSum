@@ -34,6 +34,10 @@ Configuration is plain JSON in three layers. Later layers win for options with t
 
 A new worktree has only the files git tracks. To have DimSum copy ignored files into each worktree it creates, list them in `.worktreeinclude` at the repository's root, in `.gitignore` syntax (for example `.env`, `config/*.local.json`). A file is copied only when git ignores it and `.worktreeinclude` matches it, and only in a trusted workspace. Symbolic links and files already there are skipped. Commit the file so it applies to everyone.
 
+## Files panel
+
+In the Files panel, the person can move a file, folder or selection by dragging it onto a folder, or into the blank space below the tree to move it to the workspace root. The file menu's **Undo Move** reverses it.
+
 ## What files can't change
 
 Personas, appearance (theme, terminal and editor fonts, syntax theme), composer layouts and their repository overrides, keyboard shortcuts, the workspace list, open views, drafts and workspace trust live in DimSum's own profile, not in files you should edit. Tell the person to change them in the app (personas: **Settings ▸ Prompt composer ▸ Personas**; theme, fonts and syntax theme: **Settings ▸ Appearance**; composer menus: **Settings ▸ Prompt composer**; trust: DimSum's **Trust workspace?** prompt).

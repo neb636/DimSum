@@ -5,8 +5,11 @@
 The Files panel shows the workspace's folder tree. From it you can:
 
 - create files and folders, and refresh the tree;
+- drag a file, folder or selection onto a folder to move it. Drop it in the blank space below the tree to move it to the workspace root. **Undo Move** reverses the move.
 - cut, copy, paste, rename and move items to the Trash, with undo and redo for the last 50 file operations;
 - right-click an item to open it, reveal it in Finder, open it in its default app or a terminal, or copy its path or relative path.
+
+For keyboard dragging, focus the row's drag button and press <kbd>Enter</kbd>. Use the arrow keys to choose a destination, then press <kbd>Enter</kbd> to drop or <kbd>Esc</kbd> to cancel.
 
 The usual shortcuts work while the panel has focus. See [Keyboard shortcuts](/reference/keyboard-shortcuts).
 

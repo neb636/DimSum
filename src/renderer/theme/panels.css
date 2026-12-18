@@ -98,9 +98,13 @@
 .search-option[data-selected] { background: var(--wb-accent-soft); color: var(--wb-accent-on-soft); }
 .search-option[data-focus-visible] { box-shadow: 0 0 0 2px var(--wb-focus-ring); }
 .file-tree-scroll { flex: 1; min-height: 0; overflow: auto; }
-.file-tree-scroll .file-tree { overflow: visible; }
+.file-tree-scroll .file-tree { min-height: 100%; padding-block-end: var(--wb-row-height); overflow: visible; }
 .file-tree-item.is-ignored .file-tree-row { opacity: 0.45; }
 .file-tree-item.is-current > .file-tree-row, .file-tree-item.is-current .file-tree-row:first-child { background: var(--wb-bg-selected); }
+.file-tree[data-drop-target], .file-tree-item[data-drop-target] > [role="gridcell"] > .file-tree-row { box-shadow: inset 0 0 0 2px var(--wb-accent); }
+.file-tree-drag { display: grid; place-items: center; flex: none; align-self: stretch; padding: 0; border: 0; background: transparent; color: var(--wb-text-secondary); opacity: 0; }
+.file-tree-item[data-hovered] .file-tree-drag, .file-tree-drag:focus-visible { opacity: 1; }
+.file-tree-drag:focus-visible { outline: 2px solid var(--wb-focus-ring); outline-offset: -2px; }
 .file-tree-row .change-letter, .file-tree-row .row-action { margin-left: auto; }
 .file-tree-row .change-letter + .row-action, .change-dot + .row-action { margin-left: 0; }
 .file-tree-item[data-hovered] .row-action, .file-tree-row:focus-within .row-action { opacity: 1; }
