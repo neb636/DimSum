@@ -17,7 +17,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // - Composer commands: setDraft, setContext (a chip, sent with the prompt), send (which starts the CLI), only in the
 //   extension's own workspace.
 // - Turns: agent.turn.started/finished in order, the tool Claude's hook named with its file, changedFiles from the
-//   checkpoints, diff before/after, the real index left alone; the agent view's "files changed" and Undo, which asks,
+//   checkpoints, diff before/after, the real index left alone; the agent view's "files changed" and the Session activity panel, and Undo, which asks,
 //   then asks again about a file edited since, and puts the files back (deleting the one the turn made).
 // - Page bridge: composer.setDraft, setContext, attach (a capture of the frame) and focus on the bridge's agent, no
 //   way to send, and agent.turn.* events for that agent.
@@ -211,6 +211,14 @@ try {
   await shot("2-turn-changes");
   await page.keyboard.press("Escape");
 
+  // The Session activity panel shows the embedded session (its view is the active tab): the turn, its tool and files.
+  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Session activity" }).click();
+  const timeline = page.getByRole("complementary", { name: "Side panels" }).getByRole("list", { name: "Session activity" });
+  await timeline.getByRole("button", { name: /^Turn 1 Completed .*2 files changed$/ }).click();
+  assert.match(await timeline.locator(".activity-tools").filter({ hasText: "Tools" }).innerText(), /Write/);
+  await timeline.getByRole("list", { name: "Files changed in turn 1" }).getByText("notes.txt").waitFor();
+  await shot("2-activity-panel");
+
   // Undo asks; a file edited since the turn is overwritten only when the person says so.
   await writeFile(join(repo, "notes.txt"), "original\nedited by the agent\nand by the person\n");
   let undo = ext((qa, id) => qa.ctx.agents.revert(id), turn.id);
@@ -231,6 +239,8 @@ try {
   assert.ok(!existsSync(join(repo, "made.txt")), "the file the turn made is deleted");
   assert.equal(git("status", "--porcelain", "--", "notes.txt", "made.txt").trim(), "");
   await embedded().getByRole("button", { name: "Turn 1: 2 files changed, undone" }).waitFor();
+  await timeline.getByRole("button", { name: /^Turn 1 Completed .*2 files changed, undone$/ }).waitFor();
+  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
   assert.equal(await ext((qa, viewId) => qa.ctx.agents.turns(viewId)[0].reverted, agent), true);
 
   // The page bridge drives the same composer, never sends it, and hears this agent's turns.

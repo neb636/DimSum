@@ -12,7 +12,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // Instructions menus (including a conditional option and a migrated instruction), the three instruction
 // layers (everywhere in ~/.dimsum, shared in .dimsum/instructions.json, read from the older .workbench/ until the first
 // save, only me in .dimsum/instructions.local.json) and their manager, composed
-// prompt order, title from the first prompt, recall, attachments (picker, drop, paste,
+// prompt order, title from the first prompt, the Session activity panel and recall, attachments (picker, drop, paste,
 // the viewer with its markup, cropping and resizing, limit, restart, cleanup), resuming after a restart (the tab the app opens on resumes, others wait for a click; draft and attachments stay),
 // uncertain delivery handoff, an uncertain delivery the CLI takes late, tall drafts drawn in full, Plan chosen before the CLI starts,
 // Files tree and read-only viewer, Source control commit, file tabs, tab overflow, and
@@ -180,10 +180,15 @@ try {
   assert.match(await sidebar.getByRole("row", { name: /Explain this failure\./ }).innerText(), /Ready/);
   await shot("session");
 
-  // Composer tools: recall a previous prompt.
-  await page.getByRole("button", { name: "Activity" }).click();
-  await page.getByRole("button", { name: "Use as draft" }).click();
+  // The Session activity panel: the turn and the prompt, and recall of the prompt into the composer.
+  const sidePanels = page.getByRole("complementary", { name: "Side panels" });
+  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Session activity" }).click();
+  const timeline = sidePanels.getByRole("list", { name: "Session activity" });
+  await timeline.getByRole("button", { name: /^Prompt Sent .*Explain this failure\./ }).click();
+  await shot("activity-panel");
+  await sidePanels.getByRole("button", { name: "Use as draft" }).click();
   assert.equal(await prompt().inputValue(), "Explain this failure.");
+  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
 
   // Uncertain delivery keeps the draft and leaves the CLI waiting for input in the terminal.
   await prompt().fill("UNCERTAIN");

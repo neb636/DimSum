@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
   Button as AriaButton,
-  Dialog,
-  DialogTrigger,
   FileTrigger,
   ListBox,
   ListBoxItem,
@@ -18,7 +16,7 @@ import { services } from "../../core/services";
 import type { ViewStatus } from "../../core/view-status";
 import { Button, IconButton } from "../../ui/controls";
 import { useGuardedTooltip } from "../../ui/use-guarded-tooltip";
-import { ArrowUpIcon, ChevronDownIcon, CloseIcon, FilesIcon, HistoryIcon, PlusIcon, StopIcon } from "../../ui/icons";
+import { ArrowUpIcon, ChevronDownIcon, CloseIcon, FilesIcon, PlusIcon, StopIcon } from "../../ui/icons";
 import { errorMessage } from "../../core/errors";
 import { MAX_ATTACHMENTS } from "../../../shared/prompt-attachments";
 import { isUnusedConversation, useAgentRuntimes } from "../../core/agent-runtimes";
@@ -68,7 +66,6 @@ export function AgentComposer({ workspaceId, viewId, root, agentLabel, state, se
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const pillRef = useRef<HTMLButtonElement>(null);
   const pillTooltip = useGuardedTooltip(pillRef);
-  const [historyId, setHistoryId] = useState<string>();
   const [error, setError] = useState("");
   const [dropping, setDropping] = useState(false);
   const status = session?.status;
@@ -98,7 +95,6 @@ export function AgentComposer({ workspaceId, viewId, root, agentLabel, state, se
   const canWait = status?.lifecycle !== "exited" && status?.lifecycle !== "failed";
   const canSend = !runtime.attaching && hasDraft && !busy && !needsModel && (!wantsPlan || planning)
     && (session ? canWait : canLaunch);
-  const historyEntry = runtime.history.find((entry) => entry.id === historyId) ?? runtime.history[0];
   const send = () => {
     if (!canSend) return;
     setError(""); promptRef.current?.focus();
@@ -154,30 +150,6 @@ export function AgentComposer({ workspaceId, viewId, root, agentLabel, state, se
       </div>
       <div className="session-strip-end">
         <TurnChanges workspaceId={workspaceId} viewId={viewId} root={root} />
-        <DialogTrigger>
-          <Button className="strip-button" isDisabled={!runtime.history.length} aria-label="Activity"><HistoryIcon size={13} />Activity{runtime.history.length > 0 && <span className="strip-count">{runtime.history.length}</span>}</Button>
-          <Popover className="wb-popover composer-history" placement="top end">
-            <Dialog aria-label="Recent prompts">
-              {({ close }) => <>
-                <h3>Recent prompts</h3>
-                <p className="composer-note">This session, until the app closes. Recall uses your current persona and instructions.</p>
-                <ListBox aria-label="Prompt history" selectionMode="single" selectedKeys={historyEntry ? [historyEntry.id] : []}
-                  onSelectionChange={(keys) => { if (keys !== "all") setHistoryId(String([...keys][0])); }}>
-                  {runtime.history.map((entry) => <ListBoxItem key={entry.id} id={entry.id} textValue={entry.draft || "Attachments"}>
-                    <span>{entry.draft || "Attachments"}</span><small>{entry.outcome === "saved" ? "Saved draft" : entry.outcome === "submitted" ? "Handed to CLI" : entry.outcome === "uncertain" ? "Delivery uncertain" : "Not sent"} · {new Date(entry.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
-                  </ListBoxItem>)}
-                </ListBox>
-                {historyEntry && <>
-                  <p className="composer-note" title={historyEntry.message}>{historyEntry.preview.intent === "plan" ? "Planning request" : "Code mode"}</p>
-                  <pre className="prompt-preview-text">{historyEntry.preview.content}</pre>
-                  <Button onPress={() => { void services.commands.execute("agent.composer.recall", { ...target, entryId: historyEntry.id }).then(() => {
-                    close(); promptRef.current?.focus();
-                  }).catch((e: unknown) => { close(); setError(e instanceof Error ? e.message : String(e)); }); }}>Use as draft</Button>
-                </>}
-              </>}
-            </Dialog>
-          </Popover>
-        </DialogTrigger>
       </div>
     </div>}
     <div className={`composer-box ${dropping ? "is-dropping" : ""}`} onDragOver={dragOver} onDrop={drop}

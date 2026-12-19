@@ -40,7 +40,10 @@ interface FirstTitle {
   draft?: string;
 }
 interface ComposerRuntime {
+  /** The latest prompts, for recall: bounded, so older ones drop out. */
   history: PromptHistoryEntry[];
+  /** Prompts handed to the CLI (or perhaps handed) since the view opened, including those history no longer keeps. */
+  sent: number;
   sending: boolean;
   launching: boolean;
   /** Files still being stored; the prompt can't go until they are. */
@@ -50,7 +53,7 @@ interface ComposerRuntime {
   unconfirmed?: { entryId: string; revision: number; controller: AgentRuntime["controller"]; confirmedBefore: number; firstTitle?: FirstTitle };
   resumeError?: string;
 }
-const emptyRuntime: ComposerRuntime = { history: [], sending: false, launching: false, attaching: 0 };
+const emptyRuntime: ComposerRuntime = { history: [], sent: 0, sending: false, launching: false, attaching: 0 };
 export const useComposerState = create<{ views: Record<string, ComposerRuntime> }>(() => ({ views: {} }));
 export const emptyComposerRuntime = emptyRuntime;
 
@@ -116,11 +119,14 @@ function entryFor(target: ComposerTarget, outcome: PromptHistoryEntry["outcome"]
   return { id: createId("prompt"), createdAt: Date.now(), draft: state?.draft ?? "", attachments: [...(state?.attachments ?? [])], preview: composedPrompt(target), outcome, message };
 }
 function remember(viewId: string, entry: PromptHistoryEntry): boolean {
-  if (JSON.stringify(entry).length > 2_000_000) return false;
-  const history = [entry, ...(useComposerState.getState().views[viewId]?.history ?? [])].slice(0, 20);
+  const runtime = useComposerState.getState().views[viewId];
+  // Counted even when the prompt is too large to keep for recall.
+  const sent = (runtime?.sent ?? 0) + (entry.outcome === "submitted" || entry.outcome === "uncertain" ? 1 : 0);
+  if (JSON.stringify(entry).length > 2_000_000) { updateRuntime(viewId, { sent }); return false; }
+  const history = [entry, ...(runtime?.history ?? [])].slice(0, 20);
   // Keep local recall bounded even when prompts contain large pasted logs.
   while (history.length > 1 && JSON.stringify(history).length > 2_000_000) history.pop();
-  updateRuntime(viewId, { history });
+  updateRuntime(viewId, { history, sent });
   return true;
 }
 function notSent(viewId: string, message: string): void {
