@@ -455,8 +455,32 @@ try {
   await settings.getByText(/has its default keys again/).waitFor();
   assert.deepEqual(await userKeys(), []);
   assert.match(await row.innerText(), /Default/);
+  // A key the workspace's file holds can only be taken in this workspace's personal file, which is read after it.
+  const localKeys = async () => JSON.parse(await readFile(join(repo, ".dimsum", "keybindings.local.json"), "utf8")).bindings;
+  await row.getByRole("button", { name: /^Add a key/ }).click();
+  await settings.getByText("Waiting for a key…").waitFor();
+  await press(`${mod}+k`);
+  await press(`${mod}+b`);
+  await settings.getByText("this takes it over").waitFor();
+  await press("Enter");
+  await settings.getByText(/now runs Bench lab: Greet in this workspace/).waitFor();
+  assert.deepEqual(await localKeys(), [{ key: mac ? "cmd+k cmd+b" : "ctrl+k ctrl+b", command: "lab.greet" }]);
+  assert.deepEqual(await userKeys(), [], "the person's own file can't take a key the workspace holds");
+  assert.match(await row.innerText(), /Yours, here/);
+  // Taking it away again gives the key back to what the workspace's file says, and Settings says so.
+  await row.getByRole("button", { name: mac ? /^Remove ⌘K ⌘B/ : /^Remove Ctrl\+K Ctrl\+B/ }).click();
+  await settings.getByText(/It runs Tasks: Run Task… again/).waitFor();
+  assert.deepEqual(await localKeys(), []);
+  assert.doesNotMatch(await row.innerText(), /Yours, here/);
   await press("Escape");
   await settings.waitFor({ state: "hidden" });
+  // The workspace's sequence runs its task again, not the command that had borrowed the key.
+  const builds = async () => (await runs()).filter((run) => run.taskId === "lab.build").length;
+  const before = await builds();
+  await press(`${mod}+k`);
+  await press(`${mod}+b`);
+  await until(async () => (await builds()) === before + 1, "the workspace's key to run its task again");
+  assert.equal(await page.getByRole("dialog", { name: "Greet: name" }).count(), 0);
 
   assert.deepEqual(errors, []);
   console.log(`Customize QA passed (${shots})`);

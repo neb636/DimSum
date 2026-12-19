@@ -135,6 +135,8 @@ export function keyOfPress(press: KeyPress): string | undefined {
 }
 
 const startsSequence = (longer: string, shorter: string) => longer.startsWith(`${shorter} `);
+/** Two canonical keys that can't both be bound: the same key, or one that starts the other's sequence. */
+export const keysConflict = (a: string, b: string): boolean => a === b || startsSequence(a, b) || startsSequence(b, a);
 
 /**
  * The bindings in force: the defaults, then each layer in turn. A later binding of a key replaces an earlier one, and
@@ -155,7 +157,7 @@ export function resolveKeybindings(
       return;
     }
     for (const existing of [...byKey.keys()]) {
-      if (existing === parsed.key || startsSequence(existing, parsed.key) || startsSequence(parsed.key, existing)) byKey.delete(existing);
+      if (keysConflict(existing, parsed.key)) byKey.delete(existing);
     }
     if (entry.command !== null) byKey.set(parsed.key, { key: parsed.key, command: entry.command, source, ...(entry.args ? { args: entry.args } : {}), ...(entry.owner ? { owner: entry.owner } : {}) });
   };

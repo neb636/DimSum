@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Input, SearchField } from "react-aria-components";
-import { formatKey, keyOfPress, parseKey, resolveKeybindings, SEQUENCE_LIMIT, type KeybindingEntry, type KeybindingsFile, type ResolvedKeybinding } from "../../../shared/keybindings";
+import { formatKey, keyOfPress, keysConflict, parseKey, resolveKeybindings, SEQUENCE_LIMIT, type KeybindingEntry, type KeybindingsFile, type ResolvedKeybinding } from "../../../shared/keybindings";
 import type { ConfigScope } from "../../../shared/dimsum";
 import { isFilesWorkspace } from "../../../shared/files-workspace";
 import { layersOf, layerValue, saveConfig } from "../../core/config-layers";
@@ -39,39 +39,55 @@ export function KeybindingsSettings({ workspaceId }: { workspaceId: string }) {
   const mac = isMac();
   const commands = services.commands.personCommands(workspaceId);
   const titles = new Map(commands.map((command) => [command.id, command.category ? `${command.category}: ${command.title}` : command.title]));
-  const userFile = layerValue<KeybindingsFile>(layersOf("keybindings", root), "user");
+  const layers = layersOf("keybindings", root);
+  const userFile = layerValue<KeybindingsFile>(layers, "user");
+  const titleOf = (command: string) => titles.get(command) ?? command;
 
-  const save = (scope: ConfigScope, update: (bindings: KeybindingEntry[]) => KeybindingEntry[], done: string) => {
-    void saveConfig<KeybindingsFile>("keybindings", scope, root, (current) => ({ version: 1, bindings: update(current?.bindings ?? []) }))
-      .then((problem) => setNotice(problem ? { ok: false, message: problem } : { ok: true, message: done }));
-  };
-  /** The file a change to this binding goes to, and what its own layer reads below it. */
+  /** Rewrites one file's bindings; resolves with what went wrong, if anything did. */
+  const write = (scope: ConfigScope, update: (bindings: KeybindingEntry[]) => KeybindingEntry[]) =>
+    saveConfig<KeybindingsFile>("keybindings", scope, root, (current) => ({ version: 1, bindings: update(current?.bindings ?? []) }));
+  const say = (done: string) => (problem: string | undefined) => setNotice(problem ? { ok: false, message: problem } : { ok: true, message: done });
+  /** The file a change to this binding goes to: the person's own, or this workspace's personal one for a key the workspace's files set. */
   const scopeOf = (binding?: ResolvedKeybinding): ConfigScope => binding && (binding.source === "workspace" || binding.source === "local") ? "local" : "user";
-  /** Takes a binding's key away: its own entry goes, and a key that comes from below is switched off. */
+  /** The workspace's files are read after the person's own, so only this workspace's personal file can take a key they hold. */
+  const heldByWorkspace = (key: string) => keymap.bindings.some((item) => (item.source === "workspace" || item.source === "local") && keysConflict(item.key, key));
+  /** What a key would run if the file being edited said nothing about it: what the layers read before it give it. */
+  const below = (key: string, scope: ConfigScope) => resolveKeybindings(services.keybindings.defaults(workspaceId), scope === "local" ? [
+    { source: "user", bindings: userFile?.bindings ?? [] },
+    { source: "workspace", bindings: layerValue<KeybindingsFile>(layers, "workspace")?.bindings ?? [] },
+  ] : [], mac).bindings.find((item) => item.key === key);
+  /**
+   * Takes a binding's key away in one file. Its own entry goes, and what lies below has the key again: another
+   * command's binding comes back, and the same command's is switched off, since taking the key away was the point.
+   */
   const without = (bindings: KeybindingEntry[], binding: ResolvedKeybinding, scope: ConfigScope): KeybindingEntry[] => {
     const rest = bindings.filter((entry) => !sameKey(entry, binding.key));
-    return binding.source === scope ? rest : [...rest, { key: binding.key, command: null }];
+    return below(binding.key, scope)?.command === binding.command ? [...rest, { key: binding.key, command: null }] : rest;
   };
   const remove = (binding: ResolvedKeybinding) => {
     const scope = scopeOf(binding);
-    save(scope, (bindings) => without(bindings, binding, scope), `${formatKey(binding.key, mac)} no longer runs ${titles.get(binding.command) ?? binding.command}.`);
+    const returns = below(binding.key, scope);
+    void write(scope, (bindings) => without(bindings, binding, scope)).then(say(
+      `${formatKey(binding.key, mac)} no longer runs ${titleOf(binding.command)}.${returns && returns.command !== binding.command ? ` It runs ${titleOf(returns.command)} again.` : ""}`));
   };
   const assign = ({ command, title, binding, keys }: Recording) => {
     const parsed = parseKey(keys.join(" "), mac);
     if ("error" in parsed) return;
-    const scope = scopeOf(binding);
-    save(scope, (bindings) => [
-      ...(binding ? without(bindings, binding, scope) : bindings).filter((entry) => !sameKey(entry, parsed.key)),
-      { key: parsed.key, command, ...(binding?.args ? { args: binding.args } : {}) },
-    ], `${formatKey(parsed.key, mac)} now runs ${title}.`);
+    const from = scopeOf(binding);
+    const to = heldByWorkspace(parsed.key) ? "local" : from;
+    const add = (bindings: KeybindingEntry[]): KeybindingEntry[] => [...bindings.filter((entry) => !sameKey(entry, parsed.key)), { key: parsed.key, command, ...(binding?.args ? { args: binding.args } : {}) }];
+    const done = say(`${formatKey(parsed.key, mac)} now runs ${title}${to === "local" ? " in this workspace" : ""}.`);
+    // A binding that moves onto a key the workspace holds changes files: its old key goes where it was set, then the new one is written.
+    if (binding && from !== to) void write(from, (bindings) => without(bindings, binding, from)).then((problem) => problem ?? write(to, add)).then(done);
+    else void write(to, (bindings) => add(binding ? without(bindings, binding, to) : bindings)).then(done);
     setRecording(undefined);
   };
   /** Back to the defaults for one command: the person's own entries for it go, and so do the ones switching its default keys off. */
   const defaults = resolveKeybindings(services.keybindings.defaults(workspaceId), [], mac).bindings;
   const touched = (command: string) => (userFile?.bindings ?? []).some((entry) => entry.command === command
     || (entry.command === null && defaults.some((binding) => binding.command === command && sameKey(entry, binding.key))));
-  const reset = (command: string) => save("user", (bindings) => bindings.filter((entry) => entry.command !== command
-    && !(entry.command === null && defaults.some((binding) => binding.command === command && sameKey(entry, binding.key)))), `${titles.get(command) ?? command} has its default keys again.`);
+  const reset = (command: string) => void write("user", (bindings) => bindings.filter((entry) => entry.command !== command
+    && !(entry.command === null && defaults.some((binding) => binding.command === command && sameKey(entry, binding.key))))).then(say(`${titleOf(command)} has its default keys again.`));
 
   // While a key is being recorded every press is the answer, so nothing else in the window gets it: bindings stand down,
   // and Escape cancels the recording instead of closing Settings.

@@ -50,7 +50,7 @@ Any command in the palette can have a key, or a sequence of keys such as <kbd>âŒ
 
 To change one, select the pencil beside the key and press the new keys. <kbd>Enter</kbd> saves, <kbd>âŒ«</kbd> takes back the last key, and <kbd>Esc</kbd> cancels. If the keys already run another command, DimSum says so before you save, and the new command takes them over. The **+** adds a second key, the bin removes one, and the arrow puts a command's default keys back.
 
-Your changes are written to `~/.dimsum/keybindings.json`. When you change a key that the workspace's file set, the change goes to that workspace's `.local` file instead, so it stays yours. Settings never edits a checked-in file. You can also edit the files yourself: see [`keybindings.json`](/configure/config-files#keybindingsjson).
+Your changes are written to `~/.dimsum/keybindings.json`. When you change a key that the workspace's file set, or give a command a key that file uses, the change goes to that workspace's `.local` file instead: it is read after the workspace's file, and it stays yours. When you remove a key you had taken from another command, that command has it again, and Settings says so. Settings never edits a checked-in file. You can also edit the files yourself: see [`keybindings.json`](/configure/config-files#keybindingsjson).
 
 ### What a workspace's keys can do
 
