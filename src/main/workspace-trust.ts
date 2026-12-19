@@ -9,6 +9,10 @@ const pending = new Map<string, Promise<void>>();
 let loaded: Promise<void> | undefined;
 let saves: Promise<void> = Promise.resolve();
 let generation = 0;
+const listeners = new Set<() => void>();
+/** Runs after the person trusts a workspace, or takes every workspace's trust back. Returns unsubscribe. */
+export function onWorkspaceTrustChanged(listener: () => void): () => void { listeners.add(listener); return () => { listeners.delete(listener); }; }
+const changed = () => { for (const listener of listeners) listener(); };
 const file = () => path.join(app.getPath("userData"), "execution-trust.json");
 const identity = (root: string) => { const stat = statSync(root); return `${stat.dev}:${stat.ino}`; };
 export function isWorkspaceTrusted(root: string): boolean {
@@ -48,6 +52,7 @@ export async function authorizeWorkspaceExecution(root: string): Promise<void> {
       await fs.writeFile(file(), JSON.stringify([...trusted].map(([path, identity]) => ({ path, identity }))), { mode: 0o600 });
     });
     await saves;
+    changed();
   })().finally(() => pending.delete(canonical));
   pending.set(canonical, request);
   return request;
@@ -59,4 +64,5 @@ export async function revokeExecutionTrust(): Promise<void> {
   trusted.clear();
   saves = saves.catch(() => undefined).then(() => fs.writeFile(file(), "[]", { mode: 0o600 }));
   await saves;
+  changed();
 }

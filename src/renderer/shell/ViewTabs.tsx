@@ -1,7 +1,7 @@
 import { useContextMenu } from "../ui/ContextMenu";
 import { viewActions } from "../features/views/view-actions";
 import { useEffect, useRef, useState } from "react";
-import { Button as AriaButton, Menu, MenuItem, MenuTrigger, Popover, Tab, TabList, Tabs } from "react-aria-components";
+import { Button as AriaButton, Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover, Tab, TabList, Tabs } from "react-aria-components";
 import type { WorkbenchView, Workspace } from "../../shared/models";
 import { useDirtyViews } from "../core/dirty-views";
 import { services } from "../core/services";
@@ -9,11 +9,16 @@ import { useContributions } from "../core/registry";
 import { useViewStatuses, viewStatus } from "../core/view-status";
 import { tabsOf, useWorkbenchStore } from "../state/workbench-store";
 import { IconButton } from "../ui/controls";
-import { ChevronDownIcon, CloseIcon, PlusIcon, SidebarLeftIcon, SidebarRightIcon } from "../ui/icons";
+import { ChevronDownIcon, CloseIcon, PlusIcon, SidebarLeftIcon, SidebarRightIcon, TerminalIcon } from "../ui/icons";
+import { errorMessage } from "../core/errors";
+import { showNotification } from "../core/notifications";
+import { useDeclaredTasks } from "../features/tasks/task-definitions";
 import { isFilesWorkspace } from "../../shared/files-workspace";
 
 const TAB_WIDTH = 176;
 const DRAG_TYPE = "application/x-workbench-tab";
+/** Menu keys of terminal programs, apart from view types. */
+const PROGRAM = "program:";
 
 /** Tabs that fit are shown; the rest move into a "+N more" menu, keeping the active tab visible. */
 function splitTabs(views: WorkbenchView[], activeId: string | undefined, capacity: number) {
@@ -47,6 +52,7 @@ export function ViewTabs({ workspace, showLeftToggle, showRightToggle, onShowLef
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  const programs = useDeclaredTasks(workspace && !isFilesWorkspace(workspace) ? workspace.path : undefined).filter((task) => task.kind === "terminal");
   const views = tabsOf(workspace);
   const { visible, hidden } = splitTabs(views, workspace?.activeViewId, capacity);
   // A click, unlike arrowing through the tabs, also wakes the view; it counts on the tab that is already selected too.
@@ -120,11 +126,25 @@ export function ViewTabs({ workspace, showLeftToggle, showRightToggle, onShowLef
     {workspace && !isFilesWorkspace(workspace) && <MenuTrigger>
       <AriaButton className="new-view-button" aria-label="Create view"><PlusIcon size={15} /></AriaButton>
       <Popover className="wb-popover view-menu-popover" placement="bottom end">
-        <Menu aria-label="View type" onAction={(key) => void services.commands.execute("view.create", { workspaceId: workspace.id, viewType: String(key) })}>
-          {services.views.list(workspace.id).filter((definition) => definition.creatable !== false).map((definition) => {
-            const Icon = definition.icon;
-            return <MenuItem id={definition.id} key={definition.id} textValue={definition.label}><Icon size={16} /><div><span>{definition.label}</span><small>{definition.description}</small></div></MenuItem>;
-          })}
+        <Menu aria-label="View type" onAction={(key) => {
+          const id = String(key);
+          if (!id.startsWith(PROGRAM)) { void services.commands.execute("view.create", { workspaceId: workspace.id, viewType: id }); return; }
+          void services.commands.execute("tasks.run", { workspaceId: workspace.id, taskId: id.slice(PROGRAM.length) })
+            .catch((error: unknown) => showNotification({ title: "The program didn't start", body: errorMessage(error), tone: "error" }));
+        }}>
+          <MenuSection>
+            {services.views.list(workspace.id).filter((definition) => definition.creatable !== false).map((definition) => {
+              const Icon = definition.icon;
+              return <MenuItem id={definition.id} key={definition.id} textValue={definition.label}><Icon size={16} /><div><span>{definition.label}</span><small>{definition.description}</small></div></MenuItem>;
+            })}
+          </MenuSection>
+          {/* The terminal programs the workspace declares in tasks.json: each opens in a tab you type into. */}
+          {programs.length > 0 && <MenuSection>
+            <Header className="view-menu-header">Programs</Header>
+            {programs.map((program) => <MenuItem id={`${PROGRAM}${program.id}`} key={program.id} textValue={program.label}>
+              <TerminalIcon size={16} /><div><span>{program.label}</span><small>{program.description ?? program.command.join(" ")}</small></div>
+            </MenuItem>)}
+          </MenuSection>}
         </Menu>
       </Popover>
     </MenuTrigger>}

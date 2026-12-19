@@ -5,10 +5,10 @@ const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 /**
  * The `dimsum` command: a POSIX shell script around curl, so it needs no Node and nothing installed. Everything but
- * `task progress` goes to the app over the session's channel (`DIMSUM_AGENT_CHANNEL`, with `DIMSUM_AGENT_TOKEN`): the
- * arguments NUL-separated, the answer printed as it streams, then the exit status and any error message fetched by the
- * call's job id. `task progress` only prints the terminal progress sequences a task run reads, so it works in any
- * task run without a session.
+ * `task progress` and `task status` goes to the app over the session's channel (`DIMSUM_AGENT_CHANNEL`, with
+ * `DIMSUM_AGENT_TOKEN`): the arguments NUL-separated, the answer printed as it streams, then the exit status and any
+ * error message fetched by the call's job id. Those two only print the terminal sequences a task run reads (progress:
+ * OSC 9;4 and the title; status: OSC 7501), so they work in any task run without a session.
  */
 export function dimsumCommandScript(curl: string): string {
   return `#!/bin/sh
@@ -40,8 +40,26 @@ progress() {
   exit 0
 }
 
+status() {
+  [ -n "$DIMSUM_TASK_RUN" ] || exit 0
+  state=$1
+  case $state in
+    working|blocked|done|error|idle|clear) ;;
+    *) echo "dimsum: status is working, blocked, done, error, idle or clear, then a few words" >&2; exit 2 ;;
+  esac
+  shift
+  message=$(printf '%s' "$*" | tr -d '\\000-\\037\\177' | cut -c 1-200)
+  if [ -n "$message" ]; then
+    printf '\\033]7501;state=%s:msg=%s\\033\\\\' "$state" "$(printf '%s' "$message" | base64 | tr -d '\\n')"
+  else
+    printf '\\033]7501;state=%s\\033\\\\' "$state"
+  fi
+  exit 0
+}
+
 if [ $# -eq 0 ]; then set -- help; fi
 if [ "$1" = task ] && [ "$2" = progress ]; then shift 2; progress "$@"; fi
+if [ "$1" = task ] && [ "$2" = status ]; then shift 2; status "$@"; fi
 
 if [ -z "$DIMSUM_AGENT_CHANNEL" ] || [ -z "$DIMSUM_AGENT_TOKEN" ]; then
   echo "dimsum: this works only in an agent session DimSum started (and dimsum task progress in a task run)." >&2

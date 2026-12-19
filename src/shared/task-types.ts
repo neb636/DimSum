@@ -1,5 +1,6 @@
 // Declared tasks and their runs, as the renderer and extensions see them. Pure types: no Node, DOM or schema library,
 // so the SDK can re-export them. The file format's schema is in `tasks.ts`.
+import type { ProgramStatus } from "./program-status";
 
 /** A value an argument can take: what the task's `args` declare, after checking. */
 export type TaskArgValue = string | number | boolean | string[];
@@ -19,8 +20,11 @@ export type TaskConcurrency = "single" | "queue" | "parallel";
  * default); always: agents' runs too; never.
  */
 export type TaskNotify = "when-unseen" | "always" | "never";
-/** A task runs to the end; a service (a development server) keeps running while something shows it. */
-export type TaskKind = "task" | "service";
+/**
+ * A task runs to the end; a service (a development server) keeps running while something shows it; a terminal program
+ * (a REPL, a serial monitor, a remote shell) runs in a tab the person types into, until they end it.
+ */
+export type TaskKind = "task" | "service" | "terminal";
 
 /**
  * How the app knows a service is ready: any HTTP answer at a path, a line of its output matching a pattern, or (when
@@ -118,6 +122,10 @@ export interface TaskRun {
   parentRunId?: string;
   /** A service's run: it keeps going until nothing uses the service. */
   service?: boolean;
+  /** A terminal program's run: its tab takes what the person types, and closing the tab ends it. */
+  interactive?: boolean;
+  /** What the program last said it is doing (OSC 7501), shown on its tab. */
+  status?: ProgramStatus;
   notify: TaskNotify;
   createdAt: number;
   startedAt?: number;

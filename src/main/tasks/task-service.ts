@@ -6,6 +6,7 @@ import { Terminal } from "@xterm/headless";
 import { SerializeAddon } from "@xterm/addon-serialize";
 import { checkTaskArgs, resolveTaskCommand } from "../../shared/tasks";
 import { isTaskRunActive, type TaskArgValue, type TaskDefinitions, type TaskEvent, type TaskInfo, type TaskProgress, type TaskRequester, type TaskRun, type TaskRunSnapshot, type TaskRunState } from "../../shared/task-types";
+import { outlivesProgram, parseProgramStatus } from "../../shared/program-status";
 import { spawnTerminal } from "../pty-manager";
 import { endProcesses, endProcessTree, sampleProcesses, subtree } from "../processes";
 import { isInside } from "../workspace-files";
@@ -119,6 +120,8 @@ export class TaskService {
     const task = byId.get(taskId);
     if (!task) throw new Error(`There is no task ${taskId} in this workspace's tasks.json.`);
     if (task.kind === "service" && !service) throw new Error(`${taskId} is a service: it starts when a preview or an extension uses it, not as a task.`);
+    // A terminal program is typed into, which only the person does: nothing else may start one on their behalf unseen.
+    if (task.kind === "terminal" && (startedBy.kind === "agent" || (startedBy.kind === "extension" && startedBy.page))) throw new Error(`${taskId} is a terminal program: the person opens it and types into it.`);
     const args = checkTaskArgs(task, given);
     const steps = [...this.before(task, byId, []), task].map((step): TaskStep => {
       // A `before` task gets the arguments it declares, by name, from the asked-for task's.
@@ -159,6 +162,13 @@ export class TaskService {
       this.emitOutput(entry);
       resolve({ runId, sequence: entry.sequence, screen: entry.terminal ? serialize.serialize() : entry.screen ?? "", cols: terminal.cols, rows: terminal.rows });
     }));
+  }
+
+  /** What the person typed into a terminal program's tab. Any other run takes no input. */
+  input(runId: string, data: string): void {
+    const entry = this.entries.get(runId);
+    if (entry?.task.kind !== "terminal" || !entry.process) return;
+    try { entry.process.write(data); } catch { /* Exited meanwhile. */ }
   }
 
   resize(runId: string, cols: number, rows: number): void {
@@ -220,7 +230,7 @@ export class TaskService {
     for (const id of task.before) {
       const step = byId.get(id);
       if (!step) throw new Error(`${task.id} runs ${id} first, but there is no task ${id}.`);
-      if (step.kind === "service") throw new Error(`${task.id} runs ${id} first, but ${id} is a service, which doesn't end.`);
+      if (step.kind !== "task") throw new Error(`${task.id} runs ${id} first, but ${id} is a ${step.kind === "service" ? "service" : "terminal program"}, which doesn't end by itself.`);
       for (const item of [...this.before(step, byId, [...path, task.id]), step]) if (!found.includes(item)) found.push(item);
     }
     return found;
@@ -232,7 +242,7 @@ export class TaskService {
     const run: TaskRun = {
       id: randomUUID(), taskId: step.task.id, label: step.task.label, root, args: step.args, command: step.command, secrets: step.task.secrets,
       state, startedBy, notify: step.task.notify, createdAt: Date.now(), ...(parentRunId ? { parentRunId } : {}),
-      ...(step.task.kind === "service" ? { service: true } : {}),
+      ...(step.task.kind === "service" ? { service: true } : {}), ...(step.task.kind === "terminal" ? { interactive: true } : {}),
     };
     const entry: Entry = { run, task: step.task, listeners: [], sequence: 0, pending: "", cancelled: false, wake: new Set(), ended, end, logBytes: 0 };
     this.entries.set(run.id, entry);
@@ -366,6 +376,13 @@ export class TaskService {
       if (kind === "4") this.progress(entry, state, percent);
       return true;
     });
+    // Program status: OSC 7501, what the program says it is doing (see shared/program-status.ts). Untrusted, so it is
+    // only ever a label on the run, and it goes out no faster than progress does.
+    terminal.parser.registerOscHandler(7501, (data) => {
+      const status = parseProgramStatus(data);
+      if (status !== undefined) this.setStatus(entry, status ?? undefined);
+      return true;
+    });
     terminal.onTitleChange((title) => {
       const label = title.trim().slice(0, 200);
       if (label || run.progress) this.setProgress(entry, { ...(run.progress ?? { state: "indeterminate" }), label: label || undefined });
@@ -441,6 +458,12 @@ export class TaskService {
     this.changed(entry, false);
   }
 
+  private setStatus(entry: Entry, status: TaskRun["status"]): void {
+    if (JSON.stringify(status) === JSON.stringify(entry.run.status)) return;
+    if (status) entry.run.status = status; else delete entry.run.status;
+    this.changed(entry, false);
+  }
+
   private setState(entry: Entry, state: TaskRunState): void {
     entry.run.state = state;
     this.changed(entry, true);
@@ -450,6 +473,8 @@ export class TaskService {
     if (!isTaskRunActive(entry.run)) return;
     Object.assign(entry.run, Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined)), { state, endedAt: Date.now() });
     if (entry.run.progress?.state === "normal" && state === "succeeded") entry.run.progress = { ...entry.run.progress, value: 1 };
+    // "Working" and "waiting for you" end with the program; what it finished with stays.
+    if (entry.run.status && !outlivesProgram(entry.run.status)) delete entry.run.status;
     if (entry.terminal && entry.serialize) {
       this.emitOutput(entry);
       entry.screen = entry.serialize.serialize();

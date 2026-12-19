@@ -1,0 +1,19 @@
+/* Settings ▸ Keyboard shortcuts */
+.keybindings-settings kbd, .palette-key, .pending-keys kbd, .prompt-hint kbd, .keybindings-recorder kbd {
+  padding: 1px 6px; border: 1px solid var(--wb-border-subtle); border-radius: var(--wb-radius-sm); background: var(--wb-bg-field);
+  color: var(--wb-text-primary); font-family: inherit; font-size: var(--wb-font-size-xs); line-height: 16px; white-space: nowrap;
+}
+.keybindings-trust { display: flex; align-items: center; gap: var(--wb-space-3); }
+.keybindings-trust .wb-button { flex: none; }
+.keybindings-search { margin: 0; }
+.keybindings-list .quick-command-row { align-items: center; }
+.keybindings-keys { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: var(--wb-space-1); }
+.keybindings-key { display: inline-flex; align-items: center; gap: var(--wb-space-1-5); }
+.keybindings-key small { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); }
+.keybindings-recorder {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--wb-space-2) var(--wb-space-3); padding: var(--wb-space-3) var(--wb-space-4);
+  border: 1px solid var(--wb-accent); border-radius: var(--wb-radius-md); background: var(--wb-bg-field); font-size: var(--wb-font-size-sm);
+}
+.keybindings-recorded { color: var(--wb-text-secondary); }
+.keybindings-problem { color: var(--wb-status-warning); }
+.keybindings-recorder-hint { display: inline-flex; align-items: center; gap: var(--wb-space-1-5); margin-left: auto; color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); }

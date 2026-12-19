@@ -11,6 +11,7 @@ import { basename, join } from "node:path";
 import { authorizeWorkspaceExecution, isWorkspaceTrusted, loadExecutionTrust, revokeExecutionTrust } from "./workspace-trust";
 import { assertInputBudget } from "../shared/input-budget";
 import { assertAppSender } from "./security";
+import { setMenuShortcuts } from "./app-menu";
 import { IPC } from "../shared/ipc";
 import {
   agentPromptSchema,
@@ -37,6 +38,7 @@ import {
   fileWriteSchema,
   fileWriteBytesSchema,
   systemNotificationSchema,
+  menuShortcutsSchema,
   generateCommitMessageSchema,
   generateSessionTitleSchema,
   persistedStateSchema,
@@ -206,6 +208,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     });
     notification.show();
   });
+  listen(IPC.menuShortcuts, (_event, input: unknown) => setMenuShortcuts(menuShortcutsSchema.parse(input)));
   listen(IPC.appTextMenu, () => Menu.buildFromTemplate([{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { type: "separator" }, { role: "selectAll" }]).popup());
   const histories = new Map<WebContents, FileOperations>();
   const cache = join(app.getPath("userData"), "file-history");

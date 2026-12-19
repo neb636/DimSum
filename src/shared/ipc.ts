@@ -34,6 +34,8 @@ export const IPC = {
   resourcesSummary: "resources:summary",
   resourcesEnd: "resources:end",
   menuCommand: "app:menu-command",
+  menuShortcuts: "app:menu-shortcuts",
+  ptyStatus: "pty:status",
   openFiles: "app:open-files",
   attachmentsSave: "attachments:save",
   attachmentsThumbnail: "attachments:thumbnail",

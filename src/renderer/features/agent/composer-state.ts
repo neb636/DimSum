@@ -310,25 +310,25 @@ export function registerComposerContributions(): void {
   services.commands.register<z.infer<typeof attachBytesArgs>>("agent.composer.attachBytes", ({ name, bytes, ...target }) => {
     agentView(target);
     return attachFiles(target, [new File([bytes as Uint8Array<ArrayBuffer>], name)]);
-  }, undefined, { title: "Attach to the prompt", description: "Adds bytes (a screenshot, an export) to an agent session's prompt as an attachment.", args: attachBytesArgs });
+  }, undefined, { description: "Adds bytes (a screenshot, an export) to an agent session's prompt as an attachment.", args: attachBytesArgs });
   const setDraftArgs = z.object({ ...targetArgs, text: z.string().max(500_000), mode: z.enum(["replace", "append"]).optional() });
   services.commands.register<z.infer<typeof setDraftArgs>>("agent.composer.setDraft", ({ text, mode, ...target }) => {
     agentView(target);
     const draft = stateFor(target)?.draft?.replace(/\s+$/, "") ?? "";
     patchComposer(target, { draft: mode === "append" && draft ? `${draft}\n\n${text}` : text });
-  }, undefined, { title: "Fill in the prompt", description: "Replaces an agent session's draft, or adds to it with mode \"append\".", args: setDraftArgs });
+  }, undefined, { description: "Replaces an agent session's draft, or adds to it with mode \"append\".", args: setDraftArgs });
   const setContextArgs = z.object({ ...targetArgs, key: z.string().min(1).max(100), label: z.string().min(1).max(80).optional(), text: z.string().max(100_000).optional() });
   services.commands.register<z.infer<typeof setContextArgs>>("agent.composer.setContext", ({ key, label, text, ...target }) => {
     const context = { ...agentView(target).context };
     if (text === undefined) delete context[key];
     else context[key] = { label: label ?? key, text };
     patchView(target, { context });
-  }, undefined, { title: "Set prompt context", description: "Context that goes with every prompt of an agent session until removed (no text removes it), shown as a chip.", args: setContextArgs });
+  }, undefined, { description: "Context that goes with every prompt of an agent session until removed (no text removes it), shown as a chip.", args: setContextArgs });
   const focusArgs = z.object(targetArgs);
   services.commands.register<z.infer<typeof focusArgs>>("agent.composer.focus", (target) => {
     if (agentView(target).composerCollapsed) patchView(target, { composerCollapsed: false });
     useComposerFocus.setState({ viewId: target.viewId });
-  }, undefined, { title: "Focus the prompt", args: focusArgs });
+  }, undefined, { args: focusArgs });
   services.commands.register<ComposerTarget & { entryId: string }>("agent.composer.recall", (target) => {
     const entry = useComposerState.getState().views[target.viewId]?.history.find((item) => item.id === target.entryId);
     if (!entry || !exists(target)) return;

@@ -230,11 +230,11 @@ export function registerWorktrees(ctx: ExtensionContext): void {
   ctx.commands.register<{ workspaceId: string }>("worktree.new", ({ workspaceId }) => {
     useWorktreeManager.setState({ repositoryId: undefined });
     useWorktreeDialog.setState({ repositoryId: repositoryFor(workspaceId).id });
-  });
+  }, { title: "New Worktree…", category: "Worktrees", keywords: ["branch"] });
   ctx.commands.register<{ workspaceId: string }>("worktree.manage", ({ workspaceId }) => {
     useWorktreeDialog.setState({ repositoryId: undefined });
     useWorktreeManager.setState({ repositoryId: repositoryFor(workspaceId).id });
-  });
+  }, { title: "Manage Worktrees…", category: "Worktrees", keywords: ["branch", "remove"] });
   ctx.commands.register<{ workspaceId: string; branch: string; base?: string; open?: WorktreeOpening }>("worktree.create",
     async (args) => (await createWorktree(args)).workspaceId);
 }

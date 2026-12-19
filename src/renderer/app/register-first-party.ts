@@ -40,8 +40,11 @@ import { tasks } from "../features/tasks/register-tasks";
 import { secrets as secretsSettings } from "../features/secrets/register-secrets";
 import { openSettings } from "../features/settings/settings-dialog";
 import { extensions } from "../features/extensions/register-extensions";
+import { keybindings } from "../features/keybindings/register-keybindings";
 import { activateExtension } from "../extensions/host";
 import { publishWorkbenchEvents } from "./workbench-events";
+import { registerWorkbenchCommands } from "./workbench-commands";
+import { PendingKeys } from "../features/palette/CommandPalette";
 import { closeViews, closeWorkspace, registerWorktrees, supportsWorktrees } from "../features/worktrees/worktrees";
 import { defineExtension, guard, maxLength, nativeCommand, secrets, type ExtensionDefinition } from "@dimsum/sdk";
 import { BranchIcon, CommitIcon, FileIcon, FilesIcon, TerminalIcon } from "../ui/icons";
@@ -127,7 +130,9 @@ const workbench = defineExtension({
     publishAgentStatuses();
 
     ctx.widgets.register({ id: "settings", slot: "sidebar.footer", order: 100, component: SettingsButton });
-    ctx.commands.register<{ section?: string } | undefined>("settings.open", (args) => openSettings(args?.section));
+    ctx.commands.register<{ section?: string } | undefined>("settings.open", (args) => openSettings(args?.section), { title: "Open Settings", category: "Settings", keywords: ["preferences"] });
+    ctx.widgets.register({ id: "pending-keys", slot: "statusbar.start", order: 90, component: PendingKeys });
+    registerWorkbenchCommands(ctx);
     ctx.widgets.register({ id: "workspace-branch", slot: "sidebar.workspace.meta", component: WorkspaceBranch });
     ctx.widgets.register({ id: "workspace-pull-request", slot: "sidebar.workspace.meta", order: 10, component: WorkspacePullRequest });
     ctx.widgets.register({ id: "sessions", slot: "statusbar.start", order: 10, component: SessionSummary });
@@ -137,15 +142,15 @@ const workbench = defineExtension({
     ctx.commands.register<{ workspaceId: string }>("workspace.reveal", ({ workspaceId }) => {
       const workspace = useWorkbenchStore.getState().workspaces.find((w) => w.id === workspaceId);
       if (workspace) window.workbench.files.reveal(workspace.path, "");
-    });
+    }, { title: "Reveal Folder", category: "Workspace", keywords: ["finder", "explorer"] });
     ctx.commands.register<{ workspaceId: string }>("workspace.copyPath", async ({ workspaceId }) => {
       const workspace = useWorkbenchStore.getState().workspaces.find((w) => w.id === workspaceId);
       if (workspace) await copyPath({ root: workspace.path, path: "" });
-    });
+    }, { title: "Copy Path", category: "Workspace" });
     ctx.commands.register<{ workspaceId: string }>("workspace.terminal", async ({ workspaceId }) => {
       const workspace = useWorkbenchStore.getState().workspaces.find((w) => w.id === workspaceId);
       if (workspace) await terminalAt(workspace, { root: workspace.path, path: "" });
-    });
+    }, { title: "Open in Terminal", category: "Workspace", palette: false });
     ctx.commands.register<{ workspaceId: string }>("workspace.chooseIcon", async ({ workspaceId }) => {
       const icon = await window.workbench.workspace.chooseIcon();
       if (icon) useWorkbenchStore.getState().setWorkspaceIcon(workspaceId, icon);
@@ -183,7 +188,7 @@ const workbench = defineExtension({
     ctx.commands.register("workspace.add", async () => {
       const chosen = await window.workbench.workspace.chooseDirectory();
       if (chosen) useWorkbenchStore.getState().addWorkspace(chosen.path, { repositoryPath: chosen.repository });
-    });
+    }, { title: "Add Workspace…", category: "Workspace", keywords: ["open", "folder", "project", "repository"] });
     // A file opened on its own: its folder (or one above it) becomes a workspace, and the tab moves into it.
     ctx.commands.register<{ viewId: string }>("file.openFolderAsWorkspace", async ({ viewId }) => {
       const view = useWorkbenchStore.getState().workspaces.flatMap((w) => w.views).find((v) => v.id === viewId);
@@ -276,7 +281,7 @@ const sendGuards = defineExtension({
   },
 });
 
-const builtins: [string, ExtensionDefinition][] = [["workbench", workbench], ["send-guards", sendGuards], ["ai-usage", aiUsage], ["session-usage", sessionUsage], ["quick-commands", quickCommands], ["tasks", tasks], ["secrets", secretsSettings], ["extensions", extensions]];
+const builtins: [string, ExtensionDefinition][] = [["workbench", workbench], ["send-guards", sendGuards], ["ai-usage", aiUsage], ["session-usage", sessionUsage], ["quick-commands", quickCommands], ["tasks", tasks], ["secrets", secretsSettings], ["keybindings", keybindings], ["extensions", extensions]];
 let registered = false;
 
 /** Activates every built-in feature. Their registrations happen synchronously, before the shell first renders. */

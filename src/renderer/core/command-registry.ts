@@ -24,6 +24,19 @@ interface CommandEntry {
   owner: CommandOwner;
 }
 
+/** A command a person can run by name: one with a title. */
+export interface PersonCommand {
+  id: string;
+  title: string;
+  description?: string;
+  category?: string;
+  keywords: string[];
+  /** Listed in the command palette (a titled command may stay out of it and still take a key). */
+  listed: boolean;
+  /** Its arguments as JSON Schema, when its schema can say: the palette asks for the required ones it wasn't given. */
+  args?: unknown;
+}
+
 /**
  * Commands by id. A workspace extension's commands belong to its workspace: `execute` finds them when its arguments
  * name that workspace (`{ workspaceId }`), which every workbench command does, or when the caller passes its scope.
@@ -72,6 +85,38 @@ export class CommandRegistry {
   has(id: string, scope?: string): boolean {
     return Boolean(this.handlers.get(id, scope));
   }
+
+  /** The commands a person can run in workspace `scope`, by title: what the palette lists and keys may be given to. */
+  personCommands(scope?: string): PersonCommand[] {
+    return this.handlers.list(scope).flatMap((entry) => { const command = describe(entry); return command ? [command] : []; })
+      .sort((a, b) => `${a.category ?? ""} ${a.title}`.localeCompare(`${b.category ?? ""} ${b.title}`));
+  }
+
+  personCommand(id: string, scope?: string): PersonCommand | undefined {
+    const entry = this.handlers.get(id, scope);
+    return entry && describe(entry);
+  }
+
+  /**
+   * Runs a command for the person: from the command palette or a key. Only a command with a title, so a key binding
+   * read from a file can't reach the app's internal wiring; found in the workspace on screen, which it is told about.
+   */
+  async executeForPerson(id: string, args: Record<string, unknown> | undefined, scope: string | undefined): Promise<unknown> {
+    const entry = this.handlers.get(id, scope);
+    if (!entry?.options?.title) throw new Error(`There is no command ${id} to run here.`);
+    const given = { ...args, ...(scope ? { workspaceId: scope } : {}) };
+    const checked = entry.options.args ? await validate(entry.options.args, given, `arguments for ${id}`) : given;
+    return entry.handler(checked);
+  }
+}
+
+function describe(entry: CommandEntry): PersonCommand | undefined {
+  const options = entry.options;
+  if (!options?.title) return undefined;
+  return {
+    id: entry.id, title: options.title, description: options.description, category: options.category, keywords: options.keywords ?? [],
+    listed: options.palette !== false, args: options.args && jsonSchemaOf(options.args),
+  };
 }
 
 function scopeOf(args: unknown): string | undefined {

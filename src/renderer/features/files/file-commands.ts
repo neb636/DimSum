@@ -91,5 +91,5 @@ export function registerFileCommands(): void {
     store.createView(workspaceId, "file", title, state);
   });
   services.commands.register<string[]>("file.openFromSystem", openFromSystem);
-  services.commands.register("file.quickOpen", () => useQuickOpen.setState({ open: true }));
+  services.commands.register("file.quickOpen", () => useQuickOpen.setState({ open: true }), undefined, { title: "Go to File…", category: "Files", keywords: ["open", "quick open"] });
 }

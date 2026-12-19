@@ -2,7 +2,7 @@
 // them, and first-party features use exactly the same shapes as extensions loaded from a workspace.
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import type { FileLocation } from "../shared/file-operations";
-import type { PromptContribution, WorkbenchView, Workspace } from "../shared/models";
+import type { FileBytes, FileContent, FileWriteResult, PromptContribution, WorkbenchView, Workspace } from "../shared/models";
 import type { StandardSchemaV1 } from "./schema";
 import type { PromptOptionDefinition } from "../shared/prompt-options";
 import type { ConsoleEntry, FramePermission } from "../shared/local-preview";
@@ -339,9 +339,19 @@ export type CommandHandler<TArgs = unknown, TResult = unknown> = (args: TArgs) =
 
 /** What a command says about itself. Its arguments are checked against `args` before the handler runs. */
 export interface CommandOptions<TArgs = unknown> {
-  /** A short name for people, such as "Record voice lines". */
+  /**
+   * A short name for people, such as "Record voice lines". A command with a title is one a person can run: it is listed
+   * in the command palette and can be given a key. It is then called with `{ workspaceId }` (the workspace on screen)
+   * and whatever its key binding adds, so ask for anything else it needs with `ctx.prompts`.
+   */
   title?: string;
   description?: string;
+  /** Groups it in the command palette, shown before the title: "Unity", "Notebook". Defaults to the extension's name. */
+  category?: string;
+  /** More words the palette's search finds it by. */
+  keywords?: string[];
+  /** `false` keeps a titled command out of the palette's list; it can still be given a key. */
+  palette?: boolean;
   /** A Standard Schema (zod, valibot, arktype, ...) for the arguments; a call whose arguments fail it is refused. */
   args?: StandardSchemaV1<unknown, TArgs>;
   /**
@@ -351,4 +361,96 @@ export interface CommandOptions<TArgs = unknown> {
    * that costs money or can't be undone.
    */
   agents?: boolean;
+}
+
+// Keys -------------------------------------------------------------------------------------------------------------
+
+/**
+ * A default key for a command. Written as modifiers and one key joined by `+` (`mod+shift+u`; `mod` is ⌘ on macOS and
+ * Ctrl elsewhere), or as a sequence of keys separated by a space (`mod+k mod+u`). The first key needs Ctrl, Alt or ⌘,
+ * or to be a function key. The person's `keybindings.json` can move it or take it away.
+ */
+export interface KeybindingDefinition {
+  key: string;
+  /** A command with a title: one of this extension's, or one of the app's. */
+  command: string;
+  /** Passed to the command beside `{ workspaceId }`. */
+  args?: Record<string, unknown>;
+}
+
+// Prompts ----------------------------------------------------------------------------------------------------------
+
+/** One line of text to ask the person for, in the app's own box (where the command palette shows). */
+export interface PromptInputOptions {
+  /** What is being asked: "Scene name". */
+  title: string;
+  placeholder?: string;
+  /** The text the field starts with. */
+  value?: string;
+  /** A line under the field: what the answer is used for. */
+  description?: string;
+  /** Says why the text can't be accepted as it is; undefined when it can. */
+  validate?: (value: string) => string | undefined;
+}
+
+export interface PromptPickItem {
+  id: string;
+  title: string;
+  /** Shown beside the title, dimmer: a path, a kind. */
+  subtitle?: string;
+  /** A second line. */
+  detail?: string;
+  icon?: ReactNode;
+  /** More words the search finds it by. */
+  keywords?: string[];
+}
+
+/** A list to choose from, filtered as the person types. */
+export interface PromptPickOptions {
+  title: string;
+  placeholder?: string;
+  items: PromptPickItem[];
+  /** The person may choose several; the answer is then a list. */
+  multiple?: boolean;
+  /** Also offer what the person typed, when it is none of the items: it comes back as an item whose id and title are the text. */
+  allowOther?: boolean;
+}
+
+// File viewers -----------------------------------------------------------------------------------------------------
+
+/** The one file a viewer shows, and all it can reach of the workspace through its props. */
+export interface FileViewerFile {
+  /** The workspace folder holding it. */
+  root: string;
+  /** Its path in that folder. */
+  path: string;
+  /** The file as text: at most 2 MB (`truncated`), and `binary` when it isn't text. */
+  read(): Promise<FileContent>;
+  /** The file's bytes, up to 25 MB. */
+  readBytes(): Promise<FileBytes>;
+  /** Saves text over the version last read (`expectedHash`); when the file changed on disk since, nothing is written. */
+  write(content: string, expectedHash: string | null): Promise<FileWriteResult>;
+  writeBytes(bytes: Uint8Array, expectedHash: string | null): Promise<FileWriteResult>;
+  /** Runs when the file changes on disk (an agent edited it, the person saved it as code). Returns unsubscribe. */
+  onChange(listener: () => void): () => void;
+}
+
+export interface FileViewerProps {
+  file: FileViewerFile;
+  workspace: Workspace;
+}
+
+/**
+ * Another way to show files of some kind, inside the file's own tab: a scene's hierarchy, a table for a CSV, a
+ * schematic. The tab offers it beside Code, so the text is always one click away.
+ */
+export interface FileViewerDefinition {
+  id: string;
+  /** Its name on the tab's switch: "Scene", "Table". */
+  label: string;
+  /** Globs of the files it shows, matched against the path in the workspace: `["**\/*.unity", "*.csv"]`. */
+  patterns: string[];
+  component: ComponentType<FileViewerProps>;
+  /** Files it matches open in it first, instead of as code. */
+  default?: boolean;
 }

@@ -10,6 +10,8 @@ import { PanelRegistry } from "./panel-registry";
 import { EventBus } from "./event-bus";
 import { SendGuardRegistry } from "./send-guard-registry";
 import { SettingsSectionRegistry } from "./settings-section-registry";
+import { KeybindingRegistry } from "./keybinding-registry";
+import { FileViewerRegistry } from "./file-viewer-registry";
 
 export const services = {
   contextMenus: new ContextMenuRegistry(),
@@ -23,5 +25,7 @@ export const services = {
   panels: new PanelRegistry(),
   settingsSections: new SettingsSectionRegistry(),
   sendGuards: new SendGuardRegistry(),
+  keybindings: new KeybindingRegistry(),
+  fileViewers: new FileViewerRegistry(),
   events: new EventBus(),
 };

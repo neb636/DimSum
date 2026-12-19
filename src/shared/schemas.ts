@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { PromptCondition } from "./prompt-options";
 import { MAX_ATTACHMENT_BYTES } from "./prompt-attachments";
 import { defaultInstructions } from "./default-instructions";
-import type { SourceControlAction } from "./models";
+import { MENU_COMMANDS, type SourceControlAction } from "./models";
+import { ACCELERATOR_PATTERN } from "./keybindings";
 import { worktreeNameIn } from "./workspace-tree";
 import { SESSION_TITLE_DRAFT_LIMIT } from "./session-title";
 
@@ -358,6 +359,8 @@ export const fileWriteBytesSchema = z.object({
   root: z.string().min(1), path: z.string().min(1).max(4096), expectedHash: z.string().max(64).nullable(),
   bytes: z.instanceof(Uint8Array).refine((bytes) => bytes.byteLength <= 25 * 1024 * 1024, "Files over 25 MB can't be saved here."),
 });
+/** The keys the window says the application menu's items have, written as accelerators. */
+export const menuShortcutsSchema = z.partialRecord(z.enum(MENU_COMMANDS), z.string().regex(ACCELERATOR_PATTERN));
 export const systemNotificationSchema = z.object({ title: z.string().min(1).max(200), body: z.string().max(2000).optional() });
 export const fileWriteSchema = z.object({ root: z.string().min(1), path: z.string().min(1).max(4096), content: z.string().max(2 * 1024 * 1024), expectedHash: z.string().max(64).nullable() });
 export const fileSearchSchema = z.object({ root: z.string().min(1), query: z.string().min(1).max(256), caseSensitive: z.boolean().optional(), regex: z.boolean().optional(), directory: z.string().max(4096).optional() });

@@ -41,6 +41,7 @@
     "qa:extension-packages": "npm run build && node scripts/qa-extension-packages.mjs && node scripts/qa-extension-packages-store.mjs && node scripts/qa-extension-packages-agent-cli.mjs && node scripts/qa-extension-packages-evidence.mjs && node scripts/qa-extension-packages-review.mjs && node scripts/qa-extension-packages-build.mjs",
     "qa:extension-api": "npm run build && node scripts/qa-extension-api.mjs",
     "qa:tasks": "npm run build && node scripts/qa-tasks.mjs",
+    "qa:customize": "npm run build && node scripts/qa-customize.mjs",
     "qa:local-preview": "npm run build && node scripts/qa-local-preview.mjs",
     "qa:services": "npm run build && node scripts/qa-services.mjs",
     "qa:agent-loop": "npm run build && node scripts/qa-agent-loop.mjs",

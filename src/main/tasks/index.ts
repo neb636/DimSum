@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, Notification, shell } from "electron";
 import path from "node:path";
 import {
   mergeTaskLayers, SERVICES_IPC, serviceAcquireSchema, serviceLanSchema, serviceLeaseSchema, serviceRefSchema, TASKS_IPC, taskDefinitionsRequestSchema,
-  taskResizeSchema, taskRunIdSchema, taskRunRequestSchema, type TasksFile,
+  taskInputSchema, taskResizeSchema, taskRunIdSchema, taskRunRequestSchema, type TasksFile,
 } from "../../shared/tasks";
 import { notifiesPerson, type ServiceState, type TaskDefinitions, type TaskEvent, type TaskInfo, type TaskLayer, type TaskRequester, type TaskRun } from "../../shared/task-types";
 import { readLayers } from "../config-layers";
@@ -97,7 +97,7 @@ async function confirmRun({ run, steps }: TaskConfirmation): Promise<boolean> {
   const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
   const options: Electron.MessageBoxOptions = {
     type: "warning",
-    title: "Run task?",
+    title: main.task.kind === "terminal" ? "Open terminal program?" : "Run task?",
     message: reasons.length ? `Run ${main.task.label}?` : changed.length === 1 && steps.length === 1 ? `Allow ${main.task.label} to run?` : `Allow these tasks to run?`,
     detail,
     buttons: [reasons.length ? "Run" : "Allow and run", "Cancel"],
@@ -193,6 +193,8 @@ export function registerTasks(host: TasksHost): {
   handle(TASKS_IPC.list, () => service.list());
   handle(TASKS_IPC.attach, (_event, input) => service.attach(taskRunIdSchema.parse(input).runId));
   handle(TASKS_IPC.resize, (_event, input) => { const { runId, cols, rows } = taskResizeSchema.parse(input); service.resize(runId, cols, rows); });
+  // Only the app's own window reaches this, and only a terminal program's run takes it (see `TaskService.input`).
+  handle(TASKS_IPC.input, (_event, input) => { const { runId, data } = taskInputSchema.parse(input); service.input(runId, data); });
   handle(TASKS_IPC.openLog, async (_event, input) => {
     const log = service.logPath(taskRunIdSchema.parse(input).runId);
     if (!log) throw new Error("That run is no longer known.");

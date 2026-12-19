@@ -3,6 +3,7 @@ import type { FoundProgram, PackageFinding, PackageListing, PackageState, Prepar
 import type { RecordedScene, RecordingEvent, RecordingSnapshot } from "./recordings";
 import { repoInstructionsFileSchema } from "./schemas";
 import { tasksFileSchema } from "./tasks";
+import { keybindingsFileSchema } from "./keybindings";
 
 /**
  * Layered configuration and extensions:
@@ -15,6 +16,8 @@ export const DIMSUM_IPC = {
   configWrite: "dimsum:config-write",
   /** The person's own folder changed; workspace folders are watched through the files API. */
   userChanged: "dimsum:user-changed",
+  /** A workspace was trusted, or all trust was taken back: what its layers may do (`ConfigLayers.trusted`) changed. */
+  trustChanged: "dimsum:trust-changed",
   extensionsList: "dimsum:extensions-list",
   extensionsLoad: "dimsum:extensions-load",
   extensionsTrust: "dimsum:extensions-trust",
@@ -62,6 +65,8 @@ export const CONFIG_DOCUMENTS = {
   settings: dimsumSettingsSchema,
   /** Declared tasks: programs the app may run in the workspace (`shared/tasks.ts`). */
   tasks: tasksFileSchema,
+  /** Keyboard shortcuts: which key runs which command (`shared/keybindings.ts`). */
+  keybindings: keybindingsFileSchema,
 } as const;
 export type ConfigName = keyof typeof CONFIG_DOCUMENTS;
 export const configNameSchema = z.enum(Object.keys(CONFIG_DOCUMENTS) as [ConfigName, ...ConfigName[]]);
@@ -79,6 +84,8 @@ export interface ConfigLayers {
   legacyWorkspace?: boolean;
   /** The folder the local layer was read from when it isn't the workspace's own: a worktree's are its repository's. */
   localRoot?: string;
+  /** Whether the person trusts the workspace to run its programs and extensions. What a workspace's files may only do then is decided by this. */
+  trusted?: boolean;
 }
 
 export const configReadSchema = z.object({ name: configNameSchema, root: z.string().optional() });
@@ -145,6 +152,8 @@ export interface DimsumApi {
     write: (name: ConfigName, scope: ConfigScope, root: string | undefined, value: unknown, expectedHash: string | null) => Promise<ConfigWriteResult>;
     /** Something in `~/.dimsum` changed. Returns unsubscribe. */
     onUserChanged: (listener: () => void) => () => void;
+    /** A workspace was trusted, or trust was reset: `trusted` in what `read` gives may differ now. Returns unsubscribe. */
+    onTrustChanged: (listener: () => void) => () => void;
   };
   extensions: {
     /** User extensions, and with `root` that workspace's too. */

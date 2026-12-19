@@ -1,7 +1,12 @@
 /* A task run's tab */
 .task-run-view { display: flex; flex-direction: column; gap: var(--wb-space-2); height: 100%; min-height: 0; padding: var(--wb-space-2) var(--wb-space-3) var(--wb-space-3); }
 .task-run-actions { display: flex; align-items: center; gap: var(--wb-space-2); }
+.task-run-view .view-toolbar-title { flex: none; }
+.task-run-actions { min-width: 0; }
+/* What the program says it is doing can be a sentence: it gets the room the toolbar has. */
+.task-run-view .session-status { flex: 0 1 auto; max-width: none; }
 .task-run-view .session-status[data-tone="error"] { color: var(--wb-status-error); }
+.task-run-view .session-status[data-tone="attention"] { color: var(--wb-status-warning); }
 .task-run-command { overflow: hidden; padding: 0 var(--wb-space-1); color: var(--wb-text-secondary); font-family: var(--wb-font-mono); font-size: var(--wb-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .task-run-progress-track { overflow: hidden; height: 4px; border-radius: var(--wb-radius-xs); background: var(--wb-bg-field); }
 .task-run-progress-fill { height: 100%; background: var(--wb-accent); transition: width 160ms; }

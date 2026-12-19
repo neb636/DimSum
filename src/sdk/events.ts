@@ -17,7 +17,7 @@ export interface WorkbenchEvents {
   "prompt.sent": { workspaceId: string; viewId: string; providerId?: string; prompt: string };
   /** A task run's program started (after approval, its `before` tasks and its turn). */
   "task.started": { run: TaskRun };
-  /** A running task reported progress (OSC 9;4) or a new label (its window title). */
+  /** A running task reported progress (OSC 9;4), a new label (its window title), or what it is doing (`run.status`, OSC 7501). */
   "task.progress": { run: TaskRun };
   /** Output from a run, in order: `sequence` goes up by one per batch. Secret values are already replaced. */
   "task.output": { runId: string; root: string; sequence: number; data: string };
