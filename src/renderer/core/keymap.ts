@@ -100,16 +100,24 @@ function run(binding: ResolvedKeybinding, scope: string | undefined): void {
  * Runs key bindings for the window. It listens before anything else gets the key (the capture phase), so a binding
  * works while a terminal or an editor has focus; a key that is bound never reaches them, and one that isn't is left
  * alone. A sequence waits for its next key: Escape, a key that continues nothing, or a few seconds end the wait.
+ * A key held down runs its command once; its repeats are consumed too, so they aren't typed into what has focus.
  */
 export function startKeybindings(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The key last consumed here, while it may still be down. */
+  let held: string | undefined;
   const settle = (keys?: string[]) => {
     clearTimeout(timer);
     usePendingKeys.setState({ keys }, true);
     if (keys) timer = setTimeout(() => usePendingKeys.setState({ keys: undefined }, true), SEQUENCE_TIMEOUT_MS);
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (suspended || event.isComposing || event.repeat) return;
+    if (suspended || event.isComposing) return;
+    if (event.repeat) {
+      if (held && keyOfPress(event) === held) { event.preventDefault(); event.stopPropagation(); }
+      return;
+    }
+    held = undefined;
     const pending = usePendingKeys.getState().keys;
     if (dialogOpen()) { if (pending) settle(); return; }
     const chord = keyOfPress(event);
@@ -118,7 +126,7 @@ export function startKeybindings(): () => void {
     const pressed = keys.join(" ");
     const keymap = currentKeymap();
     const { scope } = shown();
-    const consume = () => { event.preventDefault(); event.stopPropagation(); };
+    const consume = () => { held = chord; event.preventDefault(); event.stopPropagation(); };
     const binding = keymap.byKey.get(pressed);
     if (binding && services.commands.personCommand(binding.command, scope)) { consume(); settle(); run(binding, scope); return; }
     if (keymap.prefixes.has(pressed)) { consume(); settle(keys); return; }

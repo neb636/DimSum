@@ -482,6 +482,21 @@ try {
   await until(async () => (await builds()) === before + 1, "the workspace's key to run its task again");
   assert.equal(await page.getByRole("dialog", { name: "Greet: name" }).count(), 0);
 
+  // A held key runs its command once, and its repeats aren't passed on to whatever has focus.
+  await page.evaluate(() => {
+    window.qaRepeats = 0; window.qaRepeatsMade = 0;
+    // The window hears every key first, as the bindings do; the document only what they let through.
+    window.addEventListener("keydown", (event) => { if (event.repeat) window.qaRepeatsMade++; }, true);
+    document.addEventListener("keydown", (event) => { if (event.repeat) window.qaRepeats++; });
+  });
+  for (const key of [mod, "Shift", "g", "g", "g"]) await page.keyboard.down(key);
+  for (const key of ["g", "Shift", mod]) await page.keyboard.up(key);
+  await page.getByRole("dialog", { name: "Greet: name" }).waitFor();
+  assert.equal(await page.getByRole("dialog", { name: "Greet: name" }).count(), 1, "held down, it ran once");
+  assert.equal(await page.evaluate(() => window.qaRepeatsMade), 2, "the key repeated");
+  assert.equal(await page.evaluate(() => window.qaRepeats), 0, "the repeats of a bound key go no further");
+  await press("Escape");
+
   assert.deepEqual(errors, []);
   console.log(`Customize QA passed (${shots})`);
 } catch (error) {
