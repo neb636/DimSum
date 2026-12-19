@@ -48,6 +48,7 @@ const sidebar: DefaultTheme.SidebarItem[] = [
   ] },
   { text: "Using DimSum", items: [
     page("The workbench", "/guide/workbench"),
+    page("Command palette and keys", "/guide/command-palette"),
     page("Agent sessions", "/guide/agent-sessions"),
     page("Personas and instructions", "/guide/personas-instructions"),
     page("Files and the editor", "/guide/files"),
@@ -65,6 +66,7 @@ const sidebar: DefaultTheme.SidebarItem[] = [
   { text: "Extend", items: [
     page("Extensions", "/extend/"),
     page("Your first extension", "/extend/first-extension"),
+    page("Make it yours", "/extend/recipes"),
     page("SDK guide", "/extend/sdk"),
     page("Connect another agent CLI", "/extend/agent-cli"),
   ] },

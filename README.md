@@ -19,6 +19,10 @@ Sessions keep running across tab and workspace switches while the app is open. C
 
 Executable discovery checks PATH and common local installation directories. Override discovery with `WORKBENCH_CODEX_PATH` or `WORKBENCH_CLAUDE_PATH` before launching DimSum. `WORKBENCH_USER_DATA_DIR` selects an isolated profile for testing.
 
+## Make it yours
+
+DimSum is a set of building blocks with a default setup for writing software: commands (run from the command palette, ⇧⌘P, or a key you choose), tasks, terminal programs and services a workspace declares in `.dimsum/tasks.json`, key bindings in `keybindings.json`, instructions for agents, and TypeScript extensions that add views, panels and file viewers. The same blocks fit a Unity project, a data project or a circuit board: see [Make it yours](https://neb636.github.io/DimSum/extend/recipes) in the documentation.
+
 ## Checks
 
 ```sh
@@ -26,6 +30,7 @@ npm run lint
 npm run build
 node scripts/qa-electron.mjs
 npm run qa:composer
+npm run qa:customize
 ```
 
 The Electron QA scripts run the real app in a hidden window by default, including renderer interactions and screenshot capture. Build first with `npm run build`. Set `QA_VISIBLE=1` before a QA command to show the window for interactive inspection, for example `QA_VISIBLE=1 npm run qa:composer`. Hidden-window QA still requires a graphical desktop; use visible mode for checks that depend on native window focus or manual visual inspection. Artifacts are saved to the temporary directory printed by each script. `qa:composer` uses a deterministic CLI fixture; `qa-electron.mjs` exercises installed CLIs and `--plan` runs a live planning smoke test.

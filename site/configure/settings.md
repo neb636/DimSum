@@ -37,6 +37,12 @@ The font lists show the monospace fonts installed on your Mac; **System (SF Mono
 
 Add, edit, run and delete the shell commands and housekeeping tasks the menu bar item runs, even when the window is closed. **Run** starts a command straight away. See [Menu bar and quick commands](/guide/quick-commands).
 
+## Keyboard shortcuts
+
+Every [command](/guide/command-palette) you can run by name, with its keys and where each key comes from: a default, your own file, or the workspace's. Search by command or by key. Select the pencil to record new keys for a command, **+** to add a key, the bin to remove one, and the arrow to put a command's default keys back. **Open keybindings.json** opens your own file in a tab.
+
+Changes are saved in `~/.dimsum/keybindings.json` and apply in every workspace. A change to a key the workspace's file set is saved in that workspace's `.dimsum/keybindings.local.json`. The section also lists bindings DimSum couldn't use, with the reason. See [Keys](/guide/command-palette#keys) and the [`keybindings.json`](/configure/config-files#keybindingsjson) format.
+
 ## Secrets
 
 The secrets the active workspace's [tasks](/guide/tasks) use, for its repository and every worktree of it: whether each is set and which tasks use it. Set or replace one in a masked field, import them from a `.env` file, or delete one. Values are stored encrypted and are never shown again. See [Tasks and secrets](/guide/tasks#secrets).

@@ -2,6 +2,8 @@
 
 The DimSum window has four parts: the workspaces on the left, the open views in the middle, panels on the right, and a status bar along the bottom.
 
+Everything here can also be done from the keyboard: press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> for the [command palette](/guide/command-palette), which lists every command and its key.
+
 ## Workspaces
 
 The left sidebar lists your workspaces. Each one is a folder, and its agent sessions are listed under it, one line each, with a status dot and their status on the right; hover a session for the full detail. To collapse or expand a row, select its icon. A collapsed row shows how many sessions it holds, with a dot when one of them has news you haven't seen.
@@ -47,7 +49,7 @@ A view is something open in a tab. DimSum comes with these view types:
 | File | A file open in the editor. Open one from the Files panel. |
 | Commit file | A read-only view of how one commit changed a file. Open one from source-control history. |
 
-Extensions can add more view types. Drag tabs to reorder them. When there are more tabs than fit, the rest go into a **+N more** menu. Right-click a tab to close it, the others, the tabs to its right, or all of them. File tabs also offer **Keep open**, copying the path and revealing the file.
+Open a new view with the **+** at the end of the tabs. A workspace that declares [terminal programs](/guide/tasks#terminal-programs) lists them there too, under **Programs**, and [tasks](/guide/tasks) open a tab for each run. Extensions can add more view types. Drag tabs to reorder them. When there are more tabs than fit, the rest go into a **+N more** menu. Right-click a tab to close it, the others, the tabs to its right, or all of them. File tabs also offer **Keep open**, copying the path and revealing the file.
 
 ## Panels
 
@@ -59,7 +61,7 @@ The right sidebar has an activity bar that switches between panels:
 
 ## Status bar
 
-The left side summarizes the active session. The right side shows the current branch, the [AI usage meter](/guide/ai-usage-resources) and the Resource Manager.
+The left side summarizes the active session, and shows the keys you pressed so far while a [key sequence](/guide/command-palette#keys) waits for its next key. The right side shows the current branch, the [AI usage meter](/guide/ai-usage-resources) and the Resource Manager.
 
 ## What DimSum remembers
 

@@ -36,6 +36,12 @@ HTML and Markdown files open as code. Switch the **Code / Preview** toggle in th
 - **Markdown** previews follow the editor as you type. Pictures and links resolve next to the file: a link to another file in the workspace opens it in a tab, and a web link opens in your browser. Pictures hosted on the web show as links, since DimSum loads nothing from the web.
 - **HTML** previews show the saved file as a page, with its stylesheets, scripts, data files and pictures loaded relative to it. The page reloads when the file changes on disk, or press **Reload**. It can load libraries, styles, fonts and pictures from the web, but it can only fetch files from its own workspace (never `.git`) and can't reach DimSum itself.
 
+## Other ways to show a file
+
+An [extension](/extend/) can add its own way to show files of some kind: a table for a CSV, a scene's hierarchy, a board's layers. The tab's toggle then offers it beside **Code**, and the extension can ask for such files to open that way first. **Code** always brings the text back, with any unsaved edits. See [File viewers](/extend/sdk#file-viewers).
+
+![A CSV file shown as a table by a workspace extension](/file-viewer.png)
+
 ## Opening files from outside
 
 Press <kbd>⌘</kbd><kbd>O</kbd> to open any file, hidden ones such as `.gitignore` included. DimSum is also registered with macOS as an editor for text, configuration and source code files, so you can right-click one in Finder and choose **Open With**.

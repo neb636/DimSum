@@ -1,8 +1,24 @@
 # Extending this app
 
-This workspace is open in DimSum, a workbench for coding agents. You can change what the app shows here
-(views, side panels, composer menus, checks before a prompt is sent) by writing a TypeScript extension. The app
-picks it up as soon as you save the file. You don't build, install or restart anything.
+This workspace is open in DimSum, a workbench for coding agents. You can change what the app shows and does here
+(views, side panels, file viewers, commands and their keys, composer menus, checks before a prompt is sent) by writing
+a TypeScript extension. The app picks it up as soon as you save the file. You don't build, install or restart anything.
+
+DimSum is a set of building blocks with a default setup for writing software. The same blocks fit other work: a game
+project gets a scene viewer and a key that bakes its lighting, a data project gets a table for its CSVs and its
+notebook's REPL in a tab, a hardware project gets its serial console and a view of its board. Reach for the block that
+fits before writing a view from scratch:
+
+| The person wants | Use |
+| --- | --- |
+| Something to run by name, or with a key | A command with a `title`, and `ctx.keybindings` or `keybindings.json`. See [Commands, keys and questions](#commands-keys-and-questions). |
+| To be asked for a name or a choice | `ctx.prompts`. |
+| A script run with approval, secrets, progress and its changed files | A task in `tasks.json`. See [Tasks and secrets](#tasks-and-secrets). |
+| An interactive program (a REPL, a console, an engine's shell) in a tab | A terminal program: `"kind": "terminal"` in `tasks.json`. See [Terminal programs](#terminal-programs). |
+| A dev server shown in a view, one per worktree | A service and `ctx.ui.LocalPreview`. See [Services](#services). |
+| A file of some kind shown their way | A file viewer. See [File viewers](#file-viewers). |
+| An agent working beside their tool | A child agent view. See [Agent sessions](#agent-sessions). |
+| A tab or a side panel of their own | `ctx.views`, `ctx.panels`. |
 
 The app ships this guide. Each new version of the app refreshes it, so trust it over memory.
 
@@ -12,7 +28,7 @@ The app ships this guide. Each new version of the app refreshes it, so trust it 
 | --- | --- | --- |
 | `<workspace>/.dimsum/extensions/<name>/index.tsx` | Everyone who works in this workspace (check it in) | Only after the person trusts the workspace |
 | `~/.dimsum/extensions/<name>/index.tsx` | The person, in every workspace | Only the version the person allowed |
-| `<workspace>/.dimsum/<name>.json` | Shared settings, checked in (`instructions.json`, `settings.json`, `tasks.json`) | n/a |
+| `<workspace>/.dimsum/<name>.json` | Shared settings, checked in (`instructions.json`, `settings.json`, `tasks.json`, `keybindings.json`) | n/a |
 | `<workspace>/.dimsum/<name>.local.json` | The person's own settings for this workspace, never committed | n/a |
 | `~/.dimsum/<name>.json` | The person's own settings everywhere | n/a |
 
@@ -48,8 +64,10 @@ export default defineExtension({
   activate(ctx) {
     ctx.views.register({ id: "level-editor.view", label: "Level editor", description: "Edit a level.", icon: Icon, component: LevelEditor });
     ctx.panels.register({ id: "level-editor.panel", label: "Levels", icon: Icon, component: () => <p>Levels</p> });
+    // A title puts the command in the command palette; the key is a default the person can move.
     ctx.commands.register("level-editor.open", ({ workspaceId }: { workspaceId: string }) =>
-      ctx.commands.execute("view.create", { workspaceId, viewType: "level-editor.view" }));
+      ctx.commands.execute("view.create", { workspaceId, viewType: "level-editor.view" }), { title: "Open Level Editor" });
+    ctx.keybindings.register({ key: "mod+shift+l", command: "level-editor.open" });
 
     ctx.promptMenus.register(promptMenu({
       id: "level-editor.menu", label: "Levels", icon: Icon, placement: "append",
@@ -104,18 +122,21 @@ Rules:
 | `ctx.panels.register(def)` | A right-sidebar panel. |
 | `ctx.widgets.register(def)` | A component in a slot: `statusbar.start`, `statusbar.end`, `sidebar.footer`, `sidebar.workspace.meta`, `settings.general`, `agent.composer.toolbar` or `agent.session.strip` (beside a running agent's status, also while the composer is collapsed). |
 | `ctx.settings.register(def)` | A section of Settings with its own sidebar entry: `id`, `label`, `description`, `icon`, `order` and a `component` given the active `workspaceId`. The app's own sections are ordered General 10, Appearance 20, Prompt composer 40. The `personas` and `instructions` section ids open tabs within Prompt composer. |
-| `ctx.commands.register(id, fn, options?)` / `ctx.commands.execute(id, args)` | Commands. `options` gives a `title`, a `description` and an `args` schema (any [Standard Schema](https://standardschema.dev): zod, valibot, ...); arguments that fail it are refused before your handler runs. `agents: true` lets agent sessions in the workspace run it with `dimsum command call <id> '<json>'`; give it `args`, which agents see as JSON Schema when the schema can give one (zod 4 can), and return something JSON can carry. Treat what an agent sends as untrusted. You can run your own commands, other extensions' commands and the app's public ones: `settings.open` (`{ section }`, opens Settings on that section), `view.create`, `view.activate`, `view.close`, `file.open`, `worktree.new` (`{ workspaceId }`, opens the New worktree dialog), `worktree.manage` (`{ workspaceId }`, opens the Manage worktrees dialog) and the composer's `agent.composer.*` (see [Agent sessions](#agent-sessions)). The app's other commands are its internal wiring and are refused. |
+| `ctx.commands.register(id, fn, options?)` / `ctx.commands.execute(id, args)` | Commands. `options` gives a `title`, a `description` and an `args` schema: `commandArgs({...})` from the SDK, or any [Standard Schema](https://standardschema.dev) (zod, valibot, ...); arguments that fail it are refused before your handler runs. A command with a `title` is one the person can run: it is listed in the command palette and can be given a key. See [Commands, keys and questions](#commands-keys-and-questions). `agents: true` lets agent sessions in the workspace run it with `dimsum command call <id> '<json>'`; give it `args`, which agents see as JSON Schema when the schema can give one (`commandArgs` and zod 4 can), and return something JSON can carry. Treat what an agent sends as untrusted. You can run your own commands, other extensions' commands and the app's public ones: `settings.open` (`{ section }`, opens Settings on that section), `view.create`, `view.activate`, `view.close`, `file.open`, `worktree.new` (`{ workspaceId }`, opens the New worktree dialog), `worktree.manage` (`{ workspaceId }`, opens the Manage worktrees dialog) and the composer's `agent.composer.*` (see [Agent sessions](#agent-sessions)). The app's other commands are its internal wiring and are refused. |
+| `ctx.keybindings.register({ key, command, args? })` | A default key for a command with a title: yours or one of the app's. The person can move it or take it away. See [Commands, keys and questions](#commands-keys-and-questions). |
+| `ctx.prompts.input(options)` / `ctx.prompts.pick(options)` | Asks the person for a line of text, or a choice from a list, in the app's own box (where the command palette shows). Resolves with the answer, or `undefined` when they dismissed it. |
+| `ctx.fileViewers.register(def)` | Another way to show files of some kind inside the file's own tab, beside its code. See [File viewers](#file-viewers). |
 | `ctx.notifications.show(options)` | A notification in the corner of the window: `title`, `body`, `tone` (`info`, `success`, `warning`, `error`), `progress` (0 to 1, or `"indeterminate"`), `actions` (buttons) and `timeout`. With `system: true` it also reaches the system's notifications when the window isn't in front, for long work that finishes while the person looks elsewhere. Returns a handle: `update(patch)` as work moves on, `close()`. |
 | `ctx.promptMenus.register(menu)` | A composer menu whose options add text before or after the prompt. Build one with `promptMenu`, `group`, `toggle`, `select`, `multiSelect`, `textInput` and `choice`. Set an option’s `placement` to `"prepend"` or `"append"` to override its menu’s placement. People can reorder or hide extension menus in Settings. A hidden menu contributes nothing. Show an option only sometimes with `when` and the conditions `allOf`, `anyOf`, `not`, `isOn`, `isChoice` and `harness`. |
 | `ctx.promptContributors.register(c)` | Adds text to every prompt (context, attachments). |
 | `ctx.contextMenus.register(c)` | Items for the menus of workspaces, views, files and selected text. A workspace menu opened from a repository's Local row has `local: true`: it is for that checkout, so leave out what acts on the whole workspace and its worktrees. |
 | `ctx.beforeSend(guards)` | Checks before a prompt is sent. Build one with `guard(id, detector, { onMatch: "block" \| "warn" })`. The detectors are `maxLength(n)`, `pattern(re, message)`, `secrets()` and `nativeCommand()`, or any `(input) => string \| undefined`. |
-| `ctx.events.on(name, fn)` | Notifications: `workspace.opened`, `workspace.closed`, `view.opened`, `view.closed`, `view.activated`, `view.status`, `prompt.sent`, `task.started`, `task.progress`, `task.output`, `task.finished`, `service.state`, `agent.turn.started`, `agent.turn.waiting`, `agent.turn.finished`, `extension.activated` and `extension.failed`. A workspace extension hears only its own folder's `task.*` and `service.state` events and its own workspace's `agent.turn.*`. A handler can't stop what happened. Only guards can refuse a send. |
+| `ctx.events.on(name, fn)` | Notifications: `workspace.opened`, `workspace.closed`, `view.opened`, `view.closed`, `view.activated`, `view.status`, `prompt.sent`, `task.started`, `task.progress` (progress, its label, or what the program says it is doing), `task.output`, `task.finished`, `service.state`, `agent.turn.started`, `agent.turn.waiting`, `agent.turn.finished`, `extension.activated` and `extension.failed`. A workspace extension hears only its own folder's `task.*` and `service.state` events and its own workspace's `agent.turn.*`. A handler can't stop what happened. Only guards can refuse a send. |
 | `ctx.files` | Files of this workspace (workspace extensions only). See [Files](#files). |
-| `ctx.tasks` | Run the tasks this workspace declares in `.dimsum/tasks.json`, follow their runs and cancel them (workspace extensions only). See [Tasks and secrets](#tasks-and-secrets). |
+| `ctx.tasks` | Run the tasks this workspace declares in `.dimsum/tasks.json`, follow their runs and cancel them, and open its terminal programs (workspace extensions only). See [Tasks and secrets](#tasks-and-secrets). |
 | `ctx.secrets` | This repository's secrets, write-only: whether each is set, the app's own field to set one, delete (workspace extensions only). |
 | `ctx.services` | The development servers this workspace declares as services in `tasks.json`: hold one so it runs, restart it, share it on the local network (workspace extensions only). See [Services](#services). |
-| `ctx.agents` | Agent sessions of this workspace (every workspace, for a user extension): their turns, what each changed, and undoing one. See [Agent sessions](#agent-sessions). |
+| `ctx.agents` | Agent sessions of this workspace (every workspace, for a user extension): which are open and what each is doing, their turns, what each changed, and undoing one. See [Agent sessions](#agent-sessions). |
 | `ctx.sourceControl` | Read-only source control of this workspace (workspace extensions only): `status()` (branch and changed files) and `original(path, "head" \| "default")`, a file's text at the last commit or where the branch left the default branch. |
 | `ctx.extension` | Who you are: `id`, `name`, `layer` and, for a workspace extension, `workspaceId` and `root`. |
 | `ctx.ui.LocalPreview` | A component that shows a page served on this machine (a development server, or a declared service) inside your view, and talks to it over the page bridge. See [Showing a local page](#showing-a-local-page). |
@@ -147,6 +168,74 @@ A worktree is a `Workspace` of its own, with its own `path` and views, whose `pa
 The sidebar lists it under that workspace, beside **Local** (the repository's own checkout). A `workspace` context-menu
 target can therefore be a worktree; check `workspace.parentId` when an item only makes sense for one or the other.
 
+## Commands, keys and questions
+
+**Commands people run.** A command with a `title` is listed in the command palette (⇧⌘P) and can be given a key. It is
+grouped under your extension's name unless you set `category`; `keywords` are more words the search finds it by, and
+`palette: false` keeps it out of the list while still letting a key run it. A command without a title is for other code
+and agents only: no key and no palette entry can reach it.
+
+However the person runs it, the handler gets `{ workspaceId }` (the workspace on screen) and whatever its key binding
+adds. When it declares arguments, the palette asks for the required ones it wasn't given: a choice for an `enum` or a
+boolean, a line of text for a string or a number. So one declaration serves a key (with the arguments in the binding),
+the palette (asking) and an agent (`dimsum command call`):
+
+```tsx
+import { commandArgs, defineExtension } from "@dimsum/sdk";
+
+ctx.commands.register<{ workspaceId?: string; scene: string; quality: string }>("unity.bake", async ({ scene, quality }) => {
+  await ctx.tasks!.run("unity.bake", { scene, quality }, { show: true });
+}, {
+  title: "Bake Lighting…", category: "Unity", keywords: ["lightmap", "gi"],
+  args: commandArgs({ scene: { type: "string", description: "Scene name, as in Assets/Scenes." }, quality: { type: "string", enum: ["draft", "final"], default: "draft" } }),
+});
+ctx.keybindings.register({ key: "mod+k mod+l", command: "unity.bake", args: { quality: "final" } });
+```
+
+`commandArgs` declares arguments the way `tasks.json` does (`string` with `enum`, `pattern` and lengths, `number`,
+`integer`, `boolean`, an `array` of strings; `default`, `optional`, `description`) and needs no schema library. An
+argument without `default` or `optional` is required. `workspaceId` passes through without being declared.
+
+**Keys.** A key is modifiers and one key joined by `+` (`mod+shift+u`; `mod` is ⌘ on macOS and Ctrl elsewhere), or a
+sequence of up to four separated by spaces (`mod+k mod+u`). The first key needs `ctrl`, `alt` or `cmd`, or to be a
+function key. `ctx.keybindings.register` gives a default; choose keys the app doesn't use (Settings ▸ Keyboard
+shortcuts lists them) and prefer a sequence under one prefix for a family of commands. The person's
+`~/.dimsum/keybindings.json` replaces or removes any default, and a repository can check in its own
+`.dimsum/keybindings.json`, which applies once the workspace is trusted and may not take the person's editing and
+window keys (copy, paste, undo, quit, close, ...):
+
+```json
+{
+  "version": 1,
+  "bindings": [
+    { "key": "mod+k mod+b", "command": "tasks.run", "args": { "taskId": "unity.build", "args": { "target": "ios" } } },
+    { "key": "mod+shift+l", "command": null }
+  ]
+}
+```
+
+`command: null` takes a key away. The app's own commands that take a key include `tasks.run` (`{ taskId?, args? }`:
+runs a declared task or opens a terminal program, asking for what is missing), `view.new`, `view.newAgent`,
+`view.newTerminal`, `view.next`, `view.previous`, `view.goTo`, `view.closeActive`, `agent.focusPrompt`,
+`workspace.switch`, `file.quickOpen`, `files.findInFiles`, `layout.toggleSidebar`, `layout.toggleSidePanel` and
+`settings.open`; Settings ▸ Keyboard shortcuts shows every id. Keys work while a terminal or an editor has focus, and
+wait while a dialog is open.
+
+**Questions.** `ctx.prompts` asks in the app's own box, so your command doesn't need a dialog of its own. Each call
+resolves with the answer, or `undefined` when the person pressed Escape; stop then. Questions asked while one is open
+wait their turn, and one still open when your extension stops is withdrawn.
+
+```tsx
+const name = await ctx.prompts.input({ title: "Scene name", placeholder: "Lobby", validate: (text) => /^[\w-]+$/.test(text) ? undefined : "Letters, digits, dashes." });
+const scene = await ctx.prompts.pick({ title: "Open scene", items: scenes.map((path) => ({ id: path, title: basename(path), detail: path })) });
+const targets = await ctx.prompts.pick({ title: "Build for", multiple: true, items: [{ id: "ios", title: "iOS" }, { id: "android", title: "Android" }] });
+```
+
+| Option | Meaning |
+| --- | --- |
+| `input`: `title`, `placeholder`, `value`, `description`, `validate` | `validate(text)` returns why the text can't be accepted, or `undefined`. Resolves with the text. |
+| `pick`: `title`, `placeholder`, `items`, `multiple`, `allowOther` | An item is `{ id, title, subtitle?, detail?, icon?, keywords? }`. Resolves with the item, or with a list when `multiple`. `allowOther` also offers what the person typed, as an item whose `id` and `title` are that text. |
+
 ## Files
 
 `ctx.files` reads and writes the extension's own workspace, by paths relative to its folder. Nothing reaches `.git`
@@ -166,6 +255,45 @@ or leaves the folder.
 await ctx.files!.update("src/world/feel/knobs.ts", (text) => text?.replace(/jump: [\d.]+/, `jump: ${jump}`));
 ctx.files!.watch("public/models/*.glb", ({ changed }) => reloadModels(changed));
 ```
+
+## File viewers
+
+A file viewer is another way to show files of some kind, inside the file's own tab: a table for a CSV, a scene's
+hierarchy, a board's layers, a waveform. The tab's switch offers it beside **Code**, so the text is always one click
+away, and `default: true` opens matching files in it first.
+
+```tsx
+import { useEffect, useState } from "react";
+import type { FileViewerProps } from "@dimsum/sdk";
+
+function Table({ file }: FileViewerProps) {
+  const [rows, setRows] = useState<string[][]>([]);
+  useEffect(() => {
+    const load = () => void file.read().then(({ content }) => setRows(content.trim().split("\n").map((line) => line.split(","))));
+    load();
+    return file.onChange(load);   // an agent or the person saved it
+  }, [file]);
+  return <table style={{ margin: 16 }}><tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, at) => <td key={at}>{cell}</td>)}</tr>)}</tbody></table>;
+}
+
+ctx.fileViewers.register({ id: "data.table", label: "Table", patterns: ["**/*.csv", "**/*.tsv"], component: Table, default: true });
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `label` | The id, and its name on the tab's switch. |
+| `patterns` | Globs of the files it shows, matched against the path in the workspace (a pattern without a slash matches the name in any folder). At least one. |
+| `component` | Gets `{ file, workspace }`. |
+| `default` | Matching files open in it first, instead of as code. The person's choice per tab is remembered. |
+
+`file` is the one file the tab shows, and all the viewer reaches through its props: `root`, `path`, `read()` (text up
+to 2 MB), `readBytes()` (up to 25 MB), `write(text, expectedHash)` and `writeBytes(bytes, expectedHash)` (saved only
+over the version last read, as `ctx.files` does), and `onChange(listener)`. That works for a user extension too, which
+has no `ctx.files`, and for a file the person opened from outside a workspace.
+
+The viewer is drawn on the file tab's own (dark) surface: use `--wb-code-fg`, `--wb-code-muted` and `--wb-code-border`
+for text and lines there. While the file has unsaved edits in the editor, the viewer shows the saved file. Pictures and
+binary files can have viewers too.
 
 ## Tasks and secrets
 
@@ -208,7 +336,7 @@ others: `~/.dimsum/tasks.json` (the person's own, in every workspace), `.dimsum/
 | `label`, `description` | What the person sees. |
 | `inputs` | Globs of files the task runs besides the ones its command names (a script's imports, `package.json` for `npm run`). For a task that gets secrets, the person's approval covers what these files contain; see below. |
 | `agents` | `true` lets agent sessions in the workspace run it with the `dimsum` command (a service: start it). Every gate still applies. |
-| `kind` | `"task"` (the default) or `"service"`, a development server that keeps running; see [Services](#services). |
+| `kind` | `"task"` (the default), `"service"` (a development server that keeps running; see [Services](#services)) or `"terminal"` (a program the person types into; see [Terminal programs](#terminal-programs)). |
 
 A misspelled field makes the whole file invalid (it might have been `confirm`); `definitions()` reports why.
 
@@ -253,14 +381,14 @@ function Voices() {
 | `ctx.tasks` | What it does |
 | --- | --- |
 | `definitions()` | The declared tasks (`id`, `label`, `args`, `secrets`, `confirm`, `layer`, ...) and the layers that couldn't be read. |
-| `run(id, args?, { show? })` | Asks for a run. It resolves at once with the run, which may still be waiting for the person (`awaiting-approval`), `queued` or `running`. It rejects for an unknown task or arguments that don't fit. `show: true` opens its output in a tab. |
+| `run(id, args?, { show? })` | Asks for a run. It resolves at once with the run, which may still be waiting for the person (`awaiting-approval`), `queued` or `running`. It rejects for an unknown task or arguments that don't fit. `show: true` opens its output in a tab; a terminal program always opens its tab. |
 | `get(runId)`, `list(taskId?)` | Runs of this workspace folder as last heard: the active ones and the recent finished ones. |
 | `wait(runId)` | Resolves with the run once it has ended. |
 | `cancel(runId)` | Stops it: Ctrl+C first, then its whole process tree. |
 | `open(runId)` | Shows the run's output in a tab, with Cancel and Run again. |
 | `useRun(runId)`, `useRuns(taskId?)` | React hooks that draw again when the run changes. |
 
-A run is `{ id, taskId, label, root, args, command, secrets, state, startedBy, exitCode?, error?, progress?, changedFiles?, createdAt, startedAt?, endedAt? }`.
+A run is `{ id, taskId, label, root, args, command, secrets, state, startedBy, exitCode?, error?, progress?, status?, interactive?, changedFiles?, createdAt, startedAt?, endedAt? }`.
 `state` is `awaiting-approval`, `queued`, `running`, `succeeded`, `failed` or `cancelled`; `error` says why when the exit
 code doesn't (not allowed, a missing secret, a `before` task failed).
 
@@ -271,6 +399,17 @@ script, `dimsum task progress 3/10 "Encoding"` (also `40%`, `done`, `error`, or 
 is on a task's `PATH` on macOS and Linux. Tasks run in a terminal, so colours work. They take no input.
 `DIMSUM_TASK_RUN` holds the run's id.
 
+**Status** is what the program says it is doing, in words: `run.status` is `{ state, kind?, progress?, message? }`, with
+`state` one of `working`, `blocked` (it waits for the person; `kind` says for a `permission`, a `question` or `auth`),
+`done`, `error` or `idle`. The run's tab shows it, and the person is notified when a run becomes `blocked` while they
+look elsewhere. From a shell script: `dimsum task status working "Baking lightmaps"`, `dimsum task status blocked
+"Plug in the board"`, `dimsum task status done "Baked 12 scenes"` (`clear` removes it). Any program can print the
+sequence itself, the one other terminals and agent CLIs use (OSC 7501):
+`ESC ] 7501 ; state=working : progress=40 : msg=<base64 of UTF-8 text> ESC \`. It works in a task, a terminal program
+and a plain Terminal tab alike. The message is one line of up to 200 characters; a report the app can't read is ignored.
+`working`, `blocked` and `idle` go when the program exits; `done` and `error` stay. Treat `run.status` as a label only:
+the program wrote it.
+
 **Agents.** In an agent session DimSum started, the `dimsum` command lists and runs the tasks marked `"agents": true` in
 the session's own workspace folder (`dimsum task list`, `dimsum task run <id> --<arg> <value>`), starts its services
 (`dimsum service start <id>` prints the URL) and calls the commands extensions register with `agents: true`
@@ -279,6 +418,37 @@ same trust, approval and `confirm` questions; the agent waits for the person's a
 
 Runs belong to the app, not the window: they keep going through a reload, and `list()` finds them again. Quitting the
 app stops them. Closing a run's tab doesn't.
+
+### Terminal programs
+
+A **terminal program** is a declared program the person types into: a REPL, a database shell, a device's serial
+console, an engine's command line, a TUI. Declare it with `"kind": "terminal"`. It opens in a tab whose keyboard goes
+to the program, listed under **Programs** in the new-view (+) menu and in **Run Task…**.
+
+```json
+{
+  "version": 1,
+  "tasks": {
+    "repl": { "kind": "terminal", "label": "Python (project env)", "command": ["uv", "run", "python"] },
+    "console": {
+      "kind": "terminal", "label": "Device console",
+      "command": ["python3", "-m", "serial.tools.miniterm", "${device}", "115200"],
+      "args": { "device": { "type": "string", "default": "/dev/tty.usbmodem101" } }
+    }
+  }
+}
+```
+
+It is a task in every other way: the same trust and approval, `args`, `cwd`, `secrets` (their values hidden in what it
+prints), `confirm`, `before`, `inputs` and `concurrency`. It takes no `outputs` and no `agents`, and `notify` defaults
+to `never`. `ctx.tasks.run("console")` opens one (its run has `interactive: true`), and a key can with
+`{ "command": "tasks.run", "args": { "taskId": "console" } }`.
+
+Only the person types into it. There is no API that sends it keys: not for an extension, a page or an agent, and
+`dimsum task run` refuses one. If your tool must drive a program, give the program a task of its own with arguments, or
+have it serve a page and use the bridge. The program belongs to its tab: closing the tab ends it (after asking), and
+**Start again** runs it once more. It can say what it is doing like any task (see **Status** above), which is how a
+tab shows "Flashing 40%" or that the program waits for an answer.
 
 ### Services
 
@@ -363,6 +533,25 @@ function Lab({ view, setState }: ViewComponentProps) {
 }
 ```
 
+**The open sessions.** `ctx.agents.sessions()` lists the agent sessions open in the workspace, in tab order, and
+`useSessions()` is the same as a React hook that draws again as they change:
+
+```ts
+{ viewId, workspaceId, title, folder, activity, providerId?, conversationId? }
+```
+
+`folder` is where the session's CLI runs (the workspace's folder, or its own worktree's), `providerId` the harness
+(`"claude"`, `"codex"`, ...), `activity` what it does now (`"none"` until its CLI starts), and `conversationId` the
+CLI's own id for the conversation once it has one: what that CLI resumes it by. Together with `agent.turn.*` events and
+`view.status` this is what an extension needs to show the sessions somewhere else, or to hand one off.
+
+DimSum itself only runs sessions on this machine. An integration that continues one elsewhere (a cloud sandbox, a
+build machine, a colleague's computer) is yours to build from these parts: a command with a title ("Send Session to
+Cloud…") that picks a session with `ctx.prompts.pick`, a task in `tasks.json` that does the transfer with the
+provider's own CLI (given `folder` and `conversationId` as arguments, with its token as a secret the extension never
+sees, and the person approving the command), a status on a view of yours while it runs there, and a notification when
+it comes back. Nothing leaves the machine unless such a task does it, and the person sees and approves that task.
+
 **The composer.** These commands act on an agent view's composer (`ctx.commands.execute(id, { workspaceId, viewId, ... })`).
 A workspace extension passes its own `workspaceId` (`ctx.extension.workspaceId`) and reaches only its workspace's sessions.
 
@@ -383,6 +572,7 @@ until it is ready again. Every harness has turns. Claude Code also says which to
 
 | Member | What it does |
 | --- | --- |
+| `ctx.agents.sessions()` / `useSessions()` | The open agent sessions, described above. |
 | `ctx.agents.turns(viewId)` / `useTurns(viewId)` | The session's turns, oldest first (the last 50 of the running session): `{ id, index, startedAt, endedAt?, outcome?, waiting?, tools, changedFiles?, reverted? }`. `outcome` is `"completed"`, `"interrupted"` or `"failed"` (the CLI stopped), unset while the turn runs. `waiting` is set while it asks the person something: `{ kind: "question" \| "permission", detail? }`. |
 | `ctx.agents.useActivity(viewId)` | What the session does now: `"none"` (no CLI yet), `"starting"`, `"ready"`, `"working"`, `"waiting"` or `"stopped"`. |
 | `ctx.agents.diff(turnId, path)` | One file a finished turn changed: `{ path, before, after }`, each `null` where the file didn't exist (or isn't text under 2 MB). |
@@ -540,7 +730,10 @@ own checks still apply to everything it asks for. A page can fill in an agent's 
 always asks the person.
 
 What can run is declared as data, not code: programs only through `.dimsum/tasks.json`, where the person approves each
-command (and, for a task with secrets, the files it runs) and confirms the costly ones in the app's own dialog. Secrets
+command (and, for a task with secrets, the files it runs) and confirms the costly ones in the app's own dialog. That
+covers terminal programs too, which only the person types into. A key binding is data as well: it can only run a
+command with a title, a workspace's bindings wait for trust, and they can't take the person's editing and window keys.
+What a program prints about itself (its status, its progress) is a label, never an instruction. Secrets
 stay in the app and reach only the tasks that list them, so extension code, pages and agents never hold a key. Agents
 reach only what is marked `agents`: tasks and services through `dimsum`, and your commands registered with
 `agents: true`, whose arguments you must check as you would a page's.

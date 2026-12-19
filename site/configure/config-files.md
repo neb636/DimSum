@@ -16,7 +16,7 @@ The first time DimSum writes a local file, it makes sure `.dimsum/.gitignore` ke
 
 Workspace files must be ordinary files inside the workspace. If `.dimsum`, or anything inside it, is a symbolic link, DimSum won't read from it or write to it.
 
-There are three layered configuration files: `instructions`, `settings` and `tasks`. A third, `quick-commands.json`, is yours alone and lives only in `~/.dimsum/`. The extensions folders `~/.dimsum/extensions/` and `<workspace>/.dimsum/extensions/` follow the same split. See [Extensions](/extend/).
+There are four layered configuration files: `instructions`, `settings`, `tasks` and `keybindings`. A fifth, `quick-commands.json`, is yours alone and lives only in `~/.dimsum/`. The extensions folders `~/.dimsum/extensions/` and `<workspace>/.dimsum/extensions/` follow the same split. See [Extensions](/extend/).
 
 DimSum watches these files. Edits you make in an editor, or that come in with `git pull`, show up straight away. A file that isn't valid JSON, or doesn't match the format, is reported in the app and isn't used until it is fixed.
 
@@ -149,7 +149,7 @@ The [tasks](/guide/tasks) a workspace's extensions, and agents with `"agents": t
 | `outputs` | no | Globs of the files the task writes; a finished run lists the ones it changed. |
 | `concurrency` | no | `single` (the default), `queue` or `parallel`. |
 | `notify` | no | `when-unseen` (the default: when a run ends while you aren't watching it, except runs an agent started), `always` (agents' runs too) or `never`. |
-| `kind` | no | `task` (the default) or `service`, a development server; see below. |
+| `kind` | no | `task` (the default), `service` (a development server) or `terminal` (a program you type into); see below. |
 
 A development server is declared as a **service**. DimSum picks its port, starts it when an extension shows it and stops it when nothing does:
 
@@ -176,7 +176,63 @@ A development server is declared as a **service**. DimSum picks its port, starts
 
 A service takes no `args`, `outputs`, `concurrency` or `notify`.
 
+A program you type into is declared as a **terminal program**: a REPL, a device console, a database shell, a game engine's command line. It opens in a tab from the **+** menu or **Run Task…**, and the keyboard goes to it:
+
+```json
+{
+  "version": 1,
+  "tasks": {
+    "console": {
+      "kind": "terminal",
+      "label": "Device console",
+      "command": ["python3", "-m", "serial.tools.miniterm", "${device}", "115200"],
+      "args": { "device": { "type": "string", "default": "/dev/tty.usbmodem101" } }
+    }
+  }
+}
+```
+
+It takes `label`, `description`, `args`, `cwd`, `secrets`, `confirm`, `before`, `inputs` and `concurrency` as a task does, and is allowed the same way. It takes no `agents` (only you open and type into one) and no `outputs`. See [Terminal programs](/guide/tasks#terminal-programs).
+
 A field DimSum doesn't know makes the file invalid, so a misspelled `confirm` can't be silently ignored. The full format is in the [SDK guide](/extend/sdk#tasks-and-secrets).
+
+## keybindings.json
+
+The keys that run [commands](/guide/command-palette). Each layer adds to the defaults, replaces a key, or takes one away. **Settings ▸ Keyboard shortcuts** writes your own file for you.
+
+```json
+{
+  "version": 1,
+  "bindings": [
+    { "key": "mod+shift+t", "command": "view.newTerminal" },
+    { "key": "mod+k mod+b", "command": "tasks.run", "args": { "taskId": "build", "args": { "target": "release" } } },
+    { "key": "mod+p", "command": null }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `key` | yes | Modifiers and one key joined by `+`, or a sequence of up to four keys separated by spaces. |
+| `command` | yes | The id of a command the palette lists (Settings ▸ Keyboard shortcuts shows each id), or `null` to take the key away from whatever had it. |
+| `args` | no | Passed to the command, so it needn't ask: `tasks.run` takes `taskId` and the task's `args`. |
+
+Writing a key:
+
+- Modifiers are `ctrl`, `alt` (or `option`), `shift` and `cmd`. `mod` is ⌘ on macOS and Ctrl on Windows and Linux, so one file works on both.
+- Keys are letters, digits, `f1` to `f24`, `enter`, `escape`, `space`, `tab`, `backspace`, `delete`, `insert`, `up`, `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown` and the punctuation keys ``- = [ ] \ ; ' , . / ` ``. Write the plus key as `=` with `shift`.
+- The first key needs `ctrl`, `alt` or `cmd`, or to be a function key, so a binding can't take over plain typing. The later keys of a sequence may be plain: `mod+k b`.
+- Letters follow your keyboard layout. Digits and punctuation, and any key pressed with `alt`, are the key at that place on a US keyboard.
+
+How the layers combine:
+
+- Defaults come first, then your `~/.dimsum/keybindings.json`, then the workspace's file, then its `.local` file. A later binding of a key replaces an earlier one.
+- A key is either a binding or the start of a sequence, never both: the later one wins, and the other is dropped.
+- The workspace's two files apply only in a [trusted workspace](/guide/trust).
+- The checked-in workspace file can't bind ⌘ or Ctrl with `C`, `V`, `X`, `A`, `Z`, `Q`, `W`, `H`, `M` or `D` (with or without Shift). Those stay yours; bind them in your own file if you want to.
+- A key only runs commands the palette lists. A binding to anything else does nothing.
+
+A binding that can't be used (a key DimSum can't read, or one a workspace may not take) is skipped and listed in **Settings ▸ Keyboard shortcuts** with the reason; the rest of the file still applies. The file can hold up to 500 bindings.
 
 ## quick-commands.json
 
