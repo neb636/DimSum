@@ -65,7 +65,7 @@ export function ActivityPanel({ workspace }: PanelProps) {
 function SessionActivity({ workspaceId, root, view, isActive }: { workspaceId: string; root: string; view: WorkbenchView; isActive: boolean }) {
   const runtime = useAgentRuntimes((state) => state.sessions[view.id]);
   const turns = useAgentTurns((state) => state.views[view.id] ?? NO_TURNS);
-  const history = useComposerState((state) => state.views[view.id] ?? emptyComposerRuntime).history;
+  const { history, sent } = useComposerState((state) => state.views[view.id] ?? emptyComposerRuntime);
   const statuses = useViewStatuses();
   const status = viewStatus(view, statuses);
   const [error, setError] = useState("");
@@ -77,7 +77,9 @@ function SessionActivity({ workspaceId, root, view, isActive }: { workspaceId: s
   const finished = turns.filter((turn) => turn.outcome);
   const changed = new Set(finished.filter((turn) => !turn.reverted).flatMap((turn) => (turn.changedFiles ?? []).map((change) => change.path)));
   const worked = finished.reduce((sum, turn) => sum + ((turn.endedAt ?? turn.startedAt) - turn.startedAt), 0);
-  const sent = history.filter((entry) => entry.outcome === "submitted" || entry.outcome === "uncertain").length;
+  // Only the latest turns are kept: the count comes from the newest one's number, the sums from those kept.
+  const total = turns.at(-1)?.index ?? 0;
+  const partial = turns.length < total;
   const entries: Entry[] = [
     ...turns.map((turn) => ({ at: turn.startedAt, turn })),
     ...history.map((prompt) => ({ at: prompt.createdAt, prompt })),
@@ -105,11 +107,12 @@ function SessionActivity({ workspaceId, root, view, isActive }: { workspaceId: s
         </span>}
       </div>
       <dl className="activity-stats">
-        <div><dt>Turns</dt><dd>{turns.length}</dd></div>
+        <div><dt>Turns</dt><dd>{total}</dd></div>
         <div><dt>Prompts sent</dt><dd>{sent}</dd></div>
         <div><dt>Files changed</dt><dd>{changed.size}</dd></div>
         <div><dt>Working time</dt><dd>{finished.length ? duration(worked) : "—"}</dd></div>
       </dl>
+      {partial && <p className="activity-stats-note">Files changed and working time cover the last {turns.length} turns.</p>}
     </div>
     {error && <p className="panel-note panel-error" role="alert">{error}</p>}
     {entries.length === 0 ? <p className="panel-empty">{runtime ? "Nothing yet. Turns and prompts show here as the session works." : "Start the session to see its activity here."}</p>

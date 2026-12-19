@@ -260,6 +260,7 @@
 .activity-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--wb-space-2) var(--wb-space-3); margin: 0; }
 .activity-stats div { display: grid; gap: 1px; min-width: 0; }
 .activity-stats dt { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); }
+.activity-stats-note { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); line-height: 15px; }
 .activity-stats dd { margin: 0; font-size: var(--wb-font-size-md); font-weight: 600; font-variant-numeric: tabular-nums; }
 .activity-timeline { display: grid; align-content: start; margin: 0; padding: 0 var(--wb-space-1); list-style: none; }
 .activity-entry { position: relative; }
