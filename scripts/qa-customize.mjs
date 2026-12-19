@@ -366,6 +366,11 @@ try {
   await until(async () => (await tabStatus(/Terminal/)) === "Working", "the state without its bad message");
   await typeLine(String.raw`printf '\033]7501;state=clear\033\\'`);
   await until(async () => (await tab(/Terminal/).locator(".status-dot").count()) === 0, "the terminal's status to clear");
+  // "Working" said as the shell leaves ends with it, even when that last output is read after the exit.
+  await typeLine(String.raw`printf '\033]7501;state=working:msg=%s\033\\' "$(printf 'Leaving' | base64)"; exit`);
+  await page.waitForTimeout(1500);
+  const afterExit = await tab(/Terminal/).locator(".status-dot").getAttribute("aria-label", { timeout: 500 }).catch(() => null);
+  assert.ok(afterExit !== "Leaving" && afterExit !== "Working", `an exited terminal still says "${afterExit}"`);
 
   // File viewers: the CSV opens as the extension's table; the code is one click away; saving goes through its capability.
   await press(`${mod}+p`);

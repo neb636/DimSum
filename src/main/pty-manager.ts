@@ -88,7 +88,11 @@ export class PtyManager {
     };
     terminal.parser.registerOscHandler(7501, (data) => {
       const status = parseProgramStatus(data);
-      if (status !== undefined) setStatus(status ?? undefined);
+      if (status === undefined) return true;
+      // The program's last output can still be waiting to be read here when it exits. "Working" or "waiting for you"
+      // read after that says nothing about a program that has gone; only what it finished with still counts.
+      const gone = session.exitCode !== undefined;
+      setStatus(status && !(gone && !outlivesProgram(status)) ? status : undefined);
       return true;
     });
     let queuedBytes = 0;
