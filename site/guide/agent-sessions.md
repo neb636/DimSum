@@ -26,7 +26,7 @@ The composer toolbar has:
 
 - **Model**, **Effort** and **Mode** pickers depend on the harness. When **Plan** is available in the composer, DimSum switches the CLI's native mode for you.
 - **Interrupt**: stops what the agent is doing.
-- **Attach files** (+), **Recent prompts** and **Collapse composer**.
+- **Attach files** (+) and **Collapse composer**.
 
 Changing the model of a running session offers **Restart with…**, which restarts the CLI with the new model. The list of models is refreshed from each CLI about every 30 minutes.
 
@@ -59,7 +59,7 @@ An extension can add context to every prompt of a session, such as the tab a lab
 
 ## What a turn changed, and Undo
 
-A turn runs from the agent starting to work on a prompt until it is ready again. When the session's folder is under Git, DimSum snapshots it just before a prompt goes and again when the turn ends, so it knows which files the turn changed. The status strip under the terminal then shows **N files changed**. Click it to see the files (click one to open it), and **Undo turn** to put them back as they were before the turn. Files the turn created are deleted, and nothing else in the folder changes.
+A turn runs from the agent starting to work on a prompt until it is ready again. When the session's folder is under Git, DimSum snapshots it just before a prompt goes and again when the turn ends, so it knows which files the turn changed. The status strip under the terminal then shows **N files changed**. Click it to see the files (click one to open it), and **Undo turn** to put them back as they were before the turn. The [Session activity](#session-activity) panel has the same for every turn of the session. Files the turn created are deleted, and nothing else in the folder changes.
 
 If you or someone else edited one of those files after the turn, DimSum asks again before overwriting that edit. Cancel leaves every file as it is.
 
@@ -75,7 +75,16 @@ You can draft while the agent is busy. When you send, DimSum delivers the prompt
 | Not sent | The CLI couldn't take input. Your draft is kept, so send it again when the CLI is ready. |
 | Delivery uncertain | DimSum couldn't confirm the CLI received it. Check the terminal before sending again. |
 
-**Recent prompts** keeps your history, and **Use as draft** brings an earlier prompt back into the composer.
+The [Session activity](#session-activity) panel keeps your recent prompts, and **Use as draft** brings one back into the composer.
+
+## Session activity
+
+The **Session activity** panel in the right sidebar (the pulse icon) shows what the agent session you are looking at has done. At the top are its status, harness and model, with the number of turns, prompts sent, files changed and the time spent working. Below is a timeline, newest first, of:
+
+- **Turns**: when each started, how long it took and how it ended (completed, interrupted, failed, or waiting for you). Expand one to see the tools the agent ran, when its harness reports them, and the files it changed. Click a file to open it, or **Undo turn** to put the files back.
+- **Prompts**: what you sent from the composer and whether it was handed to the CLI. Expand one to see the full prompt as it went, with your persona and instructions, and **Use as draft** to bring it back into the composer. Recall uses your current persona and instructions.
+
+When you open a file from the panel, it keeps showing that session. If it shows a session that isn't the current tab, **Show session** goes back to it. Turns and prompts are kept until the app closes, and a new session starts its list of turns again.
 
 ## Checks before sending
 

@@ -258,12 +258,6 @@
 .prompt-choice > svg { color: var(--wb-accent); }
 
 /* History and preview */
-.composer-history { width: 420px; padding: var(--wb-space-3); }
-.composer-history [role="dialog"] { display: grid; gap: var(--wb-space-2); outline: none; }
-.composer-history h3 { padding: 0 var(--wb-space-1); font-size: var(--wb-font-size-md); font-weight: 600; }
-.composer-note { padding: 0 var(--wb-space-1); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); line-height: 15px; }
-.composer-history [role="option"] { display: grid; gap: 1px; }
-.composer-history .wb-button { justify-self: end; }
 .prompt-preview-text {
   max-height: 260px;
   margin: 0;
