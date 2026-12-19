@@ -15,6 +15,7 @@ const tracked = new Map<string, { name: ConfigName; root?: string }>();
 const reads = new Map<string, number>();
 const watching = new Map<string, () => void>();
 let userWatch: (() => void) | undefined;
+let trustWatch: (() => void) | undefined;
 /** Folders whose changes may change a layer: the current one and the one shared instructions used to live in. */
 const WATCHED = [APP_DIR, ".workbench"];
 
@@ -47,6 +48,8 @@ function track(name: ConfigName, root?: string): void {
   if (tracked.has(key)) return;
   tracked.set(key, { name, root });
   userWatch ??= window.workbench.config.onUserChanged(() => { for (const entry of tracked.values()) void loadConfig(entry.name, entry.root); });
+  // What a workspace's own layers may do depends on its trust (its key bindings apply only once it is trusted).
+  trustWatch ??= window.workbench.config.onTrustChanged(() => { for (const entry of tracked.values()) if (entry.root) void loadConfig(entry.name, entry.root); });
   if (root) watchFolder(root);
 }
 

@@ -9,6 +9,7 @@ import type { PtyCreateOptions, PtySnapshot, SessionResource } from "../shared/m
 import { IPC } from "../shared/ipc";
 import { agentGuidePath, agentReferencePath, dimsumHome } from "./dimsum-home";
 import { endProcessTree } from "./processes";
+import { outlivesProgram, parseProgramStatus, type ProgramStatus } from "../shared/program-status";
 
 interface ManagedPty {
   id: string;
@@ -21,6 +22,8 @@ interface ManagedPty {
   serialize: SerializeAddon;
   sequence: number;
   exitCode?: number;
+  /** What the program in it last said it is doing (OSC 7501). */
+  status?: ProgramStatus;
   pendingData: string;
   dataTimer?: ReturnType<typeof setTimeout>;
   listeners: IDisposable[];
@@ -29,6 +32,8 @@ interface ManagedPty {
 
 /** Output reaches the window in one message per frame, not one per chunk: a noisy command would flood both processes. */
 const DATA_BATCH_MS = 16;
+/** The least time between two program status reports sent to the window. */
+const STATUS_INTERVAL_MS = 100;
 
 /** The resource manager's view of a running session, before its processes are measured. */
 export type ListedSession = Pick<SessionResource, "sessionId" | "kind" | "viewId" | "label" | "pid" | "cwd" | "exited"> & { owner: WebContents };
@@ -64,6 +69,32 @@ export class PtyManager {
     const session: ManagedPty = { id: randomUUID(), process: processInstance, owner, viewId: options.viewId, cwd: options.cwd,
       terminal, serialize, sequence: 0, pendingData: "", listeners: [], disposed: false };
     this.sessions.set(session.id, session);
+    // Program status (OSC 7501): whatever runs in the shell may say what it is doing, and the terminal's tab shows it.
+    // Read here, not in the window, so a terminal nobody is looking at still reports. Untrusted: only ever a label.
+    // A program can print reports as fast as it likes; the window hears the first at once and then the latest, a few
+    // times a second.
+    let told: ProgramStatus | undefined;
+    let pause: ReturnType<typeof setTimeout> | undefined;
+    const tell = () => {
+      if (session.disposed || owner.isDestroyed() || JSON.stringify(told) === JSON.stringify(session.status)) return;
+      told = session.status;
+      owner.send(IPC.ptyStatus, { sessionId: session.id, status: told ?? null });
+    };
+    const setStatus = (status: ProgramStatus | undefined) => {
+      session.status = status;
+      if (pause) return;
+      tell();
+      pause = setTimeout(() => { pause = undefined; tell(); }, STATUS_INTERVAL_MS);
+    };
+    terminal.parser.registerOscHandler(7501, (data) => {
+      const status = parseProgramStatus(data);
+      if (status === undefined) return true;
+      // The program's last output can still be waiting to be read here when it exits. "Working" or "waiting for you"
+      // read after that says nothing about a program that has gone; only what it finished with still counts.
+      const gone = session.exitCode !== undefined;
+      setStatus(status && !(gone && !outlivesProgram(status)) ? status : undefined);
+      return true;
+    });
     let queuedBytes = 0;
     session.listeners.push(
       // The window's terminal answers protocol queries while it is attached; the headless one only keeps the screen.
@@ -83,6 +114,9 @@ export class PtyManager {
       processInstance.onExit(({ exitCode }) => {
         if (session.disposed) return;
         this.emitPending(session);
+        // "Working" and "waiting for you" end with the program, and the window hears so before it hears of the exit.
+        if (session.status && !outlivesProgram(session.status)) session.status = undefined;
+        tell();
         session.exitCode = exitCode;
         if (!owner.isDestroyed()) owner.send(IPC.ptyExit, { sessionId: session.id, sequence: ++session.sequence, exitCode });
       }),

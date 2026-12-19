@@ -47,11 +47,31 @@ A development server is a **service**: `"kind": "service"`. DimSum picks a free 
 - `label`, `description`, `cwd`, `secrets`, `confirm` and `before` work as for tasks; `args`, `outputs`, `concurrency` and `notify` are refused. A service is approved like a task, can't be run as a task, and can't be another task's `before`.
 - It runs while something shows it and stops about 30 seconds after; an extension shows it with `<ctx.ui.LocalPreview service="dev" path="/" />` or holds it with `ctx.services`.
 
+## Terminal programs
+
+A program the person types into (a REPL, a database shell, a serial console, a TUI) is a **terminal program**: `"kind": "terminal"`. It opens in a tab whose keyboard goes to the program, from the new-view (+) menu's **Programs**, **Run Task…** in the command palette, a key (`keybindings.md`) or an extension.
+
+```json
+{ "version": 1, "tasks": {
+  "repl": { "kind": "terminal", "label": "Python (project env)", "command": ["uv", "run", "python"] },
+  "console": {
+    "kind": "terminal", "label": "Device console",
+    "command": ["python3", "-m", "serial.tools.miniterm", "${device}", "115200"],
+    "args": { "device": { "type": "string", "default": "/dev/tty.usbmodem101" } }
+  }
+} }
+```
+
+- It is declared, approved and given secrets like a task. `outputs` and `agents` are refused, and `notify` defaults to `never`.
+- Only the person types into it. You can't open one or send it input: `dimsum task run` refuses a terminal program. If you need what it does, ask for a task that takes arguments instead.
+- Closing its tab ends it. Use it for a program that needs the person at the keyboard, and a plain task for everything else.
+
 What happens when a task runs:
 
 - Only in a trusted workspace. The person approves each task's command the first time and again whenever its `command`, `cwd`, `secrets` or `agents` change, in any layer; editing a task's command means they will be asked again. Say so when you change one.
 - A task that gets secrets is approved together with the contents of the files it runs: each token of its command that names a file in the workspace (`scripts/voice.mjs`, `--config=voice.json`) and every file its `inputs` match. Editing one of those files asks the person again before the next run, showing which file changed. Without `inputs`, only the files the command names are covered: `npm run voice` covers none, and a script's imports aren't covered. So give a task with secrets `inputs` for the rest (`"inputs": ["scripts/voice/**", "package.json"]`).
 - The task runs in a terminal in the workspace folder (a worktree's own folder in a worktree), with the login shell's `PATH` plus `dimsum`. It takes no input. Progress: `dimsum task progress 3/10 "Encoding"` (or `40%`, `done`, `error`, or just a label), or print `ESC ] 9 ; 4 ; 1 ; <percent> BEL` yourself (`3` for indeterminate, `0` to clear); the terminal title (`ESC ] 2 ; <text> BEL`) is its label.
+- A script can also say what it is doing in words, and its tab shows it: `dimsum task status working "Baking lightmaps"`, `dimsum task status blocked "Plug in the board, then press Enter"` (the person is notified when they aren't looking), `dimsum task status done "Baked 12 scenes"`; also `error`, `idle` and `clear`. Without `dimsum`, print `ESC ] 7501 ; state=<state> : msg=<base64 text> ESC \` (optional `kind=permission|question|auth` for `blocked`, `progress=0..100`). A plain Terminal tab shows the same reports. Use `blocked` only in a terminal program, since a task takes no input.
 
 ## Running tasks yourself: the `dimsum` command
 

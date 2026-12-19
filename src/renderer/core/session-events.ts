@@ -1,4 +1,4 @@
-import type { AgentSessionEvent, PtyDataEvent, PtyExitEvent } from "../../shared/models";
+import type { AgentSessionEvent, PtyDataEvent, PtyExitEvent, PtyStatusEvent } from "../../shared/models";
 
 type Listener<T> = (event: T) => void;
 
@@ -26,3 +26,4 @@ function demux<T extends { sessionId: string }>(install: (listener: Listener<T>)
 export const onAgentSessionEvent = demux<AgentSessionEvent>((listener) => window.workbench.agent.onEvent(listener));
 export const onPtyData = demux<PtyDataEvent>((listener) => window.workbench.pty.onData(listener));
 export const onPtyExit = demux<PtyExitEvent>((listener) => window.workbench.pty.onExit(listener));
+export const onPtyStatus = demux<PtyStatusEvent>((listener) => window.workbench.pty.onStatus(listener));

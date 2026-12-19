@@ -32,6 +32,8 @@ Run ordinary checks (lint, tests, builds) directly in your shell instead.
   dimsum task log <run-id>               Prints the output so far of a run this session started
   dimsum task progress <n>/<total>|<percent>%|done|error [label]
                                          In a task's own script: reports how far it is
+  dimsum task status working|blocked|done|error|idle|clear [message]
+                                         In a task's own script: says what it is doing, on its tab
   dimsum service list [--json]           Services you may use, and their state
   dimsum service start <id>              Starts one (or holds it if running) and prints its URL
   dimsum service url <id>                Prints a running service's URL
@@ -208,6 +210,7 @@ export class AgentCli {
       const broken = errors.length ? ` (${errors.map((error) => error.path).join(", ")} couldn't be read: ${errors[0]!.error})` : "";
       throw new Error(`There is no ${what} ${id} in this workspace's tasks.json${broken}.`);
     }
+    if (task.kind === "terminal") throw new Error(`${id} is a terminal program: the person opens it in a tab and types into it. Ask them to.`);
     if (task.kind !== kind) throw new Error(kind === "service" ? `${id} is a task: run it with dimsum task run ${id}.` : `${id} is a service: start it with dimsum service start ${id}.`);
     if (!task.agents) throw new Error(`${id} isn't offered to agents. The person can add "agents": true to it in tasks.json; ask them rather than editing it yourself.`);
     return task;
@@ -264,7 +267,8 @@ export class AgentCli {
         return this.follow(run.id, false, set.has("--json"), out);
       }
       case "progress":
-        // The script handles this one itself, in a task run; reaching here means it was run elsewhere.
+      case "status":
+        // The script handles these itself, in a task run; reaching here means it was run elsewhere.
         return { code: 0 };
       default:
         throw new UsageError(`Unknown task command ${action}. Run dimsum help.`);

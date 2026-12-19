@@ -13,16 +13,23 @@ DimSum's own features use the same API, so an extension can do what the built-in
 - **Prompt contributors**: text added to every prompt.
 - **Context menu items** for workspaces, views, files and selected text.
 - **Send checks**: guards that warn about a prompt, or block it, before it is sent.
-- **Commands and events**: commands with checked arguments (which agents can call with `dimsum command` when you allow it), the app's public commands, and reactions when views open, close or change status.
+- **Commands and events**: commands with checked arguments (which agents can call with `dimsum command` when you allow it), the app's public commands, and reactions when views open, close or change status. A command with a title shows in the [command palette](/guide/command-palette), which asks for the arguments it needs.
+- **Keys**: default keys for its commands, single or in sequence, which you can move in Settings ▸ Keyboard shortcuts.
+- **Questions**: ask for a line of text or a choice from a list in the app's own box, the one the command palette uses.
+- **File viewers**: another way to show files of some kind inside the file's tab, such as a table for a CSV or a scene's hierarchy, beside the code.
 - **View state and status**: a view saves its own state (it comes back after a restart), renames its tab and shows a live status such as working or needs you.
 - **Notifications**: messages in the corner of the window, with progress and buttons, which can also reach your system's notifications when you look away.
 - **Workspace files**: read and write text and binary files, change a file safely while an agent edits it too, and hear when files change.
 - **Source control**: the workspace's branch, its changed files and a file's last committed text.
 - **Tasks and secrets**: run the scripts the workspace declares in `tasks.json`, with live output, progress, cancel and the files they changed, and keep the API keys they need out of the extension's reach. See [Tasks and secrets](/guide/tasks).
+- **Terminal programs**: open an interactive program the workspace declares (a REPL, a console, an engine's command line) in a tab you type into. See [Terminal programs](/guide/tasks#terminal-programs).
 - **Services**: development servers the workspace declares in `tasks.json`, started for the view that shows them, one per worktree, and shared on your local network when you allow it. See [Services](/guide/tasks#services).
 - **Local previews**: show a page from a development server on your machine (`127.0.0.1` or `localhost`) inside a view. Through the page bridge the page can call what the extension allows (its own methods, running tasks, saving a file, a screenshot of itself, filling in an agent's prompt) and hear about task runs, file changes and agent turns. See [Showing a local page](/extend/sdk#showing-a-local-page).
 - **Agent sessions inside a view**: a real agent session drawn beside the extension's own content, in the same folder, with its composer, terminal and an **Open in tab** button. The extension can fill in the prompt, add context chips and attachments, follow each turn and the files it changed, and offer Undo. See [Agent sessions](/extend/sdk#agent-sessions).
+- **The open sessions**: the workspace's agent sessions, with the harness, folder, conversation and what each is doing, for an extension that lists them, hands one off or follows them from elsewhere.
 - **Layout**: a resizable split of two panes, and another view drawn inside an extension's view.
+
+[Make it yours](/extend/recipes) shows how these fit together for game, data and hardware work, and for reaching other tools and machines.
 
 ## Where extensions live
 
@@ -50,7 +57,7 @@ On macOS, the system may ask once whether DimSum can use its own key in your key
 
 The Extensions panel in the right sidebar lists **Built in**, **Yours everywhere** and the workspace's own extensions. From it you can:
 
-- turn any extension on or off, which is saved in [`settings.json`](/configure/config-files#settings-json). Your own extensions are turned off in `~/.dimsum/settings.json`, which covers every workspace;
+- turn any extension on or off, which is saved in [`settings.json`](/configure/config-files#settingsjson). Your own extensions are turned off in `~/.dimsum/settings.json`, which covers every workspace;
 - **Trust workspace**, to let its extensions run;
 - **Allow…** one of your own extensions, or turn on **Develop** for it;
 - **Reload extensions**;

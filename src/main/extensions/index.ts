@@ -1,9 +1,10 @@
+import { BrowserWindow } from "electron";
 import { EXTENSIONS_DIR } from "../../shared/app-identity";
 import { DIMSUM_IPC, configReadSchema, configWriteSchema, extensionDevelopSchema, extensionLoadSchema, extensionScaffoldSchema, extensionStatusSchema, extensionsListSchema, userExtensionSchema } from "../../shared/dimsum";
 import { readLayers, watchDimsumHome, writeLayer } from "../config-layers";
 import { handle } from "../ipc";
 import type { WorkspaceRoots } from "../workspace-files";
-import { authorizeWorkspaceExecution, isWorkspaceTrusted } from "../workspace-trust";
+import { authorizeWorkspaceExecution, isWorkspaceTrusted, onWorkspaceTrustChanged } from "../workspace-trust";
 import { dimsumHome } from "../dimsum-home";
 import { registerExtensionPackages, type ExtensionPackages } from "../extension-packages";
 import { bundleExtension, definingScript } from "./bundler";
@@ -20,10 +21,13 @@ import path from "node:path";
  */
 export function registerDimsum(roots: WorkspaceRoots, packages: ExtensionPackages, approvals: PageApprovals): void {
   const granted = async (root: string | undefined) => { if (root !== undefined) await roots.resolve(root); return root; };
+  // `trusted` below is part of what a window reads, so windows read again when it changes, wherever trust was given.
+  onWorkspaceTrustChanged(() => { for (const window of BrowserWindow.getAllWindows()) if (!window.webContents.isDestroyed()) window.webContents.send(DIMSUM_IPC.trustChanged); });
   handle(DIMSUM_IPC.configRead, async (_event, input) => {
     const { name, root } = configReadSchema.parse(input);
     const workspaceRoot = await granted(root);
-    return readLayers(name, workspaceRoot, workspaceRoot === undefined ? undefined : roots.personalRoot(workspaceRoot));
+    const layers = await readLayers(name, workspaceRoot, workspaceRoot === undefined ? undefined : roots.personalRoot(workspaceRoot));
+    return workspaceRoot === undefined ? layers : { ...layers, trusted: isWorkspaceTrusted(workspaceRoot) };
   });
   handle(DIMSUM_IPC.configWrite, async (_event, input) => {
     const { name, scope, root, value, expectedHash } = configWriteSchema.parse(input);

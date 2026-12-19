@@ -2,6 +2,9 @@
 // can check values against an extension's schema without depending on one library. The type is copied from the spec
 // (it is meant to be copied); `validate` below is a small pure helper around it.
 
+import { argsJsonSchema, checkArgs } from "../shared/args";
+import type { TaskArgSpec, TaskArgValue } from "../shared/task-types";
+
 /** The Standard Schema interface, version 1. */
 export interface StandardSchemaV1<Input = unknown, Output = Input> {
   readonly "~standard": StandardSchemaV1.Props<Input, Output>;
@@ -34,4 +37,34 @@ export async function validate<Output>(schema: StandardSchemaV1<unknown, Output>
     return path ? `${path}: ${issue.message}` : issue.message;
   });
   throw new Error(`Invalid ${what}: ${issues.join("; ")}`);
+}
+
+/**
+ * A command's arguments, declared the way `tasks.json` declares a task's: `{ scene: { type: "string" }, quality:
+ * { type: "string", enum: ["draft", "final"], default: "draft" } }`. An argument without `default` or `optional` must
+ * be given. The result goes in a command's `args`: calls are checked against it and defaults filled in, agents are
+ * told the arguments as JSON Schema, and the command palette asks the person for the ones still missing. Needs no
+ * schema library. `workspaceId` passes through undeclared, since every command a person runs is given it.
+ */
+export function commandArgs<TArgs = Record<string, TaskArgValue> & { workspaceId?: string }>(specs: Record<string, TaskArgSpec>): StandardSchemaV1<unknown, TArgs> {
+  const jsonSchema = () => argsJsonSchema(specs);
+  return {
+    "~standard": {
+      version: 1,
+      vendor: "dimsum",
+      validate: (value) => {
+        if (value !== undefined && (typeof value !== "object" || value === null || Array.isArray(value))) return { issues: [{ message: "Arguments are an object." }] };
+        const { workspaceId, ...given } = (value ?? {}) as Record<string, unknown>;
+        const own = Object.hasOwn(specs, "workspaceId");
+        try {
+          const values = checkArgs("This command", specs, own ? { ...given, ...(workspaceId === undefined ? {} : { workspaceId }) } : given);
+          return { value: (own || typeof workspaceId !== "string" ? values : { ...values, workspaceId }) as TArgs };
+        } catch (error) {
+          return { issues: [{ message: error instanceof Error ? error.message : String(error) }] };
+        }
+      },
+      // Standard JSON Schema: what `dimsum command describe` shows agents and the palette reads.
+      jsonSchema: { input: jsonSchema, output: jsonSchema },
+    } as StandardSchemaV1.Props<unknown, TArgs>,
+  };
 }

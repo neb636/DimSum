@@ -36,7 +36,7 @@ function update(run: TaskRun): void {
   const previous = useTaskRuns.getState().runs[run.id];
   useTaskRuns.setState((state) => ({ runs: { ...state.runs, [run.id]: run } }));
   if (run.state === "running" && previous?.state !== "running") services.events.emit("task.started", { run });
-  else if (run.state === "running" && JSON.stringify(previous?.progress) !== JSON.stringify(run.progress)) services.events.emit("task.progress", { run });
+  else if (run.state === "running" && JSON.stringify([previous?.progress, previous?.status]) !== JSON.stringify([run.progress, run.status])) services.events.emit("task.progress", { run });
   if (!isTaskRunActive(run) && (!previous || isTaskRunActive(previous))) services.events.emit("task.finished", { run });
 }
 

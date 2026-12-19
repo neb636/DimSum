@@ -1,5 +1,5 @@
 import type { TerminalSessionProvider } from "../../core/session-provider-registry";
-import { onPtyData, onPtyExit } from "../../core/session-events";
+import { onPtyData, onPtyExit, onPtyStatus } from "../../core/session-events";
 import { TERMINAL_PROVIDER_ID } from "../../../shared/provider-ids";
 
 /** The main process keeps each terminal's screen, so a view can let go of it on a tab switch and attach again later. */
@@ -58,6 +58,7 @@ export const localTerminalProvider: TerminalSessionProvider = {
         if (exitCode !== undefined) listener(exitCode);
         return () => exitListeners.delete(listener);
       },
+      onProgramStatus: (listener) => onPtyStatus(sessionId, (event) => listener(event.status ?? undefined)),
       dispose: () => {
         if (disposed) return;
         disposed = true;

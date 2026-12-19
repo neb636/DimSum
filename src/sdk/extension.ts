@@ -2,8 +2,8 @@
 // receive the same context, so anything a first-party feature can contribute, a workspace extension can as well.
 import type { ComponentType } from "react";
 import type {
-  CommandHandler, CommandOptions, EmbeddedViewProps, LocalPreviewProps, MenuContribution, PanelDefinition, PromptContributor, PromptMenuDefinition,
-  SettingsSectionDefinition, SplitProps, ViewDefinition, WidgetDefinition,
+  CommandHandler, CommandOptions, EmbeddedViewProps, FileViewerDefinition, KeybindingDefinition, LocalPreviewProps, MenuContribution, PanelDefinition,
+  PromptContributor, PromptInputOptions, PromptMenuDefinition, PromptPickItem, PromptPickOptions, SettingsSectionDefinition, SplitProps, ViewDefinition, WidgetDefinition,
 } from "./contributions";
 import type { WorkbenchEventHandler, WorkbenchEventName } from "./events";
 import type { SendGuard } from "./guards";
@@ -14,6 +14,9 @@ import type {
   ServiceInfo, ServiceReady, ServiceState, ServiceStateName, TaskArgSpec, TaskArgValue, TaskConcurrency, TaskDefinitions, TaskInfo, TaskKind, TaskLayer,
   TaskNotify, TaskProgress, TaskRequester, TaskRun, TaskRunState,
 } from "../shared/task-types";
+import type { ProgramState, ProgramStatus } from "../shared/program-status";
+
+export type { ProgramState, ProgramStatus };
 
 export type { AgentTurn, AgentTurnDiff, CheckpointChange, FileBytes, FileContent, FileEntry, FileStat, FileWriteResult, SourceControlChange, SourceControlStatus };
 export type {
@@ -174,12 +177,34 @@ export interface ExtensionSecrets {
 export type AgentActivity = "none" | "starting" | "ready" | "working" | "waiting" | "stopped";
 
 /**
+ * One agent session, as an integration that hands sessions on (to another machine, a queue, a report) needs it: where
+ * it runs, which harness runs it, and the conversation its CLI can pick up again.
+ */
+export interface AgentSessionInfo {
+  /** The session's view. */
+  viewId: string;
+  workspaceId: string;
+  title: string;
+  /** The harness chosen for it ("claude", "codex", ...), once one is. */
+  providerId?: string;
+  /** The folder its CLI runs in: the workspace's, or its own worktree's. */
+  folder: string;
+  activity: AgentActivity;
+  /** The CLI's own name for the conversation, once it has one: what that CLI resumes it by. */
+  conversationId?: string;
+}
+
+/**
  * Agent sessions of the extension's workspace (all of them, for a user extension): their turns, what each changed,
  * and putting a turn's changes back. A session is a view of type "agent": make one with `views.create` (a child view
  * runs in the workspace's own folder) and draw it with `ui.EmbeddedView`; fill in its composer with the
  * `agent.composer.*` commands.
  */
 export interface ExtensionAgents {
+  /** Every agent session open in the workspace, in tab order; a session that hasn't started says "none". */
+  sessions(): AgentSessionInfo[];
+  /** A React hook: `sessions()`, drawn again when one opens, closes or changes what it is doing. */
+  useSessions(): AgentSessionInfo[];
   /** The session's turns so far, oldest first (the running session's; the last 50). */
   turns(viewId: string): AgentTurn[];
   /** A React hook: the session's turns, drawn again whenever one starts, waits or ends. */
@@ -193,6 +218,12 @@ export interface ExtensionAgents {
    * start; a file edited since then is overwritten only when they say so. Resolves whether anything was put back.
    */
   revert(turnId: string): Promise<boolean>;
+}
+
+export interface ExtensionPrompts {
+  input(options: PromptInputOptions): Promise<string | undefined>;
+  pick(options: PromptPickOptions & { multiple: true }): Promise<PromptPickItem[] | undefined>;
+  pick(options: PromptPickOptions): Promise<PromptPickItem | undefined>;
 }
 
 /** A view to open: `views.create`. */
@@ -261,6 +292,18 @@ export interface ExtensionContext {
     /** Runs a command: one of this extension's, another extension's, or one of the app's public commands (see the guide). */
     execute<TResult = unknown>(id: string, args?: unknown): Promise<TResult>;
   };
+  /**
+   * Default keys for commands. Each shows in Settings ▸ Keyboard shortcuts, where the person can move it or take it away.
+   */
+  keybindings: { register(binding: KeybindingDefinition): Disposable };
+  /**
+   * Questions the app asks the person in its own box, where the command palette shows. Each resolves with the answer,
+   * or undefined when the person dismissed it. A command should take its answers as arguments and ask only for what
+   * is missing, so a key binding or an agent can run it without anyone there to answer.
+   */
+  prompts: ExtensionPrompts;
+  /** Other ways to show files of some kind, inside the file's tab. */
+  fileViewers: { register(definition: FileViewerDefinition): Disposable };
   /** Short messages in the corner of the window, with optional progress and buttons. */
   notifications: { show(options: NotificationOptions): NotificationHandle };
   promptMenus: { register(menu: PromptMenuDefinition): Disposable };

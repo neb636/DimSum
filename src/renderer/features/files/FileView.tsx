@@ -2,7 +2,7 @@ import { useContextMenu } from "../../ui/ContextMenu";
 import { undo, redo, undoDepth, redoDepth, selectAll } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import { fileSaveHandlers } from "./file-actions";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import { Compartment, EditorState, Text } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
@@ -25,6 +25,10 @@ import { sendShortcut, takesSelections } from "./selection-target";
 import { isFilesWorkspace } from "../../../shared/files-workspace";
 import { previewKind } from "../../../shared/file-preview";
 import { FilePreview } from "./FilePreview";
+import type { FileViewerDefinition, FileViewerFile } from "@dimsum/sdk";
+import type { Workspace } from "../../../shared/models";
+import { useContributions } from "../../core/registry";
+import { services } from "../../core/services";
 
 const PICTURE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i;
 const DIFF_BASES: Record<DiffBase, string> = { head: "Last commit", default: "Default branch" };
@@ -78,9 +82,27 @@ function PictureView({ root, path }: { root: string; path: string }) {
 }
 
 /**
+ * A viewer an extension registered for this kind of file, drawn in the file's tab. What it is handed reaches this one
+ * file and nothing else, so an extension without a workspace of its own can show and save what the person opened.
+ */
+function FileViewerHost({ viewer, root, path, workspace }: { viewer: FileViewerDefinition; root: string; path: string; workspace: Workspace }) {
+  const file = useMemo<FileViewerFile>(() => ({
+    root, path,
+    read: () => window.workbench.files.read(root, path),
+    readBytes: () => window.workbench.files.readBytes(root, path),
+    write: (content, expectedHash) => window.workbench.files.write(root, path, content, expectedHash),
+    writeBytes: (bytes, expectedHash) => window.workbench.files.writeBytes(root, path, bytes, expectedHash),
+    onChange: (listener) => watchWorkspace(root, (event) => { if (event.paths.some((changed) => changed === path || changed === "")) listener(); }),
+  }), [root, path]);
+  const Viewer = viewer.component;
+  return <div className="file-viewer" data-viewer={viewer.id}><Viewer file={file} workspace={workspace} /></div>;
+}
+
+/**
  * A file tab you can edit: undo, ⌘F, ⌘S, a dot while unsaved. Agents change files all the time, so a tab without
  * edits reloads by itself, and one with edits asks (Reload / Keep mine) instead of ever saving over a newer file.
- * Diff shows the changes against the last commit or the default branch. Pictures show as pictures.
+ * Diff shows the changes against the last commit or the default branch. Pictures show as pictures, and a file an
+ * extension has a viewer for can be shown that way instead (a table, a scene), with the code one click away.
  * Views like this have no session: they are only persisted UI state.
  */
 export function FileView(props: ViewComponentProps) {
@@ -114,7 +136,14 @@ function FileEditor({ view, workspace }: ViewComponentProps) {
   const [original, setOriginal] = useState<string | null | undefined>(undefined);
   const picture = PICTURE.test(path);
   const kind = picture ? undefined : previewKind(path);
-  const previewing = Boolean(kind) && state.display === "preview";
+  useContributions();
+  const viewers = services.fileViewers.forPath(path, workspace.id);
+  // What the tab shows: the person's choice, else a viewer that asks to come first, else the file itself.
+  const display = state.display ?? viewers.find((item) => item.default)?.id ?? "code";
+  const viewer = viewers.find((item) => item.id === display);
+  const previewing = !viewer && Boolean(kind) && display === "preview";
+  /** Something other than the editor is on screen; the editor stays underneath with its edits. */
+  const covered = previewing || Boolean(viewer);
   /** Bumped when the editor's text changes, so the Markdown preview follows it. */
   const [, setDocVersion] = useState(0);
   const [reloadPage, setReloadPage] = useState(0);
@@ -334,20 +363,21 @@ function FileEditor({ view, workspace }: ViewComponentProps) {
       <div className="code-breadcrumbs">
         <nav aria-label="File path">{segments.map((segment, index) => <span key={`${segment}-${index}`} className={index === segments.length - 1 ? "is-current" : ""}>{segment}</span>)}</nav>
         {badge && <span className={`code-badge ${dirty ? "is-dirty" : ""}`}>{badge}</span>}
-        {!picture && <span className="code-actions">
-          {kind && <ToggleButtonGroup aria-label="Show" className="segmented code-segmented" selectionMode="single" disallowEmptySelection
-            selectedKeys={[previewing ? "preview" : "code"]} onSelectionChange={(keys) => { const key = [...keys][0]; if (key) update({ display: key as "code" | "preview" }); }}>
-            <ToggleButton id="code" className="segment">Code</ToggleButton>
-            <ToggleButton id="preview" className="segment">Preview</ToggleButton>
+        {(!picture || viewers.length > 0) && <span className="code-actions">
+          {(kind || viewers.length > 0) && <ToggleButtonGroup aria-label="Show" className="segmented code-segmented" selectionMode="single" disallowEmptySelection
+            selectedKeys={[viewer?.id ?? (previewing ? "preview" : "code")]} onSelectionChange={(keys) => { const key = [...keys][0]; if (key) update({ display: String(key) }); }}>
+            <ToggleButton id="code" className="segment">{picture ? "Picture" : "Code"}</ToggleButton>
+            {kind && <ToggleButton id="preview" className="segment">Preview</ToggleButton>}
+            {viewers.map((item) => <ToggleButton key={item.id} id={item.id} className="segment">{item.label}</ToggleButton>)}
           </ToggleButtonGroup>}
           {previewing && kind === "html" && <Button className="code-tool" onPress={() => setReloadPage((value) => value + 1)}>Reload</Button>}
           {/* A file opened on its own has no workspace history to compare against. */}
-          {!previewing && !isFilesWorkspace(workspace) && <ToggleButton className="code-tool" isSelected={Boolean(state.diff)} onChange={(diff) => update({ diff })}>Diff</ToggleButton>}
-          {!previewing && state.diff && !isFilesWorkspace(workspace) && <ToggleButtonGroup aria-label="Compare with" className="segmented code-segmented" selectionMode="single" disallowEmptySelection
+          {!covered && !picture && !isFilesWorkspace(workspace) && <ToggleButton className="code-tool" isSelected={Boolean(state.diff)} onChange={(diff) => update({ diff })}>Diff</ToggleButton>}
+          {!covered && !picture && state.diff && !isFilesWorkspace(workspace) && <ToggleButtonGroup aria-label="Compare with" className="segmented code-segmented" selectionMode="single" disallowEmptySelection
             selectedKeys={[diffBase]} onSelectionChange={(keys) => { const key = [...keys][0]; if (key) update({ diffBase: key as DiffBase }); }}>
             {(Object.keys(DIFF_BASES) as DiffBase[]).map((base) => <ToggleButton key={base} id={base} className="segment">{DIFF_BASES[base]}</ToggleButton>)}
           </ToggleButtonGroup>}
-          <Button className="code-tool" isDisabled={!dirty || file?.truncated} onPress={() => void save()}>Save</Button>
+          {!picture && <Button className="code-tool" isDisabled={!dirty || file?.truncated} onPress={() => void save()}>Save</Button>}
         </span>}
       </div>
       {conflict && <div className="code-conflict" role="alert">
@@ -356,13 +386,15 @@ function FileEditor({ view, workspace }: ViewComponentProps) {
         <Button className="code-tool" onPress={() => { void save(true); }}>Keep mine and save</Button>
         {!conflict.saving && <Button className="code-tool" onPress={() => { if (conflict.disk) baseHash.current = conflict.disk.hash; setConflict(undefined); }}>Keep mine</Button>}
       </div>}
-      {picture ? <PictureView root={root} path={path} />
+      {viewer && <FileViewerHost key={viewer.id} viewer={viewer} root={root} path={path} workspace={workspace} />}
+      {/* A viewer stands in for the picture or for what couldn't be shown as text; a text file's editor stays underneath. */}
+      {viewer && (picture || error || file?.binary) ? null : picture ? <PictureView root={root} path={path} />
         : error ? <div className="code-message" role="alert">{error}</div>
           : file?.binary ? <div className="code-message">This file looks binary, so it is not shown.</div>
             : <>{previewing && kind && file && <FilePreview workspaceId={workspace.id} root={root} path={path} kind={kind} reload={reloadPage}
               text={editorRef.current?.state.doc.toString() ?? file.content} />}
             {/* Kept while the preview shows, hidden, so its edits, undo and cursor are there on the way back. */}
-            <div className="code-editor-frame" ref={frameRef} hidden={previewing}><div className="code-editor" ref={hostRef} {...menu.bind(() => {
+            <div className="code-editor-frame" ref={frameRef} hidden={covered}><div className="code-editor" ref={hostRef} {...menu.bind(() => {
           const editor = editorRef.current;
           if (!editor) return [];
           const writable = !file?.truncated && !editor.state.readOnly;
@@ -381,12 +413,12 @@ function FileEditor({ view, workspace }: ViewComponentProps) {
             { id: "save", label: "Save", disabled: !writable || !dirty, section: "save", run: () => save() },
           ];
         })} />
-            {sendable && !previewing && (pill || sending) && <SelectionActions workspace={workspace} selection={sending}
+            {sendable && !covered && (pill || sending) && <SelectionActions workspace={workspace} selection={sending}
               position={pill ?? { top: 8, left: Math.max(8, (frameRef.current?.clientWidth ?? 0) - PILL_WIDTH - 16) }}
               onOpen={openSend} onClose={closeSend} onError={(caught) => setNotice(errorMessage(caught))} />}
           </div></>}
       <div className="code-footer">
-        <span>{previewing ? kind === "html" && dirty ? "Preview · showing the saved file" : "Preview" : <>Ln {cursor.line}, Col {cursor.column} · LF · UTF-8{state.diff ? ` · diff vs ${DIFF_BASES[diffBase].toLowerCase()}${original === null ? " (new file)" : ""}` : ""}</>}</span>
+        <span>{viewer ? `${viewer.label}${dirty ? " · showing the saved file" : ""}` : previewing ? kind === "html" && dirty ? "Preview · showing the saved file" : "Preview" : picture ? "" : <>Ln {cursor.line}, Col {cursor.column} · LF · UTF-8{state.diff ? ` · diff vs ${DIFF_BASES[diffBase].toLowerCase()}${original === null ? " (new file)" : ""}` : ""}</>}</span>
         <span>{notice && <span className="code-notice">{notice} · </span>}{file ? `${formatSize(file.size)}${file.truncated ? " · showing the first 2 MB" : ""}` : picture ? "Picture" : "Loading…"}</span>
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { windowBackground } from "./appearance";
 import { savedTheme } from "./persistence";
-import { app, BrowserWindow, dialog, ipcMain, Menu, MenuItem, nativeTheme, shell, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type WebContents } from "electron";
 import path from "node:path";
 import { promises as fs } from "node:fs";
 import { AgentModelCatalogue } from "./agent-model-catalogue";
@@ -31,7 +31,7 @@ import { adoptLoginShellPath, forgetLaunchingTerminal } from "./shell-environmen
 import { APP_NAME } from "../shared/app-identity";
 import { IPC } from "../shared/ipc";
 import { priceDownloadsSchema } from "../shared/schemas";
-import type { MenuCommand } from "../shared/models";
+import { installAppMenu } from "./app-menu";
 import { SourceControlService } from "./source-control/source-control-provider";
 import { WorkspaceFiles, WorkspaceRoots } from "./workspace-files";
 import { FilePreviews } from "./file-previews";
@@ -171,37 +171,6 @@ async function chooseFilesToOpen(): Promise<void> {
   if (!result.canceled) await openFiles(result.filePaths);
 }
 
-/** File ▸ Open File… (⌘O), added to Electron's default File menu. */
-function addFileMenuItems(): void {
-  const menu = Menu.getApplicationMenu();
-  const file = menu?.items.find((item) => item.role === "fileMenu" || item.label === "File")?.submenu;
-  if (!menu || !file) return;
-  file.insert(0, new MenuItem({ type: "separator" }));
-  file.insert(0, new MenuItem({ id: "workbench-open-file", label: "Open File…", accelerator: "CmdOrCtrl+O", click: () => void chooseFilesToOpen() }));
-  Menu.setApplicationMenu(menu);
-}
-
-/**
- * View ▸ Go to File (⌘P) and Find in Files (⇧⌘F) as menu accelerators, so they work wherever focus is
- * (a terminal included). Added to Electron's default menu, keeping its Edit/Window roles.
- */
-function addMenuItems(): void {
-  const menu = Menu.getApplicationMenu();
-  const view = menu?.items.find((item) => item.role === "viewMenu" || item.label === "View")?.submenu;
-  if (!menu || !view) return;
-  const send = (command: MenuCommand) =>
-    (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])?.webContents.send(IPC.menuCommand, command);
-  const items: { id: MenuCommand; label: string; accelerator: string }[] = [
-    { id: "quick-open", label: "Go to File…", accelerator: "CmdOrCtrl+P" },
-    { id: "find-in-files", label: "Find in Files", accelerator: "CmdOrCtrl+Shift+F" },
-  ];
-  view.insert(0, new MenuItem({ type: "separator" }));
-  for (const item of items.reverse()) {
-    view.insert(0, new MenuItem({ id: `workbench-${item.id}`, label: item.label, accelerator: item.accelerator, click: () => send(item.id) }));
-  }
-  Menu.setApplicationMenu(menu);
-}
-
 function createWindow(): BrowserWindow {
   const qaHidden = process.env.WORKBENCH_QA_HIDDEN === "1";
   const window = new BrowserWindow({
@@ -309,8 +278,7 @@ app.whenReady().then(async () => {
     listeningForFiles.add(event.sender);
     deliverFiles();
   });
-  addMenuItems();
-  addFileMenuItems();
+  installAppMenu({ openFile: () => void chooseFilesToOpen() });
   nativeTheme.themeSource = await savedTheme();
   // The window finds approved packages running. One that hangs, or a key store that waits for the person, doesn't keep it shut.
   await Promise.race([extensionPackages.start().catch((error: unknown) => { console.error("Extension packages failed to start:", error); }), new Promise((done) => setTimeout(done, PACKAGES_START_MS))]);

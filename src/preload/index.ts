@@ -19,6 +19,7 @@ import type {
   PtyCreateOptions,
   PtyDataEvent,
   PtyExitEvent,
+  PtyStatusEvent,
   WorkbenchApi,
 } from "../shared/models";
 
@@ -54,6 +55,7 @@ const api: WorkbenchApi = {
     list: () => ipcRenderer.invoke(TASKS_IPC.list),
     attach: (runId) => ipcRenderer.invoke(TASKS_IPC.attach, { runId }),
     resize: (runId, cols, rows) => { void ipcRenderer.invoke(TASKS_IPC.resize, { runId, cols, rows }).catch(() => undefined); },
+    input: (runId, data) => { void ipcRenderer.invoke(TASKS_IPC.input, { runId, data }).catch(() => undefined); },
     openLog: (runId) => ipcRenderer.invoke(TASKS_IPC.openLog, { runId }),
     onEvent: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent, payload: TaskEvent) => listener(payload);
@@ -99,6 +101,11 @@ const api: WorkbenchApi = {
       const wrapped = () => listener();
       ipcRenderer.on(DIMSUM_IPC.userChanged, wrapped);
       return () => ipcRenderer.removeListener(DIMSUM_IPC.userChanged, wrapped);
+    },
+    onTrustChanged: (listener) => {
+      const wrapped = () => listener();
+      ipcRenderer.on(DIMSUM_IPC.trustChanged, wrapped);
+      return () => ipcRenderer.removeListener(DIMSUM_IPC.trustChanged, wrapped);
     },
   },
   extensions: {
@@ -162,6 +169,7 @@ const api: WorkbenchApi = {
       ipcRenderer.on(IPC.menuCommand, wrapped);
       return () => ipcRenderer.removeListener(IPC.menuCommand, wrapped);
     },
+    setMenuShortcuts: (shortcuts) => ipcRenderer.send(IPC.menuShortcuts, shortcuts),
     onOpenFiles: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent, paths: unknown) => {
         if (Array.isArray(paths)) listener(paths.filter((item): item is string => typeof item === "string"));
@@ -265,6 +273,11 @@ const api: WorkbenchApi = {
       const wrapped = (_event: Electron.IpcRendererEvent, payload: PtyExitEvent) => listener(payload);
       ipcRenderer.on(IPC.ptyExit, wrapped);
       return () => ipcRenderer.removeListener(IPC.ptyExit, wrapped);
+    },
+    onStatus: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, payload: PtyStatusEvent) => listener(payload);
+      ipcRenderer.on(IPC.ptyStatus, wrapped);
+      return () => ipcRenderer.removeListener(IPC.ptyStatus, wrapped);
     },
   },
   agent: {

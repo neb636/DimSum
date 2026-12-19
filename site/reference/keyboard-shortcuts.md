@@ -4,12 +4,31 @@ On Windows and Linux, use <kbd>Ctrl</kbd> in place of <kbd>⌘</kbd>. DimSum has
 
 ## Everywhere
 
+These run [commands](/guide/command-palette), so you can change them: see [Changing a shortcut](#changing-a-shortcut). They work while a terminal or the editor has focus.
+
+| Shortcut | Command |
+| --- | --- |
+| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> | Show All Commands (the command palette) |
+| <kbd>⌘</kbd><kbd>P</kbd> | Go to File… |
+| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> | Find in Files |
+| <kbd>⌘</kbd><kbd>,</kbd> | Open Settings |
+| <kbd>⌃</kbd><kbd>Tab</kbd> / <kbd>⌃</kbd><kbd>⇧</kbd><kbd>Tab</kbd> | Next View / Previous View |
+
+These are fixed:
+
 | Shortcut | Action |
 | --- | --- |
 | <kbd>⌘</kbd><kbd>O</kbd> | Open a file |
-| <kbd>⌘</kbd><kbd>P</kbd> | Go to File…, which also works while a terminal has focus |
-| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> | Find in Files |
 | <kbd>⇧</kbd><kbd>F10</kbd> or the menu key | Open the context menu for the focused item |
+
+## Command palette and questions
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Move through the list |
+| <kbd>Enter</kbd> | Run the command, or accept the answer |
+| <kbd>⌘</kbd><kbd>Enter</kbd> | Finish a list that takes several choices |
+| <kbd>Esc</kbd> | Close without running anything |
 
 ## Composer
 
@@ -37,4 +56,10 @@ The terminal above the composer is the agent's own CLI, so its shortcuts are the
 | <kbd>⌘</kbd><kbd>Z</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd> | Undo or redo the last file operation |
 | <kbd>Esc</kbd> | Cancel a new name or a rename |
 
-You can't rebind shortcuts yet.
+## Changing a shortcut
+
+Open **Settings ▸ Keyboard shortcuts** (or run **Keyboard Shortcuts** from the command palette). It lists every command with its keys. Select the pencil beside a key and press the new keys, or select **+** to give a command a key it doesn't have. A key can also be a sequence, such as <kbd>⌘</kbd><kbd>K</kbd> then <kbd>⌘</kbd><kbd>B</kbd>.
+
+Your changes are saved in `~/.dimsum/keybindings.json`. A workspace can bring keys of its own in `.dimsum/keybindings.json`, which apply once you trust it. See [Command palette and keys](/guide/command-palette#keys) and the [`keybindings.json`](/configure/config-files#keybindingsjson) format.
+
+The shortcuts of the composer, the editor and the Files panel above are fixed.

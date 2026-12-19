@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkArgs, STRING_LIMIT } from "./args";
 import { localPreviewUrl } from "./local-preview";
 import type {
   SecretsStatus, ServiceState, TaskArgSpec, TaskArgValue, TaskDefinitions, TaskEvent, TaskInfo, TaskLayer, TaskRequester, TaskRun, TaskRunSnapshot,
@@ -16,6 +17,8 @@ export const TASKS_IPC = {
   list: "tasks:list",
   attach: "tasks:attach",
   resize: "tasks:resize",
+  /** What the person types into a terminal program's tab. */
+  input: "tasks:input",
   openLog: "tasks:open-log",
   /** Main → window: a run or a service changed, a run printed something, or a run should be shown. */
   event: "tasks:event",
@@ -45,7 +48,6 @@ export const DEFAULT_SERVICE_URL = "http://127.0.0.1:${port}/";
 /** A service's URL with its port filled in. */
 export const serviceUrl = (template: string, port: number): string => template.replaceAll("${port}", String(port));
 const REFERENCE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
-const STRING_LIMIT = 1000;
 
 const taskId = z.string().regex(TASK_ID_PATTERN, "Use letters, digits, dots, dashes and underscores.");
 export const secretNameSchema = z.string().regex(SECRET_NAME_PATTERN, "Use an environment variable name: letters, digits and underscores.");
@@ -80,7 +82,7 @@ export const taskDefinitionSchema = z.object({
   agents: z.boolean().optional(),
   notify: z.enum(["when-unseen", "always", "never"]).optional(),
   before: z.array(taskId).max(8).optional(),
-  kind: z.enum(["task", "service"]).optional(),
+  kind: z.enum(["task", "service", "terminal"]).optional(),
   ready: z.union([
     z.object({ http: z.string().max(1024).startsWith("/", "Use a path on the service, starting with /.") }).strict(),
     z.object({ output: pattern }).strict(),
@@ -89,12 +91,17 @@ export const taskDefinitionSchema = z.object({
   lan: z.boolean().optional(),
 }).strict().superRefine((task, context) => {
   const service = task.kind === "service";
+  const terminal = task.kind === "terminal";
   if (task.command[0]!.includes("${")) context.addIssue({ code: "custom", path: ["command", 0], message: "The program itself can't come from an argument." });
   for (const key of ["ready", "url", "lan"] as const) {
     if (!service && task[key] !== undefined) context.addIssue({ code: "custom", path: [key], message: `Only a service ("kind": "service") has ${key}.` });
   }
   for (const key of ["args", "concurrency", "outputs", "notify"] as const) {
     if (service && task[key] !== undefined) context.addIssue({ code: "custom", path: [key], message: `A service takes no ${key}.` });
+  }
+  // Only the person types into a terminal program, in its tab: an agent couldn't answer it, and it ends when they end it.
+  for (const key of ["agents", "outputs"] as const) {
+    if (terminal && task[key] !== undefined && task[key] !== false) context.addIssue({ code: "custom", path: [key], message: `A terminal program ("kind": "terminal") takes no ${key}.` });
   }
   if (service && !task.command.some((token) => token.includes("${port}"))) {
     context.addIssue({ code: "custom", path: ["command"], message: "A service must listen on ${port}, the port the app picks for it." });
@@ -131,12 +138,13 @@ export function mergeTaskLayers(layers: { layer: TaskLayer; file?: TasksFile }[]
   for (const { layer, file } of layers) {
     for (const [id, task] of Object.entries(file?.tasks ?? {})) {
       const service = task.kind === "service";
+      const terminal = task.kind === "terminal";
       tasks.set(id, {
-        id, kind: service ? "service" : "task", layer, label: task.label?.trim() || id, description: task.description, command: task.command, cwd: task.cwd,
+        id, kind: task.kind ?? "task", layer, label: task.label?.trim() || id, description: task.description, command: task.command, cwd: task.cwd,
         args: (task.args ?? {}) as Record<string, TaskArgSpec>, secrets: [...new Set(task.secrets ?? [])], confirm: task.confirm,
         concurrency: task.concurrency ?? "single", outputs: task.outputs ?? [], inputs: task.inputs ?? [], agents: task.agents ?? false,
-        // A service stopping is no news: the preview showing it says so.
-        notify: service ? "never" : task.notify ?? "when-unseen", before: task.before ?? [],
+        // A service stopping is no news: the preview showing it says so. Nor is a terminal program the person ended.
+        notify: service ? "never" : task.notify ?? (terminal ? "never" : "when-unseen"), before: task.before ?? [],
         ...(service ? { service: { url: task.url ?? DEFAULT_SERVICE_URL, ready: task.ready ?? { port: true }, lan: task.lan ?? false } } : {}),
       });
     }
@@ -144,50 +152,9 @@ export function mergeTaskLayers(layers: { layer: TaskLayer; file?: TasksFile }[]
   return [...tasks.values()].sort((a, b) => a.id.localeCompare(b.id));
 }
 
-const matchesWhole = (source: string, value: string) => new RegExp(`^(?:${source})$`, "u").test(value);
-
-function checkString(name: string, value: unknown, spec: { pattern?: string; enum?: string[]; minLength?: number; maxLength?: number }): string {
-  if (typeof value !== "string") throw new Error(`${name} must be text.`);
-  if (value.includes("\0")) throw new Error(`${name} can't contain a NUL character.`);
-  if (value.length > (spec.maxLength ?? STRING_LIMIT)) throw new Error(`${name} is longer than ${spec.maxLength ?? STRING_LIMIT} characters.`);
-  if (spec.minLength !== undefined && value.length < spec.minLength) throw new Error(`${name} is shorter than ${spec.minLength} characters.`);
-  if (spec.enum && !spec.enum.includes(value)) throw new Error(`${name} must be one of ${spec.enum.join(", ")}.`);
-  if (spec.pattern !== undefined && !matchesWhole(spec.pattern, value)) throw new Error(`${name} doesn't match ${spec.pattern}.`);
-  return value;
-}
-
 /** Checks the arguments against the task's declarations and fills in defaults. Throws with a readable message. */
 export function checkTaskArgs(task: Pick<TaskInfo, "id" | "args">, given: Record<string, unknown>): Record<string, TaskArgValue> {
-  const unknown = Object.keys(given).filter((name) => !Object.hasOwn(task.args, name));
-  if (unknown.length) throw new Error(`${task.id} has no argument ${unknown.join(", ")}.`);
-  const values: Record<string, TaskArgValue> = {};
-  for (const [name, spec] of Object.entries(task.args)) {
-    const value = given[name] ?? spec.default;
-    if (value === undefined || value === null) {
-      if (!spec.optional) throw new Error(`${task.id} needs ${name}.`);
-      continue;
-    }
-    switch (spec.type) {
-      case "string": values[name] = checkString(name, value, spec); break;
-      case "number": case "integer": {
-        if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${name} must be a number.`);
-        if (spec.type === "integer" && !Number.isInteger(value)) throw new Error(`${name} must be a whole number.`);
-        if (spec.minimum !== undefined && value < spec.minimum) throw new Error(`${name} must be at least ${spec.minimum}.`);
-        if (spec.maximum !== undefined && value > spec.maximum) throw new Error(`${name} must be at most ${spec.maximum}.`);
-        values[name] = value; break;
-      }
-      case "boolean":
-        if (typeof value !== "boolean") throw new Error(`${name} must be true or false.`);
-        values[name] = value; break;
-      case "array": {
-        if (!Array.isArray(value)) throw new Error(`${name} must be a list.`);
-        if (value.length > (spec.maxItems ?? 200)) throw new Error(`${name} has more than ${spec.maxItems ?? 200} items.`);
-        if (spec.minItems !== undefined && value.length < spec.minItems) throw new Error(`${name} needs at least ${spec.minItems} items.`);
-        values[name] = value.map((item, index) => checkString(`${name}[${index}]`, item, spec.items)); break;
-      }
-    }
-  }
-  return values;
+  return checkArgs(task.id, task.args, given);
 }
 
 /**
@@ -216,6 +183,7 @@ export const taskDefinitionsRequestSchema = z.object({ root: z.string().min(1) }
 export const taskRunRequestSchema = z.object({ root: z.string().min(1), taskId, args: z.record(z.string(), z.unknown()).default({}), startedBy: taskRequesterSchema });
 export const taskRunIdSchema = z.object({ runId });
 export const taskResizeSchema = z.object({ runId, cols: z.number().int().min(20).max(500), rows: z.number().int().min(5).max(200) });
+export const taskInputSchema = z.object({ runId, data: z.string().max(64 * 1024) });
 export const serviceAcquireSchema = z.object({ root: z.string().min(1), serviceId: taskId, startedBy: taskRequesterSchema });
 export const serviceLeaseSchema = z.object({ leaseId: z.string().uuid() });
 export const serviceRefSchema = z.object({ root: z.string().min(1), serviceId: taskId, startedBy: taskRequesterSchema });
@@ -238,6 +206,8 @@ export interface TasksApi {
   list: () => Promise<TaskRun[]>;
   attach: (runId: string) => Promise<TaskRunSnapshot>;
   resize: (runId: string, cols: number, rows: number) => void;
+  /** What the person typed into a terminal program's tab. Ignored for any other run: a task takes no input. */
+  input: (runId: string, data: string) => void;
   /** Opens the run's full log in the system's viewer. */
   openLog: (runId: string) => Promise<void>;
   /** Returns unsubscribe. */

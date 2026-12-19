@@ -1,3 +1,4 @@
+import type { ProgramStatus } from "../../shared/program-status";
 import type { ComponentType } from "react";
 import { Registry } from "./registry";
 import type { AgentDeliveryResult, AgentModelSettings, AgentPromptRequest, AgentResume, AgentSessionStatus, AgentSessionSnapshot, AgentSessionUsage, PtySnapshot, AgentTurn } from "../../shared/models";
@@ -27,6 +28,8 @@ export interface TerminalSessionController extends SessionController {
   attach: (snapshot: (snapshot: PtySnapshot) => void, data: (data: string) => void, error: (message: string) => void) => () => void;
   /** Called at once if the shell already exited. */
   onExit: (listener: (exitCode: number) => void) => () => void;
+  /** What the program in the terminal says it is doing (OSC 7501), as it changes; undefined once it no longer says. */
+  onProgramStatus?: (listener: (status: ProgramStatus | undefined) => void) => () => void;
 }
 
 export interface AgentSessionController extends SessionController {

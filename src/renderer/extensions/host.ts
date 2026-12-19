@@ -1,10 +1,13 @@
-import { createElement, useCallback, type ComponentType } from "react";
+import { createElement, useCallback, useMemo, type ComponentType } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type {
-  AgentActivity, AgentTurn, Disposable, EmbeddedViewProps, ExtensionAgents, ExtensionContext, ExtensionDefinition, ExtensionFiles, ExtensionInfo, ExtensionSecrets,
-  ExtensionServices, ExtensionSourceControl, ExtensionTasks, FileChanges, LocalPreviewProps, TaskRun, ViewComponentProps, ViewCreateOptions,
+  AgentActivity, AgentSessionInfo, AgentTurn, Disposable, EmbeddedViewProps, ExtensionAgents, ExtensionContext, ExtensionDefinition, ExtensionFiles, ExtensionInfo, ExtensionPrompts,
+  ExtensionSecrets, ExtensionServices, ExtensionSourceControl, ExtensionTasks, FileChanges, LocalPreviewProps, PromptPickItem, PromptPickOptions, TaskRun, ViewComponentProps, ViewCreateOptions,
 } from "@dimsum/sdk";
+import type { AgentViewState } from "../../shared/models";
+import { parseKey } from "../../shared/keybindings";
+import { askInput, askPick, type PendingPrompt } from "../core/prompts";
 import { findAgentTurn, useAgentTurns } from "../core/agent-turns";
 import { useAgentRuntimes, type AgentRuntime } from "../core/agent-runtimes";
 import { useWorkbenchStore } from "../state/workbench-store";
@@ -48,7 +51,7 @@ export const extensionKey = (info: Pick<ExtensionInfo, "id" | "workspaceId">) =>
 
 const once = (dispose: () => void): Disposable => { let done = false; return { dispose: () => { if (!done) { done = true; dispose(); } } }; };
 
-function createContext(info: ExtensionInfo, subscriptions: Disposable[]): ExtensionContext {
+function createContext(info: ExtensionInfo, subscriptions: Disposable[], title: string = info.name): ExtensionContext {
   const builtin = info.layer === "builtin";
   const scope = info.layer === "workspace" ? info.workspaceId : undefined;
   const track = (dispose: () => void) => { const disposable = once(dispose); subscriptions.push(disposable); return disposable; };
@@ -137,7 +140,9 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
     widgets: { register: (definition) => { owned(definition.id); return track(services.widgets.register({ ...definition, component: component(definition.component) }, scope)); } },
     settings: { register: (definition) => { owned(definition.id); return track(services.settingsSections.register({ ...definition, icon: icon(definition.icon), component: component(definition.component) }, scope)); } },
     commands: {
-      register: (id, handler, options) => track(services.commands.register(owned(id), handler, scope, options, builtin ? "app" : "extension")),
+      // An extension's commands are grouped under its name in the palette unless it says otherwise.
+      register: (id, handler, options) => track(services.commands.register(owned(id), handler, scope,
+        options?.title && !builtin && options.category === undefined ? { ...options, category: title } : options, builtin ? "app" : "extension")),
       // The lookup uses the extension's own workspace whatever the arguments look like, so its commands are found.
       execute: (id, args) => {
         // A workspace extension drives only its own workspace's agent sessions: the id it passes, and the view it names.
@@ -150,6 +155,17 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[]): Extens
         return services.commands.execute(id, scope && args === undefined ? { workspaceId: scope } : args, scope, builtin ? "app" : "extension");
       },
     },
+    keybindings: { register: (binding) => {
+      const parsed = parseKey(binding.key, window.workbench.platform === "darwin");
+      if ("error" in parsed) throw new Error(`${info.id}: ${parsed.error}`);
+      return track(services.keybindings.register({ ...binding, owner: info.id }, scope));
+    } },
+    prompts: extensionPrompts(track, node, safe),
+    fileViewers: { register: (definition) => {
+      owned(definition.id);
+      if (!definition.patterns.length) throw new Error(`${definition.id} needs patterns: the files it shows.`);
+      return track(services.fileViewers.register({ ...definition, component: component(definition.component) }, scope));
+    } },
     notifications,
     promptMenus: { register: (menu) => {
       owned(menu.id);
@@ -224,6 +240,31 @@ function createView({ type, title, state, parentViewId, workspaceId }: ViewCreat
   return store.createView(workspace.id, definition.id, title ?? definition.defaultTitle ?? definition.label, merged, parentViewId);
 }
 
+/**
+ * An extension's questions to the person. One that is still open when the extension stops or reloads is withdrawn,
+ * and what an extension puts into the app's box (an icon, its own check of the text) can't break the box.
+ */
+function extensionPrompts(
+  track: (dispose: () => void) => Disposable,
+  node: (inner: import("react").ReactNode) => import("react").ReactNode,
+  safe: <A extends unknown[], R>(what: string, callback: ((...args: A) => R) | undefined, fallback: (...args: A) => R) => ((...args: A) => R) | undefined,
+): ExtensionPrompts {
+  const open = async <T,>(pending: PendingPrompt<T>): Promise<T | undefined> => {
+    const tracking = track(pending.cancel);
+    try { return await pending.answer; } finally { tracking.dispose(); }
+  };
+  const pick = async (options: PromptPickOptions): Promise<PromptPickItem | PromptPickItem[] | undefined> => {
+    const chosen = await open(askPick({ ...options, items: options.items.map((item) => (item.icon === undefined ? item : { ...item, icon: node(item.icon) })) }));
+    // The answer is the extension's own items, not the copies drawn with a guarded icon.
+    const own = chosen?.map((item) => options.items.find((candidate) => candidate.id === item.id) ?? item);
+    return options.multiple ? own : own?.[0];
+  };
+  return {
+    input: (options) => open(askInput({ ...options, validate: safe("a prompt's validate", options.validate, () => undefined) })),
+    pick: pick as ExtensionPrompts["pick"],
+  };
+}
+
 const NO_TURNS: AgentTurn[] = [];
 
 function activityOf(runtime: AgentRuntime | undefined): AgentActivity {
@@ -244,7 +285,23 @@ function extensionAgents(scope: string | undefined): ExtensionAgents {
     if (!found || !visible(found.viewId)) throw new Error("There is no such agent turn in this workspace.");
     return found;
   };
+  const sessions = (workspaces: ReturnType<typeof useWorkbenchStore.getState>["workspaces"], runtimes: Record<string, AgentRuntime>): AgentSessionInfo[] =>
+    workspaces.filter((workspace) => !scope || workspace.id === scope).flatMap((workspace) => workspace.views.filter((view) => view.type === "agent").map((view) => {
+      const state = (view.state ?? {}) as AgentViewState;
+      const runtime = runtimes[view.id];
+      const conversationId = runtime?.controller.conversationId ?? state.conversation?.id;
+      return {
+        viewId: view.id, workspaceId: workspace.id, title: view.title, folder: state.cwd ?? workspace.path, activity: activityOf(runtime),
+        ...(runtime?.providerId ?? state.providerId ? { providerId: runtime?.providerId ?? state.providerId } : {}), ...(conversationId ? { conversationId } : {}),
+      };
+    }));
   return {
+    sessions: () => sessions(useWorkbenchStore.getState().workspaces, useAgentRuntimes.getState().sessions),
+    useSessions: () => {
+      const workspaces = useWorkbenchStore((state) => state.workspaces);
+      const runtimes = useAgentRuntimes((state) => state.sessions);
+      return useMemo(() => sessions(workspaces, runtimes), [workspaces, runtimes]);
+    },
     turns: (viewId) => [...useAgentTurns.getState().views[session(viewId)] ?? NO_TURNS],
     useTurns: (viewId) => useAgentTurns((state) => viewId && visible(viewId) ? state.views[viewId] ?? NO_TURNS : NO_TURNS),
     useActivity: (viewId) => useAgentRuntimes((state) => viewId && visible(viewId) ? activityOf(state.sessions[viewId]) : "none"),
@@ -268,7 +325,8 @@ function workspaceTasks(extensionId: string, root: string, workspaceId: string):
     run: async (taskId, args = {}, options) => {
       const run = await window.workbench.tasks.run(root, taskId, args, { kind: "extension", id: extensionId });
       rememberTaskRun(run);
-      if (options?.show) openTaskRun(workspaceId, run);
+      // A terminal program is typed into, so it always gets its tab.
+      if (options?.show || run.interactive) openTaskRun(workspaceId, run);
       return run;
     },
     get: (runId) => mine(useTaskRuns.getState().runs[runId]),
@@ -410,7 +468,7 @@ export async function activateExtension(definition: ExtensionDefinition, info: E
   running.set(key, subscriptions);
   const base = { key, info, title: definition.name ?? info.name, description: definition.description };
   try {
-    const result = await definition.activate(createContext(info, subscriptions));
+    const result = await definition.activate(createContext(info, subscriptions, base.title));
     if (result) subscriptions.push(result);
     if (running.get(key) !== subscriptions) { disposeAll(subscriptions); return undefined; }
     const record: ExtensionRecord = { ...base, status: "active" };

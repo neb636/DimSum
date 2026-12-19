@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import type { SessionCreateContext, TerminalSessionController, TerminalSessionProvider } from "./session-provider-registry";
+import { programViewStatus } from "./program-status";
+import { publishViewStatus } from "./view-status";
 
 /** A terminal view's shell, kept while the view is open (shown or not) and ended when it closes. */
 export interface TerminalRuntime {
@@ -21,8 +23,11 @@ export function startTerminalRuntime(viewId: string, provider: TerminalSessionPr
   const promise = provider.create({ ...context, viewId }).then((controller) => {
     if ((generations.get(viewId) ?? 0) !== generation) { controller.terminate(); controller.dispose(); throw new Error("View was closed."); }
     useTerminalRuntimes.setState((state) => ({ sessions: { ...state.sessions, [viewId]: { controller } } }));
-    offExit.set(viewId, controller.onExit((exitCode) => useTerminalRuntimes.setState((state) => state.sessions[viewId]
-      ? { sessions: { ...state.sessions, [viewId]: { ...state.sessions[viewId], exitCode } } } : state)));
+    const exited = controller.onExit((exitCode) => useTerminalRuntimes.setState((state) => state.sessions[viewId]
+      ? { sessions: { ...state.sessions, [viewId]: { ...state.sessions[viewId], exitCode } } } : state));
+    // What the program in the shell says it is doing shows on the terminal's tab, shown or not.
+    const status = controller.onProgramStatus?.((reported) => publishViewStatus(viewId, programViewStatus(reported)));
+    offExit.set(viewId, () => { exited(); status?.(); });
     return controller;
   }).finally(() => { if (pending.get(viewId) === promise) pending.delete(viewId); });
   pending.set(viewId, promise);
@@ -33,6 +38,7 @@ export function closeTerminalRuntime(viewId: string): void {
   generations.set(viewId, (generations.get(viewId) ?? 0) + 1);
   const runtime = useTerminalRuntimes.getState().sessions[viewId];
   offExit.get(viewId)?.(); offExit.delete(viewId);
+  publishViewStatus(viewId, undefined);
   if (!runtime) return;
   runtime.controller.terminate(); runtime.controller.dispose();
   useTerminalRuntimes.setState((state) => { const sessions = { ...state.sessions }; delete sessions[viewId]; return { sessions }; });

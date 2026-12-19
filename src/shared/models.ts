@@ -178,6 +178,12 @@ export interface PtyExitEvent {
   exitCode: number;
 }
 
+/** What the program in a terminal last said it is doing (OSC 7501); null once it cleared it or it no longer applies. */
+export interface PtyStatusEvent {
+  sessionId: string;
+  status: import("./program-status").ProgramStatus | null;
+}
+
 export interface PtySnapshot {
   sessionId: string;
   sequence: number;
@@ -310,8 +316,11 @@ export interface FileViewState {
   /** Showing the changes against `diffBase` instead of plain editing. */
   diff?: boolean;
   diffBase?: DiffBase;
-  /** For HTML and Markdown files: the code (the default) or the rendered page. */
-  display?: "code" | "preview";
+  /**
+   * What the tab shows: the code (the default), the rendered page (`preview`, for HTML and Markdown files), or a viewer
+   * an extension registered for this kind of file, by its id.
+   */
+  display?: string;
   /** Open at this line (from a path in an agent's output); a new nonce jumps again. */
   line?: number;
   lineNonce?: number;
@@ -397,7 +406,9 @@ export interface SearchResult {
 }
 
 /** An application-menu shortcut that works wherever focus is (a terminal included). */
-export type MenuCommand = "quick-open" | "find-in-files";
+export const MENU_COMMANDS = ["command-palette", "quick-open", "find-in-files"] as const;
+/** The application menu's own items: each runs a command in the window, and shows the key that command has there. */
+export type MenuCommand = (typeof MENU_COMMANDS)[number];
 
 export interface FilesChangedEvent {
   root: string;
@@ -704,6 +715,8 @@ export interface WorkbenchApi {
     setTheme: (theme: ThemePreference) => Promise<void>;
     /** Returns unsubscribe. */
     onMenuCommand: (listener: (command: MenuCommand) => void) => () => void;
+    /** Tells the application menu which key each of its items has now (as an accelerator); one without a key shows none. */
+    setMenuShortcuts: (shortcuts: Partial<Record<MenuCommand, string>>) => void;
     /** Files the system asked the app to open (Finder, the dock, File ▸ Open File…), as absolute paths. Returns unsubscribe. */
     onOpenFiles: (listener: (paths: string[]) => void) => () => void;
     /** Shows a system notification; clicking it brings the window to the front. */
@@ -822,6 +835,7 @@ export interface WorkbenchApi {
     terminate: (sessionId: string) => void;
     onData: (listener: (event: PtyDataEvent) => void) => () => void;
     onExit: (listener: (event: PtyExitEvent) => void) => () => void;
+    onStatus: (listener: (event: PtyStatusEvent) => void) => () => void;
   };
   resources: {
     /** Samples every session's process tree and the app's own processes. Costs a process listing: poll only while shown. */

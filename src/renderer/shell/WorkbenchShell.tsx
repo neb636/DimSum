@@ -4,6 +4,8 @@ import { services } from "../core/services";
 import { openPanel } from "../features/explorer/explorer-store";
 import { useContributions } from "../core/registry";
 import { QuickOpen } from "../features/files/QuickOpen";
+import { CommandPalette } from "../features/palette/CommandPalette";
+import { MENU_COMMAND_IDS, startKeybindings } from "../core/keymap";
 import { NewWorktreeDialog } from "../features/worktrees/NewWorktreeDialog";
 import { ManageWorktreesDialog } from "../features/worktrees/ManageWorktreesDialog";
 import { ConfirmDialogHost } from "../ui/ConfirmDialog";
@@ -65,11 +67,10 @@ export function WorkbenchShell() {
   }, [hydrate]);
   // Files the system asked the app to open (Finder, the dock, File ▸ Open File…), once the saved workspaces are known.
   useEffect(() => isHydrated ? window.workbench.app.onOpenFiles((paths) => void services.commands.execute("file.openFromSystem", paths)) : undefined, [isHydrated]);
-  // Application-menu shortcuts (⌘P, ⇧⌘F) work wherever focus is, a terminal included.
-  useEffect(() => window.workbench.app.onMenuCommand((command) => {
-    if (command === "quick-open") void services.commands.execute("file.quickOpen");
-    else if (command === "find-in-files") openPanel("files", { search: "contents" });
-  }), []);
+  // The application menu's items run their commands here; its accelerators reach where the window's key bindings don't
+  // (a page in a frame has focus). Each command only opens something, so hearing a key from both does no harm.
+  useEffect(() => window.workbench.app.onMenuCommand((command) => void services.commands.execute(MENU_COMMAND_IDS[command])), []);
+  useEffect(() => isHydrated ? startKeybindings() : undefined, [isHydrated]);
 
   if (startupError) return <div className="launch-screen" role="alert"><img className="brand-mark" src={appIcon} alt="" /><h1>Could not open saved workbench</h1><p>{startupError}</p><p>Your saved profile has not been replaced. Resolve the saved profile error and reopen Workbench.</p></div>;
   if (!isHydrated) return <div className="launch-screen"><img className="brand-mark large" src={appIcon} alt={APP_NAME} /><p>Opening {APP_NAME}…</p></div>;
@@ -130,6 +131,7 @@ export function WorkbenchShell() {
     </Group>
     <StatusBar />
     <QuickOpen />
+    <CommandPalette />
     <NewWorktreeDialog />
     <ManageWorktreesDialog />
     <ConfirmDialogHost />

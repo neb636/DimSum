@@ -15,7 +15,8 @@ import "./tasks.css";
 
 /**
  * A task run's output, read-only, with Cancel while it runs and Run again after. The run lives in the main process.
- * A service's run shows the service instead: its address, Restart, and sharing it on the local network.
+ * A service's run shows the service instead: its address, Restart, and sharing it on the local network. A terminal
+ * program's run is typed into: the same tab, with the keyboard going to the program.
  */
 export function TaskRunView({ view, workspace, setState, setTitle }: ViewComponentProps) {
   const state = taskRunViewState(view.state);
@@ -66,8 +67,8 @@ export function TaskRunView({ view, workspace, setState, setTitle }: ViewCompone
         {run?.service
           ? service?.leases ? <Button onPress={restart}><RefreshIcon size={13} />Restart</Button> : null
           : active
-            ? <Button onPress={cancel}><StopIcon size={13} />Cancel</Button>
-            : <Button onPress={rerun} isDisabled={!state.taskId}><RefreshIcon size={13} />Run again</Button>}
+            ? <Button onPress={cancel}><StopIcon size={13} />{run?.interactive ? "End" : "Cancel"}</Button>
+            : <Button onPress={rerun} isDisabled={!state.taskId}><RefreshIcon size={13} />{run?.interactive || state.interactive ? "Start again" : "Run again"}</Button>}
         {run && <IconButton label="Open full log" onPress={openLog}><FileIcon size={14} /></IconButton>}
       </div>
     </div>
@@ -88,8 +89,8 @@ export function TaskRunView({ view, workspace, setState, setTitle }: ViewCompone
       </div>}
     </div>}
     {run
-      ? <TaskOutput runId={run.id} workspaceId={workspace.id} />
-      : <p className="task-run-gone">This run's output is gone: runs don't outlast the app. Run the task again to see it.</p>}
+      ? <TaskOutput runId={run.id} workspaceId={workspace.id} interactive={Boolean(run.interactive)} focus={Boolean(run.interactive) && run.state === "running"} />
+      : <p className="task-run-gone">{state.interactive ? "This program isn't running: programs don't outlast the app. Start it again to use it." : "This run's output is gone: runs don't outlast the app. Run the task again to see it."}</p>}
     {run?.changedFiles && run.changedFiles.length > 0 && <details className="task-run-files">
       <summary>{run.changedFiles.length} changed file{run.changedFiles.length === 1 ? "" : "s"}</summary>
       <ul>

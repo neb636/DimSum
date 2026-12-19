@@ -353,6 +353,29 @@
 .quick-open-item small { min-width: 0; overflow: hidden; color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 .quick-open-item[data-focused], .quick-open-item[data-hovered] { background: var(--wb-bg-selected); }
 
+/* Command palette, and the questions the app asks in the same box */
+.palette-item { align-items: flex-start; }
+.palette-item-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.palette-item-title { display: flex; align-items: baseline; gap: var(--wb-space-1-5); min-width: 0; }
+.palette-item-category { color: var(--wb-text-secondary); }
+.palette-item-category::after { content: ":"; }
+.palette-item-note { flex: none; align-self: center; }
+.palette-key { flex: none; align-self: center; margin-left: auto; }
+.prompt-title { margin: 0; padding: var(--wb-space-3) var(--wb-space-4) 0; color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); font-weight: 500; }
+.prompt-form { display: flex; flex-direction: column; }
+.prompt-field { display: flex; flex-direction: column; }
+.prompt-field .prompt-title { display: block; }
+.prompt-input { height: 44px; padding: 0 var(--wb-space-4); border: 0; outline: none; background: transparent; color: var(--wb-text-primary); font: inherit; font-size: var(--wb-font-size-lg); }
+.prompt-description, .prompt-error { padding: 0 var(--wb-space-4) var(--wb-space-2); color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); }
+.prompt-error { color: var(--wb-danger-text); }
+.prompt-hint { display: flex; align-items: center; gap: var(--wb-space-1-5); margin: 0; padding: var(--wb-space-2) var(--wb-space-4); border-top: 1px solid var(--wb-border-subtle); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); }
+.prompt-hint kbd:not(:first-child) { margin-left: var(--wb-space-2); }
+.prompt-check { display: grid; flex: none; place-items: center; align-self: center; width: 16px; height: 16px; border: 1px solid var(--wb-border-strong); border-radius: var(--wb-radius-xs); }
+.palette-item[data-selected] .prompt-check { border-color: var(--wb-accent); background: var(--wb-accent); color: var(--wb-text-inverse); }
+.prompt-item-icon { display: grid; flex: none; place-items: center; align-self: center; color: var(--wb-text-secondary); }
+.prompt-footer { display: flex; align-items: center; justify-content: space-between; padding: var(--wb-space-2) var(--wb-space-4); border-top: 1px solid var(--wb-border-subtle); color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); }
+.view-menu-header { padding: var(--wb-space-2) var(--wb-space-3) var(--wb-space-1); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-weight: 600; }
+
 /* New worktree */
 /* A fixed height, so the actions stay put while existing worktrees load in. */
 .wb-modal.worktree-modal { display: flex; width: min(560px, 92vw); height: min(600px, 86vh); overflow: hidden; }
