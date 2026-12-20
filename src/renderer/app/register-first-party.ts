@@ -122,7 +122,7 @@ const workbench = defineExtension({
 
     ctx.panels.register({ id: "files", label: "Files", icon: FilesIcon, order: 20, component: FilesPanel });
     ctx.panels.register({ id: "source-control", label: "Source control", icon: BranchIcon, order: 30, component: SourceControlPanel, badge: SourceControlBadge });
-    offerActivityPanel();
+    offerActivityPanel(ctx);
 
     ctx.promptMenus.register(personaMenu);
     ctx.promptMenus.register(instructionsMenu);

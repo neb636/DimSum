@@ -11,6 +11,9 @@ type Raw = Record<string, unknown>;
 /** Asking OpenCode starts a process each time: less often than a file is read, and only the newest messages. */
 const EVERY_MS = 4000;
 const NEWEST = 12;
+/** When more than that came since the last read (a read failed, a run of quick steps): this many pages back at most. */
+const CATCH_UP_PAGES = 10;
+const SEEN_KEPT = 2000;
 /** What a conversation already held when it was resumed: read once, this far back. */
 const HISTORY_PAGE = 40;
 const HISTORY_PAGES = 3;
@@ -46,12 +49,15 @@ function toolStep(name: string, state: Raw): AgentStep | undefined {
 /**
  * OpenCode keeps a session's messages in its own store and answers for them through its background service:
  * `opencode api GET /api/session/<id>/message` lists them, newest first. It starts no session and sends nothing to a
- * model. Read every few seconds while a turn runs; an entry read again takes the place of the one before. The session
- * is the one DimSum named at launch, so a session resumed without its id has no more than the composer's prompts.
+ * model. Read every few seconds while a turn runs; an entry read again takes the place of the one before. A read goes
+ * back until it reaches a message an earlier read had, so nothing between two reads is missed. The session is the one
+ * DimSum named at launch, so a session resumed without its id has no more than the composer's prompts.
  */
 class OpenCodeFeedReader extends LogFeedReader {
   private readonly id?: string;
   private caughtUp = false;
+  /** Messages a read that finished has had, by id: everything older than one of them was read then. */
+  private seen = new Set<string>();
 
   constructor(session: FeedSession, private readonly executable: () => string, report: (entries: FeedEntry[]) => void) {
     super(report, EVERY_MS);
@@ -63,15 +69,25 @@ class OpenCodeFeedReader extends LogFeedReader {
     const program = this.id ? executablePath(this.executable()) : undefined;
     if (!program) return [];
     const entries: FeedEntry[] = [];
+    const ids: string[] = [];
     let cursor: string | undefined;
-    const pages = this.caughtUp ? 1 : HISTORY_PAGES;
+    const size = this.caughtUp ? NEWEST : HISTORY_PAGE;
+    const pages = this.caughtUp ? CATCH_UP_PAGES : HISTORY_PAGES;
     for (let count = 0; count < pages; count++) {
-      const page = await this.page(program, this.caughtUp ? NEWEST : HISTORY_PAGE, cursor);
+      const page = await this.page(program, size, cursor);
       const messages = list(page.data);
-      for (const message of messages) { try { this.add(record(message), entries); } catch { /* a message of another shape */ } }
+      let reached = false;
+      for (const message of messages) {
+        const id = text(record(message)?.id);
+        if (id) { ids.push(id); reached ||= this.seen.has(id); }
+        try { this.add(record(message), entries); } catch { /* a message of another shape */ }
+      }
       cursor = text(record(page.cursor)?.next);
-      if (messages.length < HISTORY_PAGE || !cursor) break;
+      if (messages.length < size || !cursor || reached) break;
     }
+    // Only now: a read that failed part way has read nothing, and the next one goes as far back again.
+    for (const id of ids) this.seen.add(id);
+    if (this.seen.size > SEEN_KEPT) this.seen = new Set([...this.seen].slice(-SEEN_KEPT / 2));
     this.caughtUp = true;
     return entries;
   }
