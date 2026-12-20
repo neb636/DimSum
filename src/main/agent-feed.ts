@@ -142,7 +142,8 @@ export class AgentFeeds {
         if (text) items.push({ ...base, kind: entry.kind, text: clip(text, entry.kind === "reply" ? LIMITS.reply : LIMITS.note) });
       } else if (entry.kind === "step") {
         items.push({ ...base, kind: "step", step: step(entry.step) });
-      } else if (entry.steps.length) {
+      } else {
+        // Kept when empty: the list was cleared, and the one before it no longer stands.
         items.push({ ...base, kind: "plan", steps: entry.steps.slice(0, LIMITS.planSteps).map((item) => ({ text: clip(item.text, LIMITS.plan), status: item.status })) });
       }
     }

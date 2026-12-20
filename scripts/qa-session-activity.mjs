@@ -224,6 +224,18 @@ try {
   assert.equal(await timeline().locator(".activity-group").nth(1).getByText("Earlier in this conversation").count(), 1);
   await shot("8-resumed");
 
+  // A to-do list the agent makes shows while it stands (here with the step under way), and goes once the agent
+  // deletes its last task: a cleared list is not left showing as work still to do.
+  await send("TASKS please");
+  const todos = side().getByRole("list", { name: "To-dos" });
+  await todos.getByText("Tidy up").waitFor();
+  assert.equal(await todos.getByRole("listitem").count(), 2);
+  assert.equal(await todos.getByRole("img", { name: "Done" }).count(), 1);
+  await timeline().getByText("The task list is cleared.").waitFor();
+  await pill("Ready");
+  await todos.waitFor({ state: "detached" });
+  assert.equal(await timeline().locator(".activity-group").first().getByText("To-dos").count(), 0);
+
   assert.deepEqual(errors, []);
   console.log(`Session activity QA passed. Screenshots: ${shots}`);
 } finally {

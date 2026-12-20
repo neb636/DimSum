@@ -66,6 +66,11 @@ export function feedGroups(items: AgentFeedItem[], turns: AgentTurn[]): FeedGrou
         promptedSinceEnd = true;
         continue;
       }
+      // A to-do list the agent cleared: the one shown for this stretch no longer stands, and there is nothing to show.
+      if (item.kind === "plan" && !item.steps.length) {
+        if (current && current.earlier === Boolean(item.earlier)) current.plan = undefined;
+        continue;
+      }
       const group = current && current.earlier === Boolean(item.earlier) ? current : open({ id: `from:${item.id}`, at: item.at, parts: [], earlier: Boolean(item.earlier) });
       const last = group.parts.at(-1);
       if (item.kind === "plan") group.plan = item;

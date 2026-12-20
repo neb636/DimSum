@@ -712,7 +712,7 @@ export type AgentFeedItem = {
   /** Something the agent said to the person. */
   | { kind: "reply"; text: string }
   | { kind: "step"; step: AgentStep }
-  /** The agent's to-do list as it stood at this point. */
+  /** The agent's to-do list as it stood at this point: with no steps once the agent cleared it. */
   | { kind: "plan"; steps: AgentPlanStep[] }
   /** Something that happened to the conversation itself, such as its context being compacted. */
   | { kind: "note"; text: string }

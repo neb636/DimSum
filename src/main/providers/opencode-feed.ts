@@ -114,8 +114,9 @@ class OpenCodeFeedReader extends LogFeedReader {
       const name = text(part.name) ?? "tool";
       const state = record(part.state) ?? {};
       if (name === "todowrite") {
-        const steps = records(record(state.input)?.todos).flatMap((todo): AgentPlanStep[] => text(todo.content) ? [{ text: String(todo.content), status: planStatus(todo.status) }] : []);
-        if (steps.length) out.push({ id: key, at, kind: "plan", steps });
+        // A call still being written has no list yet; a list written empty is the list cleared, which is said too.
+        const todos = record(state.input)?.todos;
+        if (Array.isArray(todos)) out.push({ id: key, at, kind: "plan", steps: records(todos).flatMap((todo): AgentPlanStep[] => text(todo.content) ? [{ text: String(todo.content), status: planStatus(todo.status) }] : []) });
         continue;
       }
       const step = toolStep(name, state);

@@ -121,6 +121,24 @@ process.stdin.on("data", (data) => {
         return fire("PostToolUse", { tool_name: "Write" });
       }).then(() => setTimeout(() => { said("Done. I added a line to `notes.txt` and made `made.txt`.\n\n- one test still fails\n- see [the docs](https://example.com/docs)"); ready(); void fire("Stop"); }, 500));
     }
+    else if (sent.includes("TASKS")) {
+      // Two tasks made, one finished, then both deleted: the list is there while the turn runs and gone by its end.
+      spin();
+      used("task-1", "TaskCreate", { subject: "Check the notes", description: "…" });
+      returned("task-1", { task: { id: "1", subject: "Check the notes" } });
+      used("task-2", "TaskCreate", { subject: "Tidy up", description: "…" });
+      returned("task-2", { task: { id: "2", subject: "Tidy up" } });
+      used("task-3", "TaskUpdate", { taskId: "1", status: "completed" });
+      returned("task-3", { success: true, taskId: "1" });
+      setTimeout(() => {
+        used("task-4", "TaskUpdate", { taskId: "1", status: "deleted" });
+        returned("task-4", { success: true, taskId: "1" });
+        used("task-5", "TaskUpdate", { taskId: "2", status: "deleted" });
+        returned("task-5", { success: true, taskId: "2" });
+        said("The task list is cleared.");
+        ready(); void fire("Stop");
+      }, 2500);
+    }
     else if (sent.includes("INTERRUPT")) { spin(); setTimeout(ready, 300); /* no Stop follows an interrupt */ }
     else { spin(); setTimeout(() => { said(`Fixture reply to: ${sent.slice(0, 60)}`); ready(); void fire("Stop"); }, 700); }
   });

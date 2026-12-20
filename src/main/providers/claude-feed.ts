@@ -132,8 +132,9 @@ class ClaudeFeedReader extends LogFeedReader {
 
   private tool(id: string, at: number, name: string, input: Raw, out: FeedEntry[]): void {
     if (name === "TodoWrite") {
-      const steps = records(input.todos).flatMap((todo): AgentPlanStep[] => text(todo.content) ? [{ text: String(todo.content), status: planStatus(todo.status) }] : []);
-      if (steps.length) out.push({ id, at, kind: "plan", steps });
+      // A list written empty is the list cleared, which is said too.
+      if (!Array.isArray(input.todos)) return;
+      out.push({ id, at, kind: "plan", steps: records(input.todos).flatMap((todo): AgentPlanStep[] => text(todo.content) ? [{ text: String(todo.content), status: planStatus(todo.status) }] : []) });
       return;
     }
     if (name === "TaskCreate") {
@@ -175,9 +176,9 @@ class ClaudeFeedReader extends LogFeedReader {
     this.listed(call, at, out);
   }
 
-  /** The to-do list as it stands after the call `id`. */
+  /** The to-do list as it stands after the call `id`: empty once its last task is deleted. */
   private listed(id: string, at: number, out: FeedEntry[]): void {
-    if (this.tasks.size) out.push({ id, at, kind: "plan", steps: [...this.tasks.values()].map((task) => ({ ...task })) });
+    out.push({ id, at, kind: "plan", steps: [...this.tasks.values()].map((task) => ({ ...task })) });
   }
 
   private result(id: string | undefined, failed: boolean, result: Raw | undefined, out: FeedEntry[]): void {

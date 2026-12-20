@@ -69,8 +69,9 @@ class CodexFeedReader extends LogFeedReader {
     if (entry?.type !== "event_msg" || !payload) return;
     const at = time(payload.completed_at_ms, time(entry.timestamp, Date.now()));
     if (payload.type === "plan_update") {
-      const steps = records(payload.plan).flatMap((part): AgentPlanStep[] => text(part.step) ? [{ text: String(part.step), status: planStatus(part.status) }] : []);
-      if (steps.length) out.push({ id: `plan:${at}`, at, kind: "plan", steps });
+      // A plan updated to nothing is the plan cleared, which is said too.
+      if (!Array.isArray(payload.plan)) return;
+      out.push({ id: `plan:${at}`, at, kind: "plan", steps: records(payload.plan).flatMap((part): AgentPlanStep[] => text(part.step) ? [{ text: String(part.step), status: planStatus(part.status) }] : []) });
       return;
     }
     const item = payload.type === "item_completed" ? record(payload.item) : undefined;

@@ -101,7 +101,8 @@ class CopilotFeedReader extends LogFeedReader {
         const name = text(data.toolName) ?? "tool";
         const input = record(data.arguments) ?? {};
         const call = text(data.toolCallId) ?? id;
-        if (name === "update_todo") { const steps = todoSteps(input.todos); if (steps.length) out.push({ id: call, at, kind: "plan", steps }); return; }
+        // A list updated to nothing is the list cleared, which is said too.
+        if (name === "update_todo") { if (typeof input.todos === "string" || Array.isArray(input.todos)) out.push({ id: call, at, kind: "plan", steps: todoSteps(input.todos) }); return; }
         if (PLUMBING.has(name) || data.parentToolCallId) return;
         const step = toolStep(name, input);
         if (!step) return;
