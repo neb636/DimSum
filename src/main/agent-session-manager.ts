@@ -4,12 +4,13 @@ import type { WebContents } from "electron";
 import { Terminal } from "@xterm/headless";
 import { SerializeAddon } from "@xterm/addon-serialize";
 import type { IDisposable, IPty } from "node-pty";
-import type { AgentDeliveryResult, AgentPromptRequest, AgentTurn, AgentTurnDiff, AgentTurnRevert, AgentProviderInfo, AgentSessionCreateOptions, AgentSessionEvent, AgentSessionSnapshot, AgentSessionStatus, AgentSessionUsage } from "../shared/models";
+import type { AgentDeliveryResult, AgentFeedItem, AgentFeedSnapshot, AgentPromptRequest, AgentTurn, AgentTurnDiff, AgentTurnRevert, AgentProviderInfo, AgentSessionCreateOptions, AgentSessionEvent, AgentSessionSnapshot, AgentSessionStatus, AgentSessionUsage } from "../shared/models";
 import { IPC } from "../shared/ipc";
 import type { AgentDetection, ScreenObservation } from "../shared/agent-screen";
-import type { AgentProviderAdapter, AgentUsageReader } from "./agent-provider";
+import type { AgentFeedReader, AgentProviderAdapter, AgentUsageReader } from "./agent-provider";
 import type { AgentProviderRegistry } from "./agent-provider-registry";
 import type { AgentLifecycleChannel, LifecycleEndpoint } from "./agent-lifecycle-channel";
+import type { AgentFeeds } from "./agent-feed";
 import type { AgentTurns } from "./agent-turns";
 import { AgentModelCatalogue } from "./agent-model-catalogue";
 import { echoOnScreen, questionOnScreen, QUESTION_STOPS, UNKNOWN_MODE } from "./agent-delivery-rules";
@@ -78,6 +79,12 @@ interface Session {
   submittedAtEnter: number;
   usage?: AgentSessionUsage;
   usageReader?: AgentUsageReader;
+  /** Reads the CLI's own record of the conversation into the session's feed, when its adapter can. */
+  feedReader?: AgentFeedReader;
+  /** The feed's entry for the prompt whose Enter wasn't seen taken (see `unconfirmedEnter`). */
+  unconfirmedPrompt?: string;
+  /** The turn waits for the person, and the feed already says so. */
+  waitingNoted: boolean;
 }
 
 // A CLI's spinner alone writes about ten chunks a second. Sending each one to the window, and reading the whole
@@ -126,6 +133,8 @@ export class AgentSessionManager {
     private readonly lifecycleChannel?: Pick<AgentLifecycleChannel, "open">,
     /** Records each session's turns and what they changed. */
     private readonly turns?: AgentTurns,
+    /** Keeps each session's feed: what the person sent, and what the agent said and did. */
+    private readonly feeds?: AgentFeeds,
   ) {}
 
   discover(): AgentProviderInfo[] {
@@ -136,7 +145,7 @@ export class AgentSessionManager {
       const note = provider.note?.();
       const recordAgain = provider.recordAgain?.();
       return { id: provider.id, label: provider.label, source, vendor: provider.vendor, icon: provider.icon, capabilities: provider.capabilities, available, resume: provider.resumePicker !== false,
-        supportsInternalAi: Boolean(provider.oneShot), models: provider.modelArgs ? this.catalogue.modelsFor(provider) : undefined, ...(note ? { note } : {}), ...(recordAgain ? { recordAgain } : {}),
+        supportsInternalAi: Boolean(provider.oneShot), feed: Boolean(provider.feed), models: provider.modelArgs ? this.catalogue.modelsFor(provider) : undefined, ...(note ? { note } : {}), ...(recordAgain ? { recordAgain } : {}),
         reason: available ? undefined : problem ?? (source === "extension" ? `Install ${provider.label}: DimSum can't find its command, ${provider.executable}.`
           : `Install ${provider.label}, or configure its WORKBENCH executable path before starting the app.`) };
     });
@@ -194,12 +203,19 @@ export class AgentSessionManager {
       sequence: 0, interrupted: false, working: false, sending: false, disposed: false, inputWasEdited: false, unconfirmedEnter: false,
       lastOutputAt: Date.now(), settled: false, pendingData: "", createdAt: Date.now(), resized: false, title: "", conversationId,
       status: { lifecycle: "starting", activity: "unknown", canSubmit: false, inputState: "unavailable", reason: "Starting CLI…", rule: "startup", observedAt: Date.now(), completed: 0, started: 0, confirmedDeliveries: 0 },
-      lifecycle, submitted: 0, submittedAtEnter: 0,
+      lifecycle, submitted: 0, submittedAtEnter: 0, waitingNoted: false,
     };
     target.session = session;
     this.sessions.set(session.id, session);
     this.turns?.open(session.id, session.viewId, session.cwd, owner, (turn) => { if (!session.disposed) this.emit(session, { type: "turn", turn }); });
     session.usageReader = session.provider.usage?.watch?.(processInstance.pid, (usage) => this.setUsage(session, usage));
+    if (this.feeds) {
+      const feeds = this.feeds;
+      feeds.open(session.id, (items, dropped) => { if (!session.disposed) this.emit(session, { type: "feed", items, ...(dropped.length ? { dropped } : {}) }); });
+      session.feedReader = session.provider.feed?.watch({ pid: processInstance.pid, cwd: session.cwd, conversationId }, (entries) => { if (!session.disposed) feeds.read(session.id, entries); });
+      // A resumed conversation already has a record: what it holds shows before the first turn.
+      session.feedReader?.check(false);
+    }
     const reported = session.provider.reportedState;
     if (reported) terminal.parser.registerOscHandler(reported.osc, (data) => {
       const state = reported.parse(data);
@@ -230,6 +246,7 @@ export class AgentSessionManager {
       if (session.working) { session.working = false; this.turns?.ended(session.id, "failed"); }
       session.lifecycle?.close();
       session.usageReader?.finish();
+      session.feedReader?.finish();
       session.release();
       session.status = { ...session.status, lifecycle: exitCode === 0 ? "exited" : "failed", activity: "unknown", canSubmit: false, inputState: "unavailable",
         reason: `CLI exited with code ${exitCode}.`, rule: "process.exit", observedAt: Date.now(), exitCode };
@@ -306,6 +323,8 @@ export class AgentSessionManager {
       stage = "enter";
       s.submittedAtEnter = s.submitted;
       s.process.write("\r");
+      // In the feed at once, as the person wrote it; confirmed when the CLI is seen taking it.
+      const entry = this.feeds?.prompted(s.id, request);
       s.pasted = undefined;
       s.inputWasEdited = false;
       s.interrupted = false;
@@ -321,13 +340,14 @@ export class AgentSessionManager {
         // permission); otherwise its input editor emptying, with no question in the way, is.
         const reported = s.submitted > s.submittedAtEnter;
         if (current?.lifecycle === "alive" && (reported || (current.activity !== "waiting-for-input" && current.inputState === "empty"))) {
+          this.feeds?.confirmed(s.id, entry);
           return { outcome: "submitted", stage, message: plan ? "Planning request handed to the CLI in its Plan mode."
             : current.queuedPrompt ? "Prompt queued by the CLI until it can take it." : "Prompt handed to the CLI." };
         }
         if (current?.lifecycle !== "alive" || current.activity === "waiting-for-input") break;
       } while (Date.now() < (current?.activity === "working" ? heldDeadline : submittedDeadline));
       // Out of time, not refused: an editor that empties later still means the CLI took it.
-      if (current?.lifecycle === "alive" && current.activity !== "waiting-for-input") s.unconfirmedEnter = true;
+      if (current?.lifecycle === "alive" && current.activity !== "waiting-for-input") { s.unconfirmedEnter = true; s.unconfirmedPrompt = entry; }
       throw new Error("Enter was delivered, but submission could not be confirmed. Inspect the terminal before retrying.");
     } catch (error) {
       // A failed mode switch stops before the prompt is pasted: nothing was sent, though the CLI's mode may have moved.
@@ -409,8 +429,10 @@ export class AgentSessionManager {
     s.terminal.dispose();
     s.lifecycle?.close();
     s.usageReader?.close();
+    s.feedReader?.close();
     s.release();
     this.turns?.close(id);
+    this.feeds?.close(id);
     if (s.status.lifecycle === "exited" || s.status.lifecycle === "failed") return Promise.resolve();
     const ended = endProcessTree(s.process.pid, () => s.process.kill(), graceMs).finally(() => this.ending.delete(ended));
     this.ending.add(ended);
@@ -430,6 +452,17 @@ export class AgentSessionManager {
     return Promise.allSettled([...this.ending]).then(() => undefined);
   }
   has(id: string, owner: WebContents): boolean { return this.sessions.get(id)?.owner === owner; }
+  /** The session's feed as it stands. Events with a later sequence change it from there. */
+  feed(id: string, owner: WebContents): AgentFeedSnapshot {
+    const s = this.owned(id, owner);
+    return { sequence: s.sequence, items: this.feeds?.list(id) ?? [] };
+  }
+  /** Where the picture a step of the feed read or made is, when that step names one. */
+  feedPicture(id: string, itemId: string, owner: WebContents): string | undefined {
+    const s = this.owned(id, owner);
+    const item = this.feeds?.get(id, itemId);
+    return item?.kind === "step" && item.step.image && item.step.target ? path.resolve(s.cwd, item.step.target) : undefined;
+  }
   turnDiff(turnId: string, file: string, owner: WebContents): Promise<AgentTurnDiff> {
     if (!this.turns) return Promise.reject(new Error("Unknown agent turn."));
     return this.turns.diff(turnId, file, owner);
@@ -581,10 +614,17 @@ export class AgentSessionManager {
     }
     if (s.working) {
       const asked = s.reported?.activity === "waiting-for-input" ? s.reported : undefined;
-      this.turns?.waiting(s.id, detection.activity === "waiting-for-input" ? { kind: asked?.waiting ?? "question", ...(asked?.detail ? { detail: asked.detail } : {}) } : undefined);
-    }
+      const waits = detection.activity === "waiting-for-input";
+      this.turns?.waiting(s.id, waits ? { kind: asked?.waiting ?? "question", ...(asked?.detail ? { detail: asked.detail } : {}) } : undefined);
+      // Once each time the turn stops for the person: afterwards it is the only trace that it did.
+      if (waits && !s.waitingNoted) this.feeds?.note(s.id, `Asked you: ${asked?.detail ?? (asked?.waiting === "permission" ? "permission for a tool" : "a question in the terminal")}`);
+      s.waitingNoted = waits;
+    } else s.waitingNoted = false;
     let confirmedDeliveries = s.status.confirmedDeliveries;
-    if (s.unconfirmedEnter && !s.sending && lifecycle === "alive" && (detection.inputState === "empty" || s.submitted > s.submittedAtEnter)) { s.unconfirmedEnter = false; confirmedDeliveries++; }
+    if (s.unconfirmedEnter && !s.sending && lifecycle === "alive" && (detection.inputState === "empty" || s.submitted > s.submittedAtEnter)) {
+      s.unconfirmedEnter = false; confirmedDeliveries++;
+      this.feeds?.confirmed(s.id, s.unconfirmedPrompt);
+    }
     const next: AgentSessionStatus = { ...detection, lifecycle, completed, started, confirmedDeliveries, observedAt: Date.now() };
     const previous = s.status;
     s.status = next;
@@ -593,6 +633,8 @@ export class AgentSessionManager {
       || Boolean(previous.queuedPrompt) !== Boolean(next.queuedPrompt)) {
       this.emit(s, { type: "status", status: next });
       s.usageReader?.check(next.activity === "working");
+      // A turn that waits for the person is still a turn: its record may grow as soon as they answer.
+      s.feedReader?.check(s.working);
     }
   }
   private setUsage(s: Session, usage: AgentSessionUsage | null): void {
@@ -603,6 +645,9 @@ export class AgentSessionManager {
   /** One message from the CLI's lifecycle channel. */
   private report(s: Session, message: unknown): void {
     if (s.disposed || s.status.lifecycle === "exited" || s.status.lifecycle === "failed") return;
+    // Anything the CLI reports can mean its record grew, and may say where that record is.
+    s.feedReader?.message?.(message);
+    s.feedReader?.check(s.working);
     const usage = s.provider.usage?.parse?.(message);
     if (usage) { this.setUsage(s, usage); return; }
     const report = s.provider.lifecycle?.parse(message);
@@ -661,7 +706,8 @@ export class AgentSessionManager {
     s.pendingData = "";
     this.emit(s, { type: "data", data });
   }
-  private emit(s: Session, event: { type: "data"; data: string } | { type: "status"; status: AgentSessionStatus } | { type: "turn"; turn: AgentTurn } | { type: "usage"; usage: AgentSessionUsage | null }): void {
+  private emit(s: Session, event: { type: "data"; data: string } | { type: "status"; status: AgentSessionStatus } | { type: "turn"; turn: AgentTurn } | { type: "usage"; usage: AgentSessionUsage | null }
+    | { type: "feed"; items: AgentFeedItem[]; dropped?: string[] }): void {
     const payload: AgentSessionEvent = { ...event, sessionId: s.id, sequence: ++s.sequence };
     if (!s.owner.isDestroyed()) s.owner.send(IPC.agentEvent, payload);
   }

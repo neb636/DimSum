@@ -303,6 +303,8 @@ const api: WorkbenchApi = {
       return () => ipcRenderer.removeListener(IPC.agentEvent, wrapped);
     },
     setPriceDownloads: (allowed) => ipcRenderer.invoke(IPC.agentPriceDownloads, { allowed }),
+    feed: (sessionId) => ipcRenderer.invoke(IPC.agentFeed, { sessionId }),
+    feedImage: (sessionId, itemId) => ipcRenderer.invoke(IPC.agentFeedImage, { sessionId, itemId }),
     turnDiff: (turnId, path) => ipcRenderer.invoke(IPC.agentTurnDiff, { turnId, path }),
     revertTurn: (turnId, force) => ipcRenderer.invoke(IPC.agentTurnRevert, { turnId, force }),
   },

@@ -668,8 +668,15 @@ export class GitSourceControlProvider implements SourceControlProvider {
   async checkpointChanges(root: string, from: string, to: string): Promise<CheckpointChange[]> {
     requireCommitId(from); requireCommitId(to);
     // Run in the workspace folder, `--relative` keeps to it and names paths from it.
-    const output = await this.git(root, ["-c", "core.quotePath=false", "diff-tree", "-r", "-z", "--no-renames", "--name-status", "--relative", from, to]);
-    return parseNameStatus(output).map(({ path: file, kind }) => ({ path: file, kind: kind === "added" || kind === "deleted" ? kind : "modified" }));
+    const diff = (format: string) => this.git(root, ["-c", "core.quotePath=false", "diff-tree", "-r", "-z", "--no-renames", format, "--relative", from, to]);
+    // Line counts are worth having, but never worth losing the list of files for.
+    const [output, counts] = await Promise.all([diff("--name-status"), diff("--numstat").catch(() => "")]);
+    // "added<TAB>removed<TAB>path", NUL-terminated; a file that isn't text has "-" for both.
+    const lines = new Map(counts.split("\0").flatMap((entry): [string, { additions: number; deletions: number }][] => {
+      const [added, removed, ...name] = entry.split("\t");
+      return /^\d+$/.test(added ?? "") && /^\d+$/.test(removed ?? "") && name.length ? [[name.join("\t"), { additions: Number(added), deletions: Number(removed) }]] : [];
+    }));
+    return parseNameStatus(output).map(({ path: file, kind }) => ({ path: file, kind: kind === "added" || kind === "deleted" ? kind : "modified", ...lines.get(file) }));
   }
 
   async checkpointFile(root: string, id: string, file: string): Promise<string | null> {

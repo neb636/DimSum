@@ -25,7 +25,7 @@ const entries = async () => (await readFile(log, "utf8")).trim().split("\n").map
 let app;
 const launch = async () => {
   app = await electron.launch({ args: ["."], env: qaEnvironment({
-    WORKBENCH_USER_DATA_DIR: profile, WORKBENCH_COPILOT_PATH: executable, COPILOT_QA_LOG: log,
+    WORKBENCH_USER_DATA_DIR: profile, WORKBENCH_COPILOT_PATH: executable, COPILOT_QA_LOG: log, COPILOT_HOME: join(profile, "copilot-home"),
     WORKBENCH_CODEX_PATH: join(profile, "missing-codex"), WORKBENCH_CLAUDE_PATH: join(profile, "missing-claude"),
   }) });
   const page = await app.firstWindow();
@@ -72,6 +72,15 @@ try {
   await page.waitForFunction(() => window.document.querySelector('textarea[aria-label="Prompt"]')?.value === "");
   await page.getByRole("button", { name: "Interrupt", exact: true }).click();
   await status("Ready");
+  // The Session activity panel has what Copilot's events tell of the session: the prompt once, as it was written
+  // (Copilot's copy of it and the message it added itself are left out), the steps in a line, and what it said.
+  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Session activity" }).click();
+  const feed = page.getByRole("complementary", { name: "Side panels" }).getByRole("list", { name: "Session activity" });
+  await feed.getByText("Copilot fixture reply").waitFor();
+  assert.equal(await feed.locator(".activity-prompt").count(), 1);
+  assert.equal(await feed.locator(".activity-prompt-text p").innerText(), "Reply with OK.\nUse no tools.");
+  assert.equal((await feed.locator(".activity-steps-summary").innerText()).replace(/\s+/g, " "), "Read README.md, edited README.md +2 −1, ran npm test, 1 failed");
+  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
   // A native draft with its cursor on a blank first line still owns the editor.
   await terminalKey("d");
   await page.getByText("A draft is already in the terminal. Send or clear it there first.", { exact: true }).waitFor();

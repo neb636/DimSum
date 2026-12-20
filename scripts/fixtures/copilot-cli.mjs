@@ -1,5 +1,7 @@
 // Terminal frames based on Copilot CLI 1.0.114. The fixture does not launch a model.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { setTimeout } from "node:timers";
 
 const log = (entry) => appendFileSync(process.env.COPILOT_QA_LOG, JSON.stringify(entry) + "\n");
@@ -10,6 +12,12 @@ if (args[0] === "help" && args[1] === "config") {
   process.exit(0);
 }
 log({ type: "launch", args, cwd: process.cwd() });
+// With COPILOT_HOME set (so the person's ~/.copilot is never written), the session keeps its events the way Copilot
+// does: session-state/<id>/events.jsonl, one event for each message and tool call.
+const session = args.find((arg) => /^--(session-id|resume)=/.test(arg))?.split("=")[1];
+const events = process.env.COPILOT_HOME && session ? join(process.env.COPILOT_HOME, "session-state", session, "events.jsonl") : undefined;
+if (events) mkdirSync(join(events, ".."), { recursive: true });
+const event = (type, data) => { if (events) appendFileSync(events, JSON.stringify({ type, data, id: randomUUID(), timestamp: new Date().toISOString(), parentId: null }) + "\n"); };
 
 const write = (text) => process.stdout.write(text);
 const at = (row, column = 1) => `\x1b[${row};${column}H`;
@@ -67,6 +75,15 @@ process.stdin.on("data", (chunk) => {
   }
   if (input === "\r" && editor) {
     log({ type: "prompt", prompt: editor });
+    event("user.message", { content: editor, transformedContent: editor, attachments: [] });
+    event("user.message", { content: "What you remember about this folder", source: "memory" });
+    event("tool.execution_start", { toolCallId: "call-view", toolName: "view", arguments: { path: join(process.cwd(), "README.md") } });
+    event("tool.execution_complete", { toolCallId: "call-view", success: true });
+    event("tool.execution_start", { toolCallId: "call-edit", toolName: "edit", arguments: { path: join(process.cwd(), "README.md"), old_str: "one", new_str: "one\ntwo" } });
+    event("tool.execution_complete", { toolCallId: "call-edit", success: true });
+    event("tool.execution_start", { toolCallId: "call-bash", toolName: "bash", arguments: { command: "npm test", description: "Run the tests" } });
+    event("tool.execution_complete", { toolCallId: "call-bash", success: true, shellExecution: { exitCode: 1 } });
+    event("assistant.message", { content: "Copilot fixture reply", toolRequests: [] });
     const permission = editor.startsWith("Permission fixture");
     editor = "";
     mode = "working";

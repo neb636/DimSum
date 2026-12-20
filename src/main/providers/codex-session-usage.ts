@@ -130,6 +130,44 @@ class RolloutUsage {
   }
 }
 
+/** A session's usage and its feed both ask, often at the same moment: one look serves them. */
+const HELD_FRESH_MS = 1000;
+const looks = new Map<number, { at: number; held: Promise<string[][] | undefined> }>();
+
+/** The rollouts each process below `pid` has open, nearest process first; undefined when that can't be told. */
+export function heldRollouts(pid: number): Promise<string[][] | undefined> {
+  const last = looks.get(pid);
+  if (last && Date.now() - last.at < HELD_FRESH_MS) return last.held;
+  const held = (async () => {
+    // Codex may run below a wrapper. The nearest process with a conversation is the one on screen: what Codex itself
+    // starts (an agent running `codex exec`) is further down.
+    const pids = subtree(await sampleProcesses(), pid, new Set()).map((item) => item.pid);
+    const files = await openFiles(pids);
+    return files && pids.map((item) => (files.get(item) ?? []).filter((file) => /\/rollout-[^/]*\.jsonl$/.test(file)));
+  })();
+  looks.set(pid, { at: Date.now(), held });
+  // Sessions come and go: what was asked about one that is gone doesn't stay.
+  for (const [key, look] of looks) if (Date.now() - look.at > 60_000) looks.delete(key);
+  return held;
+}
+
+/** The id of the conversation these open rollouts are of, if any. */
+export async function heldConversation(held: string[][], known: ReadonlyMap<string, Rollout>): Promise<string | undefined> {
+  // By name: the folder may be reached through a link, which the open file's path has resolved.
+  const byName = new Map([...known].map(([file, rollout]) => [file.slice(file.lastIndexOf("/") + 1), rollout]));
+  for (const files of held) {
+    const roots = files.flatMap((file) => {
+      const rollout = byName.get(file.slice(file.lastIndexOf("/") + 1));
+      return rollout?.id && rollout.id === rollout.sessionId ? [{ id: rollout.id, file }] : [];
+    });
+    if (roots.length < 2) { if (roots.length) return roots[0].id; continue; }
+    // A conversation left a moment ago can still be open beside the new one.
+    const written = await Promise.all(roots.map(async ({ id, file }) => ({ id, at: await stat(file).then((info) => info.mtimeMs, () => 0) })));
+    return written.reduce((latest, item) => item.at > latest.at ? item : latest).id;
+  }
+  return undefined;
+}
+
 /**
  * The usage of the conversation one Codex process runs, from the rollouts (conversation files) Codex keeps. Which one
  * that is comes from the process itself: Codex holds its rollout open, so two sessions in one folder are never mixed up,
@@ -195,15 +233,15 @@ export class CodexUsageReader implements AgentUsageReader {
   }
 
   private async read(): Promise<void> {
-    const held = await this.held();
+    const held = await heldRollouts(this.pid);
     if (this.closed || !held) return;
     let rollouts = await recentCodexRollouts();
-    let conversation = await this.identify(held, rollouts);
+    let conversation = await heldConversation(held, rollouts);
     const names = held.flat().sort().join("\n");
     // Another conversation: it, or its subagents, may be from any day.
     if (names && (conversation ? conversation !== this.conversation : names !== this.unexplained)) {
       rollouts = await codexRollouts();
-      conversation = await this.identify(held, rollouts);
+      conversation = await heldConversation(held, rollouts);
       this.unexplained = conversation ? undefined : names;
     }
     if (this.closed) return;
@@ -240,32 +278,6 @@ export class CodexUsageReader implements AgentUsageReader {
     this.publish();
     // Not waited for: the tokens, and prices a day old, are worth showing meanwhile.
     void this.prices.refresh().then((changed) => { if (changed && this.conversation === conversation) this.publish(); });
-  }
-
-  /** The rollouts each process of the session has open, nearest process first; undefined when that can't be told. */
-  private async held(): Promise<string[][] | undefined> {
-    // Codex may run below a wrapper. The nearest process with a conversation is the one on screen: what Codex itself
-    // starts (an agent running `codex exec`) is further down.
-    const pids = subtree(await sampleProcesses(), this.pid, new Set()).map((item) => item.pid);
-    const files = await openFiles(pids);
-    return files && pids.map((pid) => (files.get(pid) ?? []).filter((file) => /\/rollout-[^/]*\.jsonl$/.test(file)));
-  }
-
-  /** The id of the conversation these open rollouts are of, if any. */
-  private async identify(held: string[][], known: ReadonlyMap<string, Rollout>): Promise<string | undefined> {
-    // By name: the folder may be reached through a link, which the open file's path has resolved.
-    const byName = new Map([...known].map(([file, rollout]) => [file.slice(file.lastIndexOf("/") + 1), rollout]));
-    for (const files of held) {
-      const roots = files.flatMap((file) => {
-        const rollout = byName.get(file.slice(file.lastIndexOf("/") + 1));
-        return rollout?.id && rollout.id === rollout.sessionId ? [{ id: rollout.id, file }] : [];
-      });
-      if (roots.length < 2) { if (roots.length) return roots[0].id; continue; }
-      // A conversation left a moment ago can still be open beside the new one.
-      const written = await Promise.all(roots.map(async ({ id, file }) => ({ id, at: await stat(file).then((info) => info.mtimeMs, () => 0) })));
-      return written.reduce((latest, item) => item.at > latest.at ? item : latest).id;
-    }
-    return undefined;
   }
 
   private publish(): void {

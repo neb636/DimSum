@@ -180,13 +180,16 @@ try {
   assert.match(await sidebar.getByRole("row", { name: /Explain this failure\./ }).innerText(), /Ready/);
   await shot("session");
 
-  // The Session activity panel: the turn and the prompt, and recall of the prompt into the composer.
+  // The Session activity panel, offered now that the CLI has started: the prompt as it was written (not as it was
+  // composed, which "Show as sent" has), and the prompt back in the composer.
   const sidePanels = page.getByRole("complementary", { name: "Side panels" });
   await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Session activity" }).click();
   const timeline = sidePanels.getByRole("list", { name: "Session activity" });
-  await timeline.getByRole("button", { name: /^Prompt Sent .*Explain this failure\./ }).click();
+  assert.equal(await timeline.locator(".activity-prompt-text p").innerText(), "Explain this failure.");
+  await timeline.getByRole("button", { name: "Show as sent" }).click();
+  assert.equal(await timeline.getByLabel("The prompt as it was sent").innerText(), first.prompt);
   await shot("activity-panel");
-  await sidePanels.getByRole("button", { name: "Use as draft" }).click();
+  await timeline.getByRole("button", { name: "Use as draft" }).click();
   assert.equal(await prompt().inputValue(), "Explain this failure.");
   await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
 

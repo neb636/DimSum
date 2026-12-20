@@ -1,5 +1,5 @@
 import type { AgentDetection, ScreenObservation } from "../shared/agent-screen";
-import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentProviderIcon, AgentResume, AgentSessionUsage } from "../shared/models";
+import type { AgentModelChoice, AgentModelSettings, AgentPlanStep, AgentPromptRequest, AgentProviderIcon, AgentResume, AgentSessionUsage, AgentStep } from "../shared/models";
 
 export interface AgentSubmission {
   /** The bracketed paste as separate writes (markers and small pieces of the body). */
@@ -92,6 +92,49 @@ export interface AgentUsage {
   watch?: (pid: number, report: (usage: AgentSessionUsage | null) => void) => AgentUsageReader;
 }
 
+/**
+ * One thing an adapter read in its CLI's own record of the conversation, for the session's feed. `id` is the record's
+ * own, so an entry read again (a step that has since finished) takes the place of the one before. `at`: Unix ms.
+ */
+export type FeedEntry = { id: string; at: number } & (
+  /** What the person sent, however it got there: from the composer or typed in the terminal. `images`: pictures pasted with it. */
+  | { kind: "prompt"; text: string; images?: number }
+  | { kind: "reply"; text: string }
+  | { kind: "step"; step: AgentStep }
+  | { kind: "plan"; steps: AgentPlanStep[] }
+  | { kind: "note"; text: string }
+);
+
+/** The session a feed is read for. */
+export interface FeedSession {
+  /** The process DimSum started. */
+  pid: number;
+  cwd: string;
+  /** The conversation the CLI was launched with, when DimSum could name it or resumed one by id. */
+  conversationId?: string;
+}
+
+/** Reads one session's record until `close`. */
+export interface AgentFeedReader {
+  /** The session's status changed, or its CLI reported something: look again, and keep looking while it works. */
+  check: (working: boolean) => void;
+  /** A message from the session's channel, for a CLI that says there where its record is (Claude Code's hooks). */
+  message?: (payload: unknown) => void;
+  /** The CLI has exited: report what it wrote last, then close. */
+  finish: () => void;
+  close: () => void;
+}
+
+/**
+ * How a session's feed gets more than the prompts sent from the composer: the adapter reads what its CLI keeps about
+ * the conversation on this computer (a transcript, a rollout, a session file) and reports what the person sent and what
+ * the agent said and did. It sends no prompt and spends nothing. A CLI without one still has a feed: its prompts, turns
+ * and the files they changed.
+ */
+export interface AgentFeedSource {
+  watch: (session: FeedSession, report: (entries: FeedEntry[]) => void) => AgentFeedReader;
+}
+
 /** Executable, native UI and key protocol knowledge belongs to an adapter. */
 export interface AgentProviderAdapter {
   id: string;
@@ -159,6 +202,7 @@ export interface AgentProviderAdapter {
   mergeArgs?: (args: string[]) => string[];
   lifecycle?: AgentLifecycle;
   usage?: AgentUsage;
+  feed?: AgentFeedSource;
   detect: (screen: ScreenObservation) => AgentDetection;
   capabilities?: { planning: boolean };
   /** Quiet time a first input prompt must hold before it accepts a submission; some CLIs draw it before startup dialogs. */

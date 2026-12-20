@@ -1,7 +1,7 @@
 import type { ProgramStatus } from "../../shared/program-status";
 import type { ComponentType } from "react";
 import { Registry } from "./registry";
-import type { AgentDeliveryResult, AgentModelSettings, AgentPromptRequest, AgentResume, AgentSessionStatus, AgentSessionSnapshot, AgentSessionUsage, PtySnapshot, AgentTurn } from "../../shared/models";
+import type { AgentDeliveryResult, AgentFeedItem, AgentModelSettings, AgentPromptRequest, AgentResume, AgentSessionStatus, AgentSessionSnapshot, AgentSessionUsage, PtySnapshot, AgentTurn } from "../../shared/models";
 
 export interface SessionCreateContext {
   workspacePath: string;
@@ -46,6 +46,11 @@ export interface AgentSessionController extends SessionController {
   onTurn: (listener: (turn: AgentTurn) => void) => () => void;
   /** Calls `listener` with what the session has used, when its CLI tells, then with each change; null when that starts over. */
   onUsage: (listener: (usage: AgentSessionUsage | null) => void) => () => void;
+  /**
+   * Calls `listener` with the session's feed so far (what the person sent, what the agent said and did), then with the
+   * entries that are new or changed and the ids of those let go. A provider without a feed leaves it out.
+   */
+  onFeed?: (listener: (items: AgentFeedItem[], dropped: string[]) => void) => () => void;
 }
 
 interface SessionProviderBase {

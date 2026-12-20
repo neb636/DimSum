@@ -46,6 +46,12 @@ const settings = (tier) => entry("event_msg", { type: "thread_settings_applied",
 function codex(prompt) {
   if (prompt.includes("NEW")) { if (fd !== undefined) closeSync(fd); fd = undefined; thread = undefined; return; }
   if (fd === undefined) { thread = randomUUID(); fd = rollout(thread, thread, "cli"); }
+  // What Codex records as a turn goes: the person's message, a command it ran, a file it changed, what it said.
+  const item = (value) => entry("event_msg", { type: "item_completed", completed_at_ms: Date.now(), item: { id: randomUUID(), ...value } });
+  writeSync(fd, item({ type: "UserMessage", content: [{ type: "text", text: prompt, text_elements: [] }] })
+    + item({ type: "CommandExecution", command: ["/bin/zsh", "-lc", "rg usage src"], parsed_cmd: [{ type: "search", cmd: "rg usage src", query: "usage", path: "src" }], status: "completed", exit_code: 0 })
+    + item({ type: "FileChange", status: "completed", changes: { [join(process.cwd(), "usage.md")]: { type: "update", unified_diff: "@@ -1 +1,2 @@\n one\n+two\n", move_path: null } } })
+    + item({ type: "AgentMessage", content: [{ type: "Text", text: "Codex fixture reply" }], phase: "final_answer" }));
   const use = /USE (\S+) (\S+) (\d+) (\d+) (\d+)/.exec(prompt);
   if (use) {
     writeSync(fd, settings(use[2]));

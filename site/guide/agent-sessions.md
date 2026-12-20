@@ -59,7 +59,7 @@ An extension can add context to every prompt of a session, such as the tab a lab
 
 ## What a turn changed, and Undo
 
-A turn runs from the agent starting to work on a prompt until it is ready again. When the session's folder is under Git, DimSum snapshots it just before a prompt goes and again when the turn ends, so it knows which files the turn changed. The status strip under the terminal then shows **N files changed**. Click it to see the files (click one to open it), and **Undo turn** to put them back as they were before the turn. The [Session activity](#session-activity) panel has the same for every turn of the session. Files the turn created are deleted, and nothing else in the folder changes.
+A turn runs from the agent starting to work on a prompt until it is ready again. When the session's folder is under Git, DimSum snapshots it just before a prompt goes and again when the turn ends, so it knows which files the turn changed. The status strip under the terminal then shows **N files changed**. Click it to see the files (click one to open it), and **Undo turn** to put them back as they were before the turn. The [Session activity](#session-activity) panel has the same for every turn of the session, with the lines each file gained and lost. Files the turn created are deleted, and nothing else in the folder changes.
 
 If you or someone else edited one of those files after the turn, DimSum asks again before overwriting that edit. Cancel leaves every file as it is.
 
@@ -75,16 +75,30 @@ You can draft while the agent is busy. When you send, DimSum delivers the prompt
 | Not sent | The CLI couldn't take input. Your draft is kept, so send it again when the CLI is ready. |
 | Delivery uncertain | DimSum couldn't confirm the CLI received it. Check the terminal before sending again. |
 
-The [Session activity](#session-activity) panel keeps your recent prompts, and **Use as draft** brings one back into the composer.
+The [Session activity](#session-activity) panel keeps every prompt you sent, and **Use as draft** brings one back into the composer.
 
 ## Session activity
 
-The **Session activity** panel in the right sidebar (the pulse icon) shows what the agent session you are looking at has done. At the top are its status, harness and model, with the number of turns, prompts sent, files changed and the time spent working. Below is a timeline, newest first, of:
+The **Session activity** panel in the right sidebar (the pulse icon) is a digest of the agent session you are looking at: what you asked, what the agent answered, and what it did to get there, without the terminal's noise. It appears once a session's CLI has started in the workspace, and goes when the last one closes.
 
-- **Turns**: when each started, how long it took and how it ended (completed, interrupted, failed, or waiting for you). Expand one to see the tools the agent ran, when its harness reports them, and the files it changed. Click a file to open it, or **Undo turn** to put the files back.
-- **Prompts**: what you sent from the composer and whether it was handed to the CLI. Expand one to see the full prompt as it went, with your persona and instructions, and **Use as draft** to bring it back into the composer. Recall uses your current persona and instructions.
+At the top are the session's status, harness and model. Then:
 
-When you open a file from the panel, it keeps showing that session. If it shows a session that isn't the current tab, **Show session** goes back to it. Turns and prompts are kept until the app closes, and a new session starts its list of turns again.
+- **Now**, while a turn runs: the step under way (the command, the file), how long the turn has run, and the agent's to-do list with how far along it is. When the agent waits for you, it says what for, and the panel's button in the sidebar shows a badge even while another panel is open.
+- **The session in figures**: turns, lines and files changed, time spent working, and the conversation's cost or tokens when the CLI tells.
+- **First prompt**: what the conversation set out to do, kept in view however long it gets.
+
+Below is the conversation, newest prompt first. Each prompt is followed, in order, by:
+
+- **Your prompt**, as you wrote it, with the files you attached. A picture opens in the viewer. A prompt typed in the terminal is marked **Terminal**. **Show as sent** has the whole prompt as it went, with your persona and instructions. **Use as draft** puts the prompt and its files back in the composer, after any draft that is already there. The **⋯** menu copies it.
+- **What the agent said**. Its answer, the last thing it said before the turn ended, stands out from what it said along the way.
+- **What it did**, each run of steps in one line, such as "Ran 3 commands, read r6.jpg, edited tiger.ts +2 −1". Open the line for each step: the command, the file (click to open it), the lines an edit changed, and which steps failed. Pictures the agent looked at or made show as thumbnails.
+- **The turn**: how it ended (completed, interrupted, failed, or waiting for you), how long it took and the files it changed, with lines added and removed. Click a file to open it, or **Undo turn** to put the files back.
+
+**Your prompts** above the conversation leaves only what you sent.
+
+What the agent said and did is read from the CLI's own record of the conversation on your computer (Claude Code's transcript, Codex's rollout, Copilot's session events, OpenCode's messages). Nothing is sent to the model for it and nothing is spent. A CLI added by an extension keeps no record DimSum reads: its sessions show your prompts from the composer, the turns and the files they changed.
+
+When you resume a conversation, what its record already holds shows under **Earlier in this conversation**, with prompts as the CLI received them. When you open a file from the panel, it keeps showing that session. If it shows a session that isn't the current tab, **Show session** goes back to it. The panel's contents are kept until the session closes; a long session keeps its latest entries, and your prompts longest.
 
 ## Checks before sending
 

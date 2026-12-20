@@ -1,5 +1,5 @@
 // Terminal frames based on OpenCode 2.5.0's minimal interface (`opencode mini`). The fixture does not launch a model.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout } from "node:timers";
 
 const log = (entry) => appendFileSync(process.env.OPENCODE_QA_LOG, JSON.stringify(entry) + "\n");
@@ -17,6 +17,20 @@ if (args.join(" ") === "api GET /api/model") {
 // Conversations DimSum lists for a folder, through the same service.
 if (args[0] === "api" && args[1] === "GET" && args[2]?.startsWith("/api/session?")) {
   process.stdout.write(JSON.stringify({ data: [], cursor: { previous: null, next: null } }));
+  process.exit(0);
+}
+// A session's messages, newest first, in the shape the service answers `GET /api/session/<id>/message`: for each
+// prompt this log has, the person's message and an assistant's with a reply and a command it ran.
+if (args[0] === "api" && args[1] === "GET" && /^\/api\/session\/[\w-]+\/message\?/.test(args[2] ?? "")) {
+  const prompts = readFileSync(process.env.OPENCODE_QA_LOG, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((entry) => entry.type === "prompt");
+  const data = prompts.flatMap((entry, index) => [
+    { id: `msg_user_${index}`, type: "user", time: { created: entry.at }, text: entry.prompt },
+    { id: `msg_assistant_${index}`, type: "assistant", time: { created: entry.at + 1 }, content: [
+      { id: `prt_tool_${index}`, type: "tool", name: "shell", time: { created: entry.at + 2 }, state: { status: "completed", input: { command: "ls", description: "List the folder" }, metadata: { exit: 0 } } },
+      { id: `prt_text_${index}`, type: "text", time: { created: entry.at + 3 }, text: `OpenCode fixture reply ${index + 1}` },
+    ] },
+  ]).reverse();
+  process.stdout.write(JSON.stringify({ data, cursor: { previous: null, next: null } }));
   process.exit(0);
 }
 log({ type: "launch", args, cwd: process.cwd() });
@@ -94,7 +108,7 @@ process.stdin.on("data", (chunk) => {
     draw();
   }
   if (input === "\r" && editor) {
-    log({ type: "prompt", prompt: editor, agent });
+    log({ type: "prompt", prompt: editor, agent, at: Date.now() });
     const permission = editor.startsWith("Permission fixture");
     editor = "";
     mode = "working";

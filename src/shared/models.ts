@@ -252,6 +252,8 @@ export interface AgentProviderInfo {
   recordAgain?: string;
   /** Whether the CLI can run built-in AI actions through InternalAiService. */
   supportsInternalAi: boolean;
+  /** Its adapter reads the CLI's own record of a conversation, so a session's feed has the agent's replies and steps too. */
+  feed: boolean;
   capabilities?: { planning: boolean };
   /** Models offered for new conversations; absent when the adapter takes no model setting. */
   models?: AgentModelChoice[];
@@ -260,6 +262,11 @@ export interface AgentProviderInfo {
 export interface AgentPromptRequest {
   prompt: string;
   intent: "default" | "plan";
+  /**
+   * What the person wrote and attached, for the session's feed: `prompt` is that plus what the composer added (a
+   * persona, instructions, context). Shown only; nothing is read from the paths it names.
+   */
+  written?: { text: string; attachments?: PromptAttachment[] };
 }
 
 export interface AgentDeliveryResult {
@@ -597,6 +604,8 @@ export type AgentSessionEvent = { sessionId: string; sequence: number } & (
   | { type: "status"; status: AgentSessionStatus }
   | { type: "data"; data: string }
   | { type: "turn"; turn: AgentTurn }
+  /** Entries of the session's feed that are new or changed (by id), and the ids of those let go to keep it bounded. */
+  | { type: "feed"; items: AgentFeedItem[]; dropped?: string[] }
   /** Null: the CLI moved to a conversation nothing is known about yet. */
   | { type: "usage"; usage: AgentSessionUsage | null }
 );
@@ -621,6 +630,9 @@ export interface CheckpointChange {
   /** Relative to the folder. */
   path: string;
   kind: "added" | "modified" | "deleted";
+  /** Lines added and removed between the two snapshots; unset for a file that isn't text. */
+  additions?: number;
+  deletions?: number;
 }
 
 /**
@@ -652,6 +664,64 @@ export interface AgentTurn {
   changedFiles?: CheckpointChange[];
   /** Its changes were put back (Undo). */
   reverted?: boolean;
+}
+
+/** What a step of an agent's work was, as its harness's adapter reads it. How the step is worded and grouped follows from it. */
+export type AgentStepAction = "command" | "read" | "edit" | "create" | "delete" | "search" | "web" | "agent" | "skill" | "tool";
+
+/** One step of an agent's work: a tool it ran, as the CLI's own record of the conversation tells it. */
+export interface AgentStep {
+  action: AgentStepAction;
+  /** The tool's name, as the CLI calls it. */
+  tool: string;
+  /** What it acted on, in a line: the command, the file, the query, the address. */
+  target?: string;
+  /** What the agent said the step is for, when it did. */
+  note?: string;
+  status: "running" | "done" | "failed";
+  /** Lines added and removed, for an edit whose CLI tells. */
+  added?: number;
+  removed?: number;
+  /** `target` is a picture the agent looked at or made, which the feed can show small. */
+  image?: boolean;
+}
+
+/** One item of the to-do list an agent keeps while it works. */
+export interface AgentPlanStep {
+  text: string;
+  status: "pending" | "active" | "done";
+}
+
+/**
+ * One entry of an agent session's feed: what the person sent and what the agent said and did, in the order it
+ * happened. Every harness has the prompts sent from the composer. The rest (prompts typed in the terminal, replies,
+ * steps, the to-do list) comes from the CLI's own record of the conversation, for a harness whose adapter reads it.
+ * An entry can change after it first shows (a step finishes), always under the same id.
+ */
+export type AgentFeedItem = {
+  id: string;
+  at: number;
+  /** From before this session started: the conversation it resumed already held it. */
+  earlier?: boolean;
+} & (
+  /**
+   * `text`: what the person wrote. `composed`: the prompt as it went, when the composer added to it. `images`: how
+   * many pictures were pasted into the terminal with it. `unconfirmed`: Enter went, but the CLI wasn't seen taking it.
+   */
+  | { kind: "prompt"; text: string; origin: "composer" | "terminal"; composed?: string; attachments?: PromptAttachment[]; images?: number; plan?: boolean; unconfirmed?: boolean }
+  /** Something the agent said to the person. */
+  | { kind: "reply"; text: string }
+  | { kind: "step"; step: AgentStep }
+  /** The agent's to-do list as it stood at this point. */
+  | { kind: "plan"; steps: AgentPlanStep[] }
+  /** Something that happened to the conversation itself, such as its context being compacted. */
+  | { kind: "note"; text: string }
+);
+
+/** A session's feed as it stands, and the sequence of the last event it includes. */
+export interface AgentFeedSnapshot {
+  sequence: number;
+  items: AgentFeedItem[];
 }
 
 /** One changed file of a turn, before and after it: null where it didn't exist (or isn't text under 2 MB). */
@@ -858,6 +928,10 @@ export interface WorkbenchApi {
     onEvent: (listener: (event: AgentSessionEvent) => void) => () => void;
     /** Whether the published model prices behind cost estimates may be downloaded (once a day, when one is needed). */
     setPriceDownloads: (allowed: boolean) => Promise<void>;
+    /** The feed of one of this window's sessions as it stands; `onEvent` tells what changes after. */
+    feed: (sessionId: string) => Promise<AgentFeedSnapshot>;
+    /** A small picture, as a data URL, of the image a step of the feed read or made; null when there is nothing to show. */
+    feedImage: (sessionId: string, itemId: string) => Promise<string | null>;
     /** One changed file of a turn of this window's sessions, before and after it. */
     turnDiff: (turnId: string, path: string) => Promise<AgentTurnDiff>;
     /**

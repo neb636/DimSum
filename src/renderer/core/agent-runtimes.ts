@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { AgentModelSettings, AgentSessionStatus, AgentSessionUsage } from "../../shared/models";
 import type { AgentProvider, AgentSessionController, SessionCreateContext } from "./session-provider-registry";
+import { forgetAgentFeed, recordAgentFeed } from "./agent-feeds";
 import { forgetAgentTurns, recordAgentTurn } from "./agent-turns";
 
 export interface AgentRuntime {
@@ -42,7 +43,8 @@ export function startAgentRuntime(viewId: string, provider: AgentProvider, conte
     const offUsage = controller.onUsage((usage) => useAgentRuntimes.setState((state) => ({ sessions: {
       ...state.sessions, [viewId]: { ...state.sessions[viewId], usage: usage ?? undefined },
     } })));
-    offStatus.set(viewId, () => { offState(); offTurns(); offUsage(); });
+    const offFeed = controller.onFeed?.((items, dropped) => recordAgentFeed(viewId, items, dropped));
+    offStatus.set(viewId, () => { offState(); offTurns(); offUsage(); offFeed?.(); });
     return controller;
   }).finally(() => { if (pending.get(viewId) === promise) pending.delete(viewId); });
   pending.set(viewId, promise);
@@ -93,5 +95,6 @@ export function closeAgentRuntime(viewId: string): void {
   offStatus.get(viewId)?.(); offStatus.delete(viewId);
   runtime?.controller.terminate(); runtime?.controller.dispose();
   forgetAgentTurns(viewId);
+  forgetAgentFeed(viewId);
   useAgentRuntimes.setState((state) => { const sessions = { ...state.sessions }; delete sessions[viewId]; return { sessions }; });
 }

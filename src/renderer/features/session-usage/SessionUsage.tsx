@@ -2,18 +2,9 @@ import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria
 import type { WidgetProps } from "@dimsum/sdk";
 import type { AgentSessionUsage } from "../../../shared/models";
 import { useAgentRuntimes } from "../../core/agent-runtimes";
+import { usageSummary } from "./usage-summary";
 
-const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 const whole = new Intl.NumberFormat();
-
-const formatCost = (usd: number) => usd > 0 && usd < 0.01 ? "<$0.01" : `${usd > 0 ? "~" : ""}${dollars.format(usd)}`;
-const totalTokens = (tokens: NonNullable<AgentSessionUsage["tokens"]>) => tokens.input + tokens.cachedInput + tokens.cacheWrite + tokens.output;
-
-function summary({ cost, tokens }: AgentSessionUsage): string | undefined {
-  if (cost) return formatCost(cost.usd);
-  return tokens && `${compact.format(totalTokens(tokens))} tokens`;
-}
 
 function basis({ cost }: AgentSessionUsage, agent: string): string {
   if (!cost) return "Tokens used by this conversation.";
@@ -25,7 +16,7 @@ function basis({ cost }: AgentSessionUsage, agent: string): string {
 export function SessionUsage({ viewId }: WidgetProps) {
   const runtime = useAgentRuntimes((state) => state.sessions[viewId ?? ""]);
   const usage = runtime?.usage;
-  const label = usage && summary(usage);
+  const label = usage && usageSummary(usage);
   if (!usage || !label) return null;
   const { tokens } = usage;
   return <DialogTrigger>

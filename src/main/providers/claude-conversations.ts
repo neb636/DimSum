@@ -13,7 +13,7 @@ const READ_BATCH = 4;
 const cache = new Map<string, { key: string; title?: string }>();
 
 /** Claude Code keeps a folder's transcripts under projects/, named after the folder with every other character as "-". */
-function projectFolder(folder: string): string {
+export function projectFolder(folder: string): string {
   return path.join(claudeConfigDir(), "projects", folder.replace(/[^a-zA-Z0-9]/g, "-"));
 }
 

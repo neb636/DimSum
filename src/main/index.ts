@@ -8,6 +8,7 @@ import { AgentProviderRegistry } from "./agent-provider-registry";
 import { AgentLifecycleChannel } from "./agent-lifecycle-channel";
 import { agentBriefing } from "./agent-briefing";
 import { AgentSessionManager } from "./agent-session-manager";
+import { AgentFeeds } from "./agent-feed";
 import { AgentTurns } from "./agent-turns";
 import { CommitMessages } from "./internal-ai/commit-message";
 import { InternalAiService } from "./internal-ai/internal-ai-service";
@@ -99,7 +100,7 @@ const agentTurns = new AgentTurns({
   restore: (root, from, to, paths, force) => sourceControl.restoreCheckpoint(root, from, to, paths, force),
 });
 const agentSessionManager = new AgentSessionManager(agentProviders, undefined, (viewId) => attachments.folderFor(viewId), agentModels, [aiUsage.launchArgs, agentBriefing(agentProviders)], isWorkspaceTrusted,
-  lifecycleChannel, agentTurns);
+  lifecycleChannel, agentTurns, new AgentFeeds());
 const internalAi = new InternalAiService(agentProviders, () => path.join(app.getPath("userData"), "internal-ai"));
 const resources = new ResourceMonitor([ptyManager, agentSessionManager]);
 const roots = new WorkspaceRoots();
