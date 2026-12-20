@@ -101,9 +101,11 @@ class CopilotFeedReader extends LogFeedReader {
         const name = text(data.toolName) ?? "tool";
         const input = record(data.arguments) ?? {};
         const call = text(data.toolCallId) ?? id;
+        // What a subagent does, its own to-do list included, belongs to the tool call that started it.
+        if (data.parentToolCallId) return;
         // A list updated to nothing is the list cleared, which is said too.
         if (name === "update_todo") { if (typeof input.todos === "string" || Array.isArray(input.todos)) out.push({ id: call, at, kind: "plan", steps: todoSteps(input.todos) }); return; }
-        if (PLUMBING.has(name) || data.parentToolCallId) return;
+        if (PLUMBING.has(name)) return;
         const step = toolStep(name, input);
         if (!step) return;
         const started: StepEntry = { id: call, at, kind: "step", step };

@@ -77,6 +77,10 @@ process.stdin.on("data", (chunk) => {
     log({ type: "prompt", prompt: editor });
     event("user.message", { content: editor, transformedContent: editor, attachments: [] });
     event("user.message", { content: "What you remember about this folder", source: "memory" });
+    event("tool.execution_start", { toolCallId: "call-todo", toolName: "update_todo", arguments: { todos: "- [x] Read the README\n- [ ] Run the tests" } });
+    // A subagent's own steps and checklist, which are not the session's.
+    event("tool.execution_start", { toolCallId: "call-sub-todo", toolName: "update_todo", parentToolCallId: "call-task", arguments: { todos: "- [ ] A subagent's own step" } });
+    event("tool.execution_start", { toolCallId: "call-sub-bash", toolName: "bash", parentToolCallId: "call-task", arguments: { command: "ls" } });
     event("tool.execution_start", { toolCallId: "call-view", toolName: "view", arguments: { path: join(process.cwd(), "README.md") } });
     event("tool.execution_complete", { toolCallId: "call-view", success: true });
     event("tool.execution_start", { toolCallId: "call-edit", toolName: "edit", arguments: { path: join(process.cwd(), "README.md"), old_str: "one", new_str: "one\ntwo" } });

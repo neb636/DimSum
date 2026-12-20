@@ -80,6 +80,8 @@ try {
   assert.equal(await feed.locator(".activity-prompt").count(), 1);
   assert.equal(await feed.locator(".activity-prompt-text p").innerText(), "Reply with OK.\nUse no tools.");
   assert.equal((await feed.locator(".activity-steps-summary").innerText()).replace(/\s+/g, " "), "Read README.md, edited README.md +2 −1, ran npm test, 1 failed");
+  // The to-do list is the session's own: a subagent's checklist and steps are left out.
+  await feed.getByRole("button", { name: /To-dos\s*1 of 2 done/ }).waitFor();
   await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
   // A native draft with its cursor on a blank first line still owns the editor.
   await terminalKey("d");
