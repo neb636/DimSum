@@ -16,6 +16,7 @@ import { IPC } from "../shared/ipc";
 import {
   agentPromptSchema,
   agentSessionActionSchema,
+  agentFeedImageSchema,
   agentTurnDiffSchema,
   agentTurnRevertSchema,
   agentSessionCreateOptionsSchema,
@@ -63,13 +64,16 @@ import type { CommitMessages } from "./internal-ai/commit-message";
 import { InternalAiProviderError, type InternalAiService } from "./internal-ai/internal-ai-service";
 import { generateSessionTitle } from "./internal-ai/session-title";
 import { loadState, saveState, saveStateNow } from "./persistence";
-import type { PromptAttachments } from "./prompt-attachments";
+import { THUMBNAIL_SIDE, type PromptAttachments } from "./prompt-attachments";
 import { PtyManager } from "./pty-manager";
 import type { ResourceMonitor } from "./resource-monitor";
 import type { SourceControlService } from "./source-control/source-control-provider";
 import type { ReviewService } from "./review/review-service";
-import type { WorkspaceFiles, WorkspaceRoots } from "./workspace-files";
+import { imageType, type WorkspaceFiles, type WorkspaceRoots } from "./workspace-files";
 import type { FilePreviews } from "./file-previews";
+
+/** A picture this large isn't read for a thumbnail in a session's feed. */
+const FEED_PICTURE_LIMIT = 25 * 1024 * 1024;
 
 export interface WorkspaceServices {
   roots: WorkspaceRoots;
@@ -565,7 +569,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   });
   handle(IPC.agentSendPrompt, (event, input: unknown) => {
     const parsed = agentPromptSchema.parse(input);
-    return agentSessionManager.sendPrompt(parsed.sessionId, { prompt: parsed.prompt, intent: parsed.intent }, event.sender);
+    return agentSessionManager.sendPrompt(parsed.sessionId, { prompt: parsed.prompt, intent: parsed.intent, written: parsed.written }, event.sender);
   });
   handle(IPC.agentGenerateTitle, async (_event, input) => {
     const { draft, providerId, fallbackProviderId } = generateSessionTitleSchema.parse(input);
@@ -580,6 +584,16 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   });
   listen(IPC.agentTerminate, (event, input: unknown) => {
     void agentSessionManager.terminate(agentSessionActionSchema.parse(input).sessionId, event.sender);
+  });
+  handle(IPC.agentFeed, (event, input: unknown) => agentSessionManager.feed(agentSessionActionSchema.parse(input).sessionId, event.sender));
+  handle(IPC.agentFeedImage, async (event, input: unknown) => {
+    const { sessionId, itemId } = agentFeedImageSchema.parse(input);
+    // Only a picture one of this window's sessions looked at or made, as its feed names it: never a path from the window.
+    const file = agentSessionManager.feedPicture(sessionId, itemId, event.sender);
+    if (!file || !imageType(file)) return null;
+    const info = await fs.stat(file).catch(() => undefined);
+    if (!info?.isFile() || info.size > FEED_PICTURE_LIMIT) return null;
+    return imagePreview(await fs.readFile(file).catch(() => Buffer.alloc(0)), THUMBNAIL_SIDE);
   });
   handle(IPC.agentTurnDiff, (event, input: unknown) => {
     const { turnId, path: file } = agentTurnDiffSchema.parse(input);

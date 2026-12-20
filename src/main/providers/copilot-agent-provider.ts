@@ -2,6 +2,7 @@ import type { AgentModelListing, AgentProviderAdapter, AgentSubmission } from ".
 import type { AgentDetection, ScreenObservation } from "../../shared/agent-screen";
 import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume } from "../../shared/models";
 import { pasteChunks } from "./cli-screen";
+import { copilotFeed } from "./copilot-feed";
 
 const divider = /^─{3,}$/;
 const idleFooter = /(?:^|·)\s*(?:Interactive|Plan|Autopilot)\s*·/;
@@ -75,6 +76,7 @@ export class CopilotAgentProvider implements AgentProviderAdapter {
   readonly interrupt = "\x03";
   readonly startupSettleMs = 1000;
   readonly detect = detectCopilotScreen;
+  readonly feed = copilotFeed;
   // Copilot's model list changes with its releases: this only stands in until `listModels` has answered.
   readonly models: AgentModelChoice[] = [AUTO, ...["claude-sonnet-5.5", "claude-opus-5.5", "gpt-6.2-sol", "gpt-6-luna"]
     .map(model)];

@@ -20,9 +20,12 @@ interface OpenCodeSession {
 }
 interface Session { id: string; title?: string; at: number; directory: string; used: boolean }
 
+/** OpenCode's session ids start with `ses`; DimSum's conversation ids are UUIDs, so both directions use this one form. */
+export const openCodeSessionId = (id: string) => (id.startsWith("ses") ? id : `ses_${id.replaceAll("-", "")}`);
+
 /**
- * DimSum names each OpenCode session it starts after its own conversation id (see the adapter's `sessionId`): that id
- * is the one its views keep, so a listed session made that way is reported under it.
+ * DimSum names each OpenCode session it starts after its own conversation id (`openCodeSessionId`): that id is the one
+ * its views keep, so a listed session made that way is reported under it.
  */
 const conversationId = (id: string) => /^ses_[0-9a-f]{32}$/.test(id)
   ? id.slice(4).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5") : id;

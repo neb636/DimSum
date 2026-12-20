@@ -25,7 +25,7 @@ import { instructionsMenu } from "../features/instructions/instructions-menu";
 import { startRepoInstructions } from "../features/instructions/repo-instructions";
 import { FileView } from "../features/files/FileView";
 import { FilesPanel } from "../features/files/FilesPanel";
-import { ActivityPanel } from "../features/agent/ActivityPanel";
+import { offerActivityPanel } from "../features/agent/activity-panel";
 import { registerFileCommands } from "../features/files/file-commands";
 import { CommitFileView } from "../features/source-control/CommitFileView";
 import { registerSourceControlCommands } from "../features/source-control/source-control-commands";
@@ -48,7 +48,7 @@ import { registerWorkbenchCommands } from "./workbench-commands";
 import { PendingKeys } from "../features/palette/CommandPalette";
 import { closeViews, closeWorkspace, registerWorktrees, supportsWorktrees } from "../features/worktrees/worktrees";
 import { defineExtension, guard, maxLength, nativeCommand, secrets, type ExtensionDefinition } from "@dimsum/sdk";
-import { ActivityIcon, BranchIcon, CommitIcon, FileIcon, FilesIcon, TerminalIcon } from "../ui/icons";
+import { BranchIcon, CommitIcon, FileIcon, FilesIcon, TerminalIcon } from "../ui/icons";
 
 
 /** The workbench's own views, panels, menus and commands: an extension like any other, with the same context. */
@@ -122,7 +122,7 @@ const workbench = defineExtension({
 
     ctx.panels.register({ id: "files", label: "Files", icon: FilesIcon, order: 20, component: FilesPanel });
     ctx.panels.register({ id: "source-control", label: "Source control", icon: BranchIcon, order: 30, component: SourceControlPanel, badge: SourceControlBadge });
-    ctx.panels.register({ id: "activity", label: "Session activity", icon: ActivityIcon, order: 35, component: ActivityPanel });
+    offerActivityPanel(ctx);
 
     ctx.promptMenus.register(personaMenu);
     ctx.promptMenus.register(instructionsMenu);

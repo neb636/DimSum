@@ -578,8 +578,8 @@ until it is ready again. Every harness has turns. Claude Code also says which to
 | `ctx.agents.diff(turnId, path)` | One file a finished turn changed: `{ path, before, after }`, each `null` where the file didn't exist (or isn't text under 2 MB). |
 | `ctx.agents.revert(turnId)` | Undo: asks the person in the app's dialog, then puts the files the turn changed back as they were at its start (deleting the ones it created). A file edited since the turn is overwritten only if they agree. Resolves whether anything was put back. |
 
-`changedFiles` (`{ path, kind: "added" | "modified" | "deleted" }`, relative to the session's folder) is known when the
-folder is under Git. The app snapshots the folder just before a prompt goes and again when the turn ends, without
+`changedFiles` (`{ path, kind: "added" | "modified" | "deleted", additions?, deletions? }`, relative to the session's
+folder; the line counts are left out for a file that isn't text) is known when the folder is under Git. The app snapshots the folder just before a prompt goes and again when the turn ends, without
 touching the branch, what is staged or the files (`refs/dimsum/checkpoints/`, the last hundred per checkout). It counts
 every change in that time, whoever made it, and ignored files aren't seen. The events `agent.turn.started`,
 `agent.turn.waiting` and `agent.turn.finished` carry `{ workspaceId, turn }`; `finished` comes once `changedFiles` is known.

@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { AgentProvider } from "../../core/session-provider-registry";
-import type { AgentSessionEvent, AgentSessionStatus, AgentSessionUsage, AgentTurn } from "../../../shared/models";
+import type { AgentFeedItem, AgentSessionEvent, AgentSessionStatus, AgentSessionUsage, AgentTurn } from "../../../shared/models";
 import { onAgentSessionEvent } from "../../core/session-events";
 
 export function cliAgentProvider(id: string, label: string, icon?: ComponentType<{ size?: number }>): AgentProvider {
@@ -20,6 +20,15 @@ export function cliAgentProvider(id: string, label: string, icon?: ComponentType
     let usage: AgentSessionUsage | null = null;
     let usageSequence = 0;
     const usageListeners = new Set<(usage: AgentSessionUsage | null) => void>();
+    // The feed by entry id. Until its snapshot is in, changes heard are kept to apply over it.
+    const feed = new Map<string, AgentFeedItem>();
+    let early: Extract<AgentSessionEvent, { type: "feed" }>[] | undefined = [];
+    const feedListeners = new Set<(items: AgentFeedItem[], dropped: string[]) => void>();
+    const changeFeed = (items: AgentFeedItem[], dropped: string[]) => {
+      for (const id of dropped) feed.delete(id);
+      for (const item of items) feed.set(item.id, item);
+      feedListeners.forEach((listener) => listener(items, dropped));
+    };
     const off = onAgentSessionEvent(sessionId, (event) => {
       if (event.type === "status") {
         statusSequence = event.sequence;
@@ -33,6 +42,8 @@ export function cliAgentProvider(id: string, label: string, icon?: ComponentType
         usageSequence = event.sequence;
         usage = event.usage;
         usageListeners.forEach((listener) => listener(event.usage));
+      } else if (event.type === "feed") {
+        if (early) early.push(event); else changeFeed(event.items, event.dropped ?? []);
       }
     });
     try {
@@ -45,6 +56,12 @@ export function cliAgentProvider(id: string, label: string, icon?: ComponentType
       const newer = (id: string) => (heardAt.get(id) ?? 0) > initial.sequence ? heard.get(id) : undefined;
       for (const turn of initial.turns) turns.set(turn.id, newer(turn.id) ?? turn);
       for (const [id, turn] of heard) if (!turns.has(id)) turns.set(id, turn);
+      // What the feed held before this listened (a resumed conversation's record is read at once), then what was heard since.
+      const snapshot = await window.workbench.agent.feed(sessionId);
+      const later = early!.filter((event) => event.sequence > snapshot.sequence);
+      early = undefined;
+      changeFeed(snapshot.items, []);
+      for (const event of later) changeFeed(event.items, event.dropped ?? []);
     } catch (error) { off(); window.workbench.agent.terminate(sessionId); throw error; }
     return {
       id: sessionId,
@@ -57,6 +74,7 @@ export function cliAgentProvider(id: string, label: string, icon?: ComponentType
       onStatus: (listener) => { listeners.add(listener); if (status) listener(status); return () => { listeners.delete(listener); }; },
       onTurn: (listener) => { turnListeners.add(listener); turns.forEach((turn) => listener(turn)); return () => { turnListeners.delete(listener); }; },
       onUsage: (listener) => { usageListeners.add(listener); if (usage) listener(usage); return () => { usageListeners.delete(listener); }; },
+      onFeed: (listener) => { feedListeners.add(listener); if (feed.size) listener([...feed.values()], []); return () => { feedListeners.delete(listener); }; },
       attach: (onSnapshot, onData, onError) => {
         let active = true;
         let sequence: number | undefined;
@@ -79,7 +97,7 @@ export function cliAgentProvider(id: string, label: string, icon?: ComponentType
         }).catch((error: unknown) => { if (active) onError(String(error)); detach(); });
         return detach;
       },
-      dispose: () => { off(); attachments.forEach((detach) => detach()); listeners.clear(); turnListeners.clear(); usageListeners.clear(); },
+      dispose: () => { off(); attachments.forEach((detach) => detach()); listeners.clear(); turnListeners.clear(); usageListeners.clear(); feedListeners.clear(); },
       terminate: () => window.workbench.agent.terminate(sessionId),
     };
   } };

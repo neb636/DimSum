@@ -2,6 +2,7 @@ import type { AgentModelListing, AgentProviderAdapter, AgentSubmission } from ".
 import type { ScreenObservation } from "../../shared/agent-screen";
 import { claudeConversations, claudeConversationTitles, claudeHasConversations } from "./claude-conversations";
 import { acceptClaudeFolderTrust } from "./claude-config";
+import { claudeFeed } from "./claude-feed";
 import { claudeLifecycle, mergeClaudeSettings } from "./claude-hooks";
 import { claudeSessionUsage } from "./claude-session-usage";
 import { claudeMode, detectCliScreen, pasteChunks } from "./cli-screen";
@@ -57,6 +58,7 @@ export class ClaudeAgentProvider implements AgentProviderAdapter {
   };
   readonly lifecycle = claudeLifecycle;
   readonly usage = claudeSessionUsage;
+  readonly feed = claudeFeed;
   mergeArgs = mergeClaudeSettings;
   detect = detectCliScreen("claude");
   readonly capabilities = { planning: true };

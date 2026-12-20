@@ -2,7 +2,8 @@ import type { AgentModelListing, AgentProviderAdapter, AgentSubmission, ModeSwit
 import type { AgentDetection, ScreenObservation } from "../../shared/agent-screen";
 import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume } from "../../shared/models";
 import { pasteChunks } from "./cli-screen";
-import { openCodeConversations } from "./opencode-conversations";
+import { openCodeConversations, openCodeSessionId as sessionId } from "./opencode-conversations";
+import { openCodeFeed } from "./opencode-feed";
 
 // OpenCode's full-screen interface takes no model at launch; its minimal one (`opencode mini`) takes
 // `--model provider/model#variant`, where the variant is the model's reasoning effort.
@@ -69,9 +70,6 @@ function switchAgent(agent: string): ModeSwitch {
   ] };
 }
 
-/** OpenCode's session ids start with `ses`; DimSum's conversation ids are UUIDs, so both directions use this one form. */
-const sessionId = (id: string) => (id.startsWith("ses") ? id : `ses_${id.replaceAll("-", "")}`);
-
 /**
  * `opencode mini` draws inline: the transcript, then its editor (one `┃` row per line), a blank row and a footer that
  * names the agent and model. While a turn runs the footer starts with a spinner and "esc interrupt".
@@ -120,6 +118,7 @@ export class OpenCodeAgentProvider implements AgentProviderAdapter {
   readonly models: AgentModelChoice[] = [DEFAULT];
   readonly listModels: AgentModelListing = { args: ["api", "GET", "/api/model"], parse: parseOpenCodeModels };
   private readonly saved = openCodeConversations(() => this.executable);
+  readonly feed = openCodeFeed(() => this.executable);
   readonly conversationTitles = this.saved.conversationTitles;
   readonly conversations = this.saved.conversations;
   readonly hasConversations = this.saved.hasConversations;

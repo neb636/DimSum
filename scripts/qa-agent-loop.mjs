@@ -193,7 +193,7 @@ try {
   assert.equal(turn.outcome, "completed");
   assert.equal(turn.root, repo);
   assert.deepEqual(turn.tools, [{ name: "Write", paths: [join(repo, "notes.txt")] }]);
-  assert.deepEqual(turn.changedFiles, [{ path: "made.txt", kind: "added" }, { path: "notes.txt", kind: "modified" }]);
+  assert.deepEqual(turn.changedFiles, [{ path: "made.txt", kind: "added", additions: 1, deletions: 0 }, { path: "notes.txt", kind: "modified", additions: 1, deletions: 0 }]);
   assert.deepEqual(await ext((qa, viewId) => qa.ctx.agents.turns(viewId).map((item) => item.id), agent), [turn.id]);
   await until(async () => /ready · 1 turns/.test(await page.locator(".qa-lab-state").textContent()), "the lab to show the turn");
   assert.equal(git("diff", "--cached", "--name-only").trim(), "", "checkpoints leave what is staged alone");
@@ -211,12 +211,14 @@ try {
   await shot("2-turn-changes");
   await page.keyboard.press("Escape");
 
-  // The Session activity panel shows the embedded session (its view is the active tab): the turn, its tool and files.
+  // The Session activity panel shows the embedded session (its view is the active tab): the prompt as it was written
+  // (the context chip went with it, and isn't part of it), the turn and its files with their line counts.
   await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Session activity" }).click();
   const timeline = page.getByRole("complementary", { name: "Side panels" }).getByRole("list", { name: "Session activity" });
-  await timeline.getByRole("button", { name: /^Turn 1 Completed .*2 files changed$/ }).click();
-  assert.match(await timeline.locator(".activity-tools").filter({ hasText: "Tools" }).innerText(), /Write/);
-  await timeline.getByRole("list", { name: "Files changed in turn 1" }).getByText("notes.txt").waitFor();
+  assert.equal(await timeline.locator(".activity-prompt-text p").innerText(), "EDIT the notes\n\nplease");
+  assert.match(await timeline.locator(".activity-turn-line").innerText(), /Turn 1\s*Completed/);
+  await timeline.getByRole("button", { name: "Turn 1: 2 files changed", exact: true }).click();
+  assert.match((await timeline.getByRole("list", { name: "Files changed in turn 1" }).innerText()).replace(/\s+/g, " "), /Added made\.txt \+1 −0 Changed notes\.txt \+1 −0/);
   await shot("2-activity-panel");
 
   // Undo asks; a file edited since the turn is overwritten only when the person says so.
@@ -239,7 +241,7 @@ try {
   assert.ok(!existsSync(join(repo, "made.txt")), "the file the turn made is deleted");
   assert.equal(git("status", "--porcelain", "--", "notes.txt", "made.txt").trim(), "");
   await embedded().getByRole("button", { name: "Turn 1: 2 files changed, undone" }).waitFor();
-  await timeline.getByRole("button", { name: /^Turn 1 Completed .*2 files changed, undone$/ }).waitFor();
+  await timeline.getByRole("button", { name: "Turn 1: 2 files changed, undone", exact: true }).waitFor();
   await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
   assert.equal(await ext((qa, viewId) => qa.ctx.agents.turns(viewId)[0].reverted, agent), true);
 

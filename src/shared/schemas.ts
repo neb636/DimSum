@@ -312,14 +312,20 @@ export const agentSessionCreateOptionsSchema = z.object({
   settings: z.object({ model: z.string().min(1).max(100), effort: z.string().min(1).max(20).optional() }).optional(),
 });
 
+const promptAttachmentSchema = z.object({
+  id: z.string().min(1).max(100), name: z.string().min(1).max(255), path: z.string().min(1).max(4096), size: z.number().nonnegative(), image: z.boolean(),
+}).strict();
+
 export const agentPromptSchema = z.object({
   sessionId: z.string().min(1),
   prompt: z.string().min(1).max(500_000),
   intent: z.enum(["default", "plan"]),
+  written: z.object({ text: z.string().max(500_000), attachments: z.array(promptAttachmentSchema).max(50).optional() }).strict().optional(),
 });
 
 export const agentSessionActionSchema = z.object({ sessionId: z.string().min(1) });
 
+export const agentFeedImageSchema = z.object({ sessionId: z.string().min(1), itemId: z.string().min(1).max(300) }).strict();
 export const agentTurnDiffSchema = z.object({ turnId: z.string().min(1).max(100), path: z.string().min(1).max(4096) }).strict();
 export const priceDownloadsSchema = z.object({ allowed: z.boolean() }).strict();
 export const agentTurnRevertSchema = z.object({ turnId: z.string().min(1).max(100), force: z.boolean() }).strict();

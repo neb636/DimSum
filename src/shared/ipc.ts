@@ -26,6 +26,8 @@ export const IPC = {
   agentTerminate: "agent:terminate",
   agentEvent: "agent:event",
   agentPriceDownloads: "agent:price-downloads",
+  agentFeed: "agent:feed",
+  agentFeedImage: "agent:feed-image",
   agentTurnDiff: "agent:turn-diff",
   agentTurnRevert: "agent:turn-revert",
   appTextMenu: "app:text-menu",

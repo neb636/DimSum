@@ -9,7 +9,6 @@ import { controlContributions, resolveLayout, savedLayout } from "./prompt-menus
 import { resetSelections, type PromptSelections } from "../../../shared/prompt-options";
 import { sessionTitleDraft } from "../../../shared/session-title";
 import type { AssembledPrompt } from "../../core/prompt-assembler";
-import { createId } from "../../core/id";
 import { errorMessage } from "../../core/errors";
 import { showNotification } from "../../core/notifications";
 import { services } from "../../core/services";
@@ -26,34 +25,27 @@ import { useComposerFocus } from "./send-selection";
 
 export interface ComposerTarget { workspaceId: string; viewId: string; }
 export interface PromptPreview extends AssembledPrompt { intent: AgentPromptRequest["intent"]; }
-export interface PromptHistoryEntry {
-  id: string;
-  createdAt: number;
+/** A prompt on its way out: what the person wrote and attached, and the prompt it makes with what the composer adds. */
+interface Outgoing {
   draft: string;
   attachments: PromptAttachment[];
   preview: PromptPreview;
-  outcome: AgentDeliveryResult["outcome"] | "saved";
-  message: string;
 }
 interface FirstTitle {
   fallback: string;
   draft?: string;
 }
 interface ComposerRuntime {
-  /** The latest prompts, for recall: bounded, so older ones drop out. */
-  history: PromptHistoryEntry[];
-  /** Prompts handed to the CLI (or perhaps handed) since the view opened, including those history no longer keeps. */
-  sent: number;
   sending: boolean;
   launching: boolean;
   /** Files still being stored; the prompt can't go until they are. */
   attaching: number;
   result?: AgentDeliveryResult;
   /** An uncertain delivery whose Enter went: main may still see the CLI take it (`confirmedDeliveries` rises). */
-  unconfirmed?: { entryId: string; revision: number; controller: AgentRuntime["controller"]; confirmedBefore: number; firstTitle?: FirstTitle };
+  unconfirmed?: { prompt: string; revision: number; controller: AgentRuntime["controller"]; confirmedBefore: number; firstTitle?: FirstTitle };
   resumeError?: string;
 }
-const emptyRuntime: ComposerRuntime = { history: [], sent: 0, sending: false, launching: false, attaching: 0 };
+const emptyRuntime: ComposerRuntime = { sending: false, launching: false, attaching: 0 };
 export const useComposerState = create<{ views: Record<string, ComposerRuntime> }>(() => ({ views: {} }));
 export const emptyComposerRuntime = emptyRuntime;
 
@@ -114,20 +106,9 @@ export function composedPrompt(target: ComposerTarget): PromptPreview {
   const state = stateFor(target);
   return { ...services.promptAssembler.assemble(state?.draft ?? "", services.promptContributors.collect(current(target))), intent: state?.intent ?? "default" };
 }
-function entryFor(target: ComposerTarget, outcome: PromptHistoryEntry["outcome"], message: string): PromptHistoryEntry {
+function outgoing(target: ComposerTarget): Outgoing {
   const state = stateFor(target);
-  return { id: createId("prompt"), createdAt: Date.now(), draft: state?.draft ?? "", attachments: [...(state?.attachments ?? [])], preview: composedPrompt(target), outcome, message };
-}
-function remember(viewId: string, entry: PromptHistoryEntry): boolean {
-  const runtime = useComposerState.getState().views[viewId];
-  // Counted even when the prompt is too large to keep for recall.
-  const sent = (runtime?.sent ?? 0) + (entry.outcome === "submitted" || entry.outcome === "uncertain" ? 1 : 0);
-  if (JSON.stringify(entry).length > 2_000_000) { updateRuntime(viewId, { sent }); return false; }
-  const history = [entry, ...(runtime?.history ?? [])].slice(0, 20);
-  // Keep local recall bounded even when prompts contain large pasted logs.
-  while (history.length > 1 && JSON.stringify(history).length > 2_000_000) history.pop();
-  updateRuntime(viewId, { history, sent });
-  return true;
+  return { draft: state?.draft ?? "", attachments: [...(state?.attachments ?? [])], preview: composedPrompt(target) };
 }
 function notSent(viewId: string, message: string): void {
   updateRuntime(viewId, { result: { outcome: "not-sent", stage: "none", message } });
@@ -277,11 +258,8 @@ function confirmLate(target: ComposerTarget): void {
   const pending = composer?.unconfirmed;
   const runtime = useAgentRuntimes.getState().sessions[target.viewId];
   if (!pending || runtime?.controller !== pending.controller || (runtime.status?.confirmedDeliveries ?? 0) <= pending.confirmedBefore) return;
-  const message = "The CLI took the prompt after all.";
-  const history = composer.history.map((item) => item.id === pending.entryId ? { ...item, outcome: "submitted" as const, message } : item);
-  const entry = history.find((item) => item.id === pending.entryId);
-  updateRuntime(target.viewId, { unconfirmed: undefined, history, result: { outcome: "submitted", stage: "enter", message } });
-  if (exists(target)) finishSubmitted(target, pending.controller, pending.revision, entry?.preview.content ?? "", pending.firstTitle);
+  updateRuntime(target.viewId, { unconfirmed: undefined, result: { outcome: "submitted", stage: "enter", message: "The CLI took the prompt after all." } });
+  if (exists(target)) finishSubmitted(target, pending.controller, pending.revision, pending.prompt, pending.firstTitle);
 }
 function confirmLateDeliveries(): void {
   useAgentRuntimes.subscribe((state, previous) => {
@@ -335,16 +313,14 @@ export function registerComposerContributions(): void {
     if (agentView(target).composerCollapsed) patchView(target, { composerCollapsed: false });
     useComposerFocus.setState({ viewId: target.viewId });
   }, undefined, { args: focusArgs });
-  services.commands.register<ComposerTarget & { entryId: string }>("agent.composer.recall", (target) => {
-    const entry = useComposerState.getState().views[target.viewId]?.history.find((item) => item.id === target.entryId);
-    if (!entry || !exists(target)) return;
-    const current = stateFor(target);
-    if ((current?.draft?.trim() || current?.attachments?.length) && !remember(target.viewId, entryFor(target, "saved", "Draft saved before recall."))) {
-      throw new Error("The current draft is too large for recent history. Copy it before replacing it.");
-    }
-    patchComposer(target, {
-      draft: entry.draft, attachments: entry.attachments, intent: entry.preview.intent,
-    });
+  // An earlier prompt, back in the composer. It goes after whatever is there, never over it: a draft in progress isn't
+  // lost to a click. Its files are still stored (they stay as long as the view does).
+  services.commands.register<ComposerTarget & { text: string; attachments?: PromptAttachment[]; plan?: boolean }>("agent.composer.reuse", ({ text, attachments = [], plan, ...target }) => {
+    const state = agentView(target);
+    const draft = state.draft?.replace(/\s+$/, "") ?? "";
+    const held = state.attachments ?? [];
+    const added = attachments.filter((item) => !held.some((other) => other.id === item.id)).slice(0, Math.max(0, MAX_ATTACHMENTS - held.length));
+    patchComposer(target, { draft: draft ? `${draft}\n\n${text}` : text, attachments: [...held, ...added], ...(draft || held.length ? {} : { intent: plan ? "plan" : "default" }) });
   });
   services.commands.register<ComposerTarget>("agent.composer.send", async (sent) => {
     // The first send of a session starting in a new worktree comes from the checkout it just left.
@@ -376,7 +352,7 @@ export function registerComposerContributions(): void {
     }
     const state = stateFor(target);
     if (!state?.draft?.trim()) return;
-    const entry = entryFor(target, "not-sent", "");
+    const entry = outgoing(target);
     const revision = state.composerRevision ?? 0;
     // Before-send guards (built-in and extensions'): one block refuses the send; warnings ask once.
     const findings = services.sendGuards.check({ draft: entry.draft, composed: entry.preview.content, ...target, providerId: runtime.providerId });
@@ -396,11 +372,10 @@ export function registerComposerContributions(): void {
     updateRuntime(target.viewId, { sending: true, result: undefined, unconfirmed: undefined });
     const confirmedBefore = useAgentRuntimes.getState().sessions[target.viewId]?.status?.confirmedDeliveries ?? 0;
     let result: AgentDeliveryResult;
-    try { result = await runtime.controller.sendPrompt({ prompt: entry.preview.content, intent: entry.preview.intent }); }
+    try { result = await runtime.controller.sendPrompt({ prompt: entry.preview.content, intent: entry.preview.intent, written: { text: entry.draft, attachments: entry.attachments } }); }
     catch { result = { outcome: "uncertain", stage: "unknown", message: "Delivery could not be confirmed. Inspect the terminal before retrying." }; }
     if (!exists(target)) return;
-    remember(target.viewId, { ...entry, outcome: result.outcome, message: result.message });
-    const unconfirmed = result.outcome === "uncertain" && result.stage === "enter" ? { entryId: entry.id, revision, controller: runtime.controller, confirmedBefore, firstTitle } : undefined;
+    const unconfirmed = result.outcome === "uncertain" && result.stage === "enter" ? { prompt: entry.preview.content, revision, controller: runtime.controller, confirmedBefore, firstTitle } : undefined;
     updateRuntime(target.viewId, { sending: false, result, unconfirmed });
     if (result.outcome !== "not-sent") markAgentPrompted(target.viewId);
     // The CLI may already have taken it while the result was on its way.

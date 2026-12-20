@@ -57,7 +57,7 @@ The right sidebar has an activity bar that switches between panels:
 
 - **Files**: the workspace's files, search and file operations. See [Files and the editor](/guide/files).
 - **Source control**: changes, commits, branches and history, with a badge showing how many files changed. See [Source control](/guide/source-control).
-- **Session activity**: what the agent session you are looking at has done: its turns, the files each changed, and the prompts sent to it. See [Session activity](/guide/agent-sessions#session-activity).
+- **Session activity**: a digest of the agent session you are looking at: your prompts, what the agent said and did, and what each turn changed. It appears once a session has started in the workspace. See [Session activity](/guide/agent-sessions#session-activity).
 - **Extensions**: built-in, personal and workspace extensions. See [Extensions](/extend/).
 
 ## Status bar
