@@ -21,6 +21,8 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // - Now: the turn under way with its time, and what it waits for, with a badge on the panel's button.
 // - A reload ends the window's sessions: the panel goes with the last one. Resuming the conversation brings back what
 //   its transcript holds, as earlier in the conversation.
+// - A new session opens the side panel on Session activity, even when it was hidden; resuming one leaves the side panel
+//   as it was, and so does a new one once "Show Session activity when a session starts" is off in Settings.
 const directory = await realpath(await mkdtemp(join(tmpdir(), "workbench-activity-qa-")));
 const shots = process.env.QA_SHOTS ?? directory;
 const repo = join(directory, "repo");
@@ -39,9 +41,10 @@ await writeFile(join(fixtures, "claude.json"), JSON.stringify({ status: 401 }));
 await writeFile(join(directory, "workbench-state.json"), JSON.stringify({
   workspaces: [{ id: "qa", name: "Activity QA", path: repo, activeViewId: "agent", views: [
     { id: "agent", workspaceId: "qa", type: "agent", title: "Untitled", state: { providerId: "claude.cli" } },
+    { id: "second", workspaceId: "qa", type: "agent", title: "Second", state: { providerId: "claude.cli" } },
   ] }], activeWorkspaceId: "qa",
-  // The panel that was open last time: until a session starts it isn't there, and another shows.
-  layout: { leftCollapsed: false, rightCollapsed: false, rightPanel: "activity" },
+  // The side panel is hidden: the first session to start shows it, on Session activity.
+  layout: { leftCollapsed: false, rightCollapsed: true, rightPanel: "files" },
 }));
 await writeFile(join(directory, "execution-trust.json"), JSON.stringify([repo]));
 
@@ -85,8 +88,9 @@ try {
     return file;
   };
 
-  // No session has started: the panel isn't offered, and the sidebar shows another.
-  await panels().getByRole("radio", { name: "Files" }).waitFor();
+  // No session has started: the panel isn't offered, and the side panel stays hidden.
+  const showSide = () => page.getByRole("button", { name: "Show side panel" });
+  await showSide().waitFor();
   assert.equal(await panels().getByRole("radio", { name: "Session activity" }).count(), 0);
   await shot("1-before-session");
 
@@ -102,6 +106,9 @@ try {
   await page.locator('.attachment-tile img[alt="mock.png"]').waitFor();
   await send("EDIT the notes\nand make a file");
   await panels().getByRole("radio", { name: "Session activity" }).waitFor();
+  // Starting the session showed the side panel, on Session activity.
+  await showSide().waitFor({ state: "detached" });
+  assert(await panels().getByRole("radio", { name: "Session activity" }).isChecked());
   await pill("Ready");
   await timeline().getByText("Done. I added a line to").waitFor();
 
@@ -209,8 +216,13 @@ try {
 
   // A reload ends the session, and the panel goes with it. The tab resumes its conversation: what the transcript
   // holds is back, as earlier in this conversation (the prompts as the CLI got them), under what happens now.
+  // Another panel is showing when it reloads: resuming the conversation leaves it there.
+  await panels().getByRole("radio", { name: "Files" }).click();
   await page.reload();
   await panels().getByRole("radio", { name: "Session activity" }).waitFor();
+  await pill("Ready");
+  assert(await panels().getByRole("radio", { name: "Files" }).isChecked());
+  await panels().getByRole("radio", { name: "Session activity" }).click();
   await timeline().getByText("Earlier in this conversation").waitFor();
   await timeline().getByText("Fixture reply to: Typed in the terminal").waitFor();
   assert.equal(await bubbles.count(), 4);
@@ -235,6 +247,24 @@ try {
   await pill("Ready");
   await todos.waitFor({ state: "detached" });
   assert.equal(await timeline().locator(".activity-group").first().getByText("To-dos").count(), 0);
+
+  // Turned off in Settings, a new session leaves the hidden side panel hidden.
+  await side().getByRole("button", { name: "Hide side panel" }).click();
+  await showSide().waitFor();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const autoShow = settings.getByRole("switch", { name: /Show Session activity when a session starts/ });
+  assert(await autoShow.isChecked());
+  await autoShow.locator("xpath=ancestor-or-self::label").click();
+  assert(!(await autoShow.isChecked()));
+  await page.keyboard.press("Escape");
+  await settings.waitFor({ state: "detached" });
+  await page.getByRole("tab", { name: "Second", exact: true }).click();
+  await page.getByRole("button", { name: /Select model/ }).click();
+  await page.getByRole("option", { name: "Haiku", exact: true }).click();
+  await send("Second session");
+  await pill("Ready");
+  assert.equal(await showSide().count(), 1);
 
   assert.deepEqual(errors, []);
   console.log(`Session activity QA passed. Screenshots: ${shots}`);

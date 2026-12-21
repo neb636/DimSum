@@ -137,6 +137,8 @@ export interface Preferences {
   automaticallyNameSessions: boolean;
   /** Look up each checkout's pull request and name worktrees after it. */
   showPullRequests: boolean;
+  /** Open the right sidebar on Session activity when a new conversation's CLI starts. */
+  showActivityOnSessionStart: boolean;
   /** Agent harnesses (by provider id) turned off in Settings: left out of the session launcher and the Default CLI. */
   disabledAgentProviders: string[];
   fallbackAgentProviderId?: string;

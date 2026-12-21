@@ -1,6 +1,8 @@
 import type { ExtensionContext, PanelDefinition } from "@dimsum/sdk";
-import { useAgentRuntimes } from "../../core/agent-runtimes";
+import { useAgentRuntimes, type AgentRuntime } from "../../core/agent-runtimes";
 import { services } from "../../core/services";
+import { getPreferences } from "../../state/preferences";
+import { openPanel } from "../explorer/explorer-store";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { ActivityIcon } from "../../ui/icons";
 import { ActivityBadge, ActivityPanel } from "./ActivityPanel";
@@ -23,11 +25,26 @@ export function offerActivityPanel(ctx: ExtensionContext): void {
     for (const workspaceId of wanted) if (!offered.has(workspaceId)) offered.set(workspaceId, services.panels.register(panel, workspaceId));
   };
   sync();
-  const offSessions = useAgentRuntimes.subscribe((state, previous) => { if (state.sessions !== previous.sessions) sync(); });
+  const offSessions = useAgentRuntimes.subscribe((state, previous) => {
+    if (state.sessions === previous.sessions) return;
+    sync();
+    if (startedNewConversation(state.sessions, previous.sessions) && getPreferences().showActivityOnSessionStart) openPanel(panel.id);
+  });
   const offWorkspaces = useWorkbenchStore.subscribe((state, previous) => { if (state.workspaces !== previous.workspaces) sync(); });
   ctx.subscriptions.push({ dispose: () => {
     offSessions(); offWorkspaces();
     for (const withdraw of offered.values()) withdraw();
     offered.clear();
   } });
+}
+
+/**
+ * Whether a new conversation's CLI has just started in the workspace on screen. A resumed conversation (the one the app
+ * reopens at launch among them) has no launch settings and doesn't count, nor does a session in another workspace.
+ */
+function startedNewConversation(sessions: Record<string, AgentRuntime>, previous: Record<string, AgentRuntime>): boolean {
+  const workbench = useWorkbenchStore.getState();
+  const active = workbench.workspaces.find((workspace) => workspace.id === workbench.activeWorkspaceId);
+  return Object.entries(sessions).some(([viewId, runtime]) => !previous[viewId] && runtime.settings !== undefined
+    && Boolean(active?.views.some((view) => view.id === viewId)));
 }

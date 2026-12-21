@@ -205,7 +205,7 @@ try {
   assert.deepEqual(preferences.composer.repositories, {});
   const { composer, ...otherPreferences } = preferences;
   assert.deepEqual(composer.hiddenMenus, []);
-  assert.deepEqual(otherPreferences, { theme: "dark", terminal: { fontFamily: "menlo", fontSize: 15 }, editor: { fontFamily: "system", fontSize: 16, syntaxTheme: "tokyo-night" }, automaticallyNameSessions: true, showPullRequests: true, disabledAgentProviders: [] });
+  assert.deepEqual(otherPreferences, { theme: "dark", terminal: { fontFamily: "menlo", fontSize: 15 }, editor: { fontFamily: "system", fontSize: 16, syntaxTheme: "tokyo-night" }, automaticallyNameSessions: true, showPullRequests: true, showActivityOnSessionStart: true, disabledAgentProviders: [] });
   assert.deepEqual(errors, []);
   await app.close();
 

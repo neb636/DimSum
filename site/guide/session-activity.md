@@ -4,7 +4,7 @@ A CLI's terminal shows everything as it happens and then scrolls it away. DimSum
 
 ## The Session activity panel
 
-Open **Session activity** in the right sidebar (the pulse icon). It is a digest of the agent session on screen, without the terminal's noise. The panel appears once a session's CLI has started in the workspace, and goes when the last one closes.
+Open **Session activity** in the right sidebar (the pulse icon). It is a digest of the agent session on screen, without the terminal's noise. The panel appears once a session's CLI has started in the workspace, and goes when the last one closes. When you start a new session, the right sidebar opens on Session activity, even if it was closed. To keep the sidebar as it is, turn off **Show Session activity when a session starts** in [Settings ▸ General](/configure/settings#general).
 
 ![The Session activity panel beside an agent session, showing a prompt, the agent's answer, its steps and the files the turn changed](/screenshots/session-activity.png)
 
