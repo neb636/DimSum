@@ -255,6 +255,8 @@
 .activity-panel { gap: var(--wb-space-3); }
 .activity-panel .side-panel-header .wb-button { flex: none; }
 .activity-panel > .panel-note { padding: 0 var(--wb-space-2); }
+/* One column that can shrink: a long file name or path is cut short, rather than widening the panel. */
+.activity-timeline, .activity-group, .activity-prompt, .activity-steps, .activity-step-panel, .activity-step-list, .activity-turn, .activity-files { grid-template-columns: minmax(0, 1fr); }
 .activity-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wb-space-2); min-width: 0; margin-top: calc(var(--wb-space-2) * -1); padding: 0 var(--wb-space-2); }
 .activity-status .session-pill { display: inline-flex; align-items: center; gap: var(--wb-space-1-5); }
 .activity-harness { min-width: 0; overflow: hidden; color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
