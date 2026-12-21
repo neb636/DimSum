@@ -16,6 +16,10 @@ DimSum's small switches, in the layers described in `README.md`. Today it holds 
 
 In **Settings → General → Built-in AI**, the person can choose a **Default CLI** and an optional **Fallback CLI** for tasks such as session naming and commit-message generation. The fallback receives the same request once if the default CLI fails. **Automatically name sessions** controls whether DimSum generates a title from a new session's first submitted composer draft. These are profile preferences controlled in the app.
 
+## Session activity on start
+
+When a new agent session's CLI starts in the workspace on screen, DimSum opens the right sidebar on the **Session activity** panel. Resumed conversations don't. The person can turn this off with **Show Session activity when a session starts** in **Settings → General → Agent sessions** (a profile preference, controlled in the app).
+
 ## AI providers
 
 **Settings → AI providers** shows whether each coding harness's CLI is installed (Ready or Not installed) and has a switch per harness. A harness turned off there is left out of the new-session launcher and the Default CLI list; saved conversations still resume in it. This is a profile preference controlled in the app, not a config file.

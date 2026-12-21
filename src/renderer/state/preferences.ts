@@ -8,6 +8,7 @@ export const defaultPreferences: Preferences = {
   composer: { hiddenMenus: [] },
   automaticallyNameSessions: true,
   showPullRequests: true,
+  showActivityOnSessionStart: true,
   disabledAgentProviders: [],
 };
 
@@ -79,6 +80,7 @@ function merged(stored: Preferences | undefined): Preferences {
     composer: { ...defaultPreferences.composer, ...stored?.composer },
     automaticallyNameSessions: stored?.automaticallyNameSessions ?? defaultPreferences.automaticallyNameSessions,
     showPullRequests: stored?.showPullRequests ?? defaultPreferences.showPullRequests,
+    showActivityOnSessionStart: stored?.showActivityOnSessionStart ?? defaultPreferences.showActivityOnSessionStart,
     disabledAgentProviders: stored?.disabledAgentProviders ?? defaultPreferences.disabledAgentProviders,
     fallbackAgentProviderId: stored?.fallbackAgentProviderId,
   };

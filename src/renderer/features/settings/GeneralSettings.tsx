@@ -5,7 +5,7 @@ import { services } from "../../core/services";
 import { useContributions } from "../../core/registry";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { updatePreferences, usePreferences } from "../../state/preferences";
-import { ChevronDownIcon, LockIcon, PullRequestIcon, SparkIcon } from "../../ui/icons";
+import { ActivityIcon, ChevronDownIcon, LockIcon, PullRequestIcon, SparkIcon } from "../../ui/icons";
 import { SettingsCard, SettingsRow } from "./settings-ui";
 import { relistWorkspaceExtensions } from "../../extensions/workspace-extensions";
 import { useDefaultCli } from "./default-cli";
@@ -39,7 +39,7 @@ export function GeneralSettings() {
   useContributions();
   const [storageNotice, setStorageNotice] = useState("");
   const { agents, current } = useDefaultCli();
-  const { automaticallyNameSessions, fallbackAgentProviderId, showPullRequests } = usePreferences();
+  const { automaticallyNameSessions, fallbackAgentProviderId, showActivityOnSessionStart, showPullRequests } = usePreferences();
   const setDefaultAgentProvider = useWorkbenchStore((state) => state.setDefaultAgentProvider);
   // Settings are app-wide; a workspace extension's section shows while its workspace is the active one.
   const activeWorkspaceId = useWorkbenchStore((state) => state.activeWorkspaceId ?? state.workspaces[0]?.id);
@@ -57,6 +57,15 @@ export function GeneralSettings() {
         <span className="settings-row-copy">
           <span className="settings-row-label">Automatically name sessions</span>
           <span className="settings-row-help">Uses text from the first prompt. Built-in AI may use a different CLI from the session harness.</span>
+        </span>
+        <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
+      </Switch>
+    </SettingsCard>
+    <SettingsCard title="Agent sessions" description="What the workbench does around the agent sessions you start." icon={<ActivityIcon size={16} />}>
+      <Switch className="settings-switch-row" isSelected={showActivityOnSessionStart} onChange={(enabled) => updatePreferences({ showActivityOnSessionStart: enabled })}>
+        <span className="settings-row-copy">
+          <span className="settings-row-label">Show Session activity when a session starts</span>
+          <span className="settings-row-help">Opens the right sidebar on Session activity when a new session's CLI starts. Resumed conversations leave the sidebar as it is.</span>
         </span>
         <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
       </Switch>
