@@ -4,6 +4,10 @@ An extension is a TypeScript file that adds to DimSum. You write it in the works
 
 DimSum's own features use the same API, so an extension can do what the built-in panels and menus do.
 
+::: tip New to extensions?
+Start with [Your first extension](/extend/first-extension), a ten-minute walkthrough, or see [Make it yours](/extend/recipes) for complete setups that use tasks, keys and extensions together.
+:::
+
 ## What an extension can add
 
 - **Views**: new tab types in the + menu, such as a level editor or a dashboard.
@@ -55,6 +59,8 @@ On macOS, the system may ask once whether DimSum can use its own key in your key
 
 ## The Extensions panel
 
+![The Extensions panel listing built-in and workspace extensions](/screenshots/extensions-panel.png)
+
 The Extensions panel in the right sidebar lists **Built in**, **Yours everywhere** and the workspace's own extensions. From it you can:
 
 - turn any extension on or off, which is saved in [`settings.json`](/configure/config-files#settingsjson). Your own extensions are turned off in `~/.dimsum/settings.json`, which covers every workspace;
@@ -83,4 +89,6 @@ After every build and activation, DimSum writes `.status.json` into the extensio
 
 ## Asking an agent to write one
 
-Agents can write extensions too. DimSum writes `.dimsum/AGENTS.md` into the workspace and sets `DIMSUM_GUIDE` in every session, so the agent can read the [SDK guide](/extend/sdk). Claude Code and Codex sessions are pointed at it automatically. With other agents, ask them to read the file named in `$DIMSUM_GUIDE` first.
+Agents can write extensions too, and often the quickest way to one is to describe what you want. DimSum writes `.dimsum/AGENTS.md` into the workspace and sets `DIMSUM_GUIDE` in every session, so the agent can read the [SDK guide](/extend/sdk). Claude Code and Codex sessions are [pointed at it](/guide/agent-sessions#what-agents-know-about-dimsum) automatically. With other agents, ask them to read the file named in `$DIMSUM_GUIDE` first.
+
+For example: "Add a workspace extension with a panel that lists the TODO comments in `src/`, and opens the file at the line when I click one." The agent writes it, reads the extension's [status file](#the-status-file) to check it runs, and fixes its own errors.

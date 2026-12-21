@@ -1,35 +1,65 @@
 ---
-title: What is DimSum
+layout: home
+title: DimSum
+titleTemplate: A local workbench for coding agents
+
+hero:
+  name: DimSum
+  text: A workbench for the coding agents you already use
+  tagline: Run Claude Code, Codex, GitHub Copilot CLI and OpenCode in their own terminals, with a prompt composer, an editor, source control, worktrees and your own tools around them. Everything stays on your computer.
+  actions:
+    - theme: brand
+      text: Get started
+      link: /install
+    - theme: alt
+      text: What is DimSum?
+      link: /introduction
+    - theme: alt
+      text: GitHub
+      link: https://github.com/neb636/DimSum
+
+features:
+  - title: The real CLIs
+    details: Each session is the agent's own interactive CLI, with its permissions, approvals and slash commands. DimSum never replaces it or calls a model behind your back.
+    link: /guide/agent-sessions
+    linkText: Agent sessions
+  - title: A composer for prompts
+    details: Draft while the agent works, attach and mark up screenshots, and add personas and team instructions with a click.
+    link: /guide/personas-instructions
+    linkText: Personas and instructions
+  - title: Worktrees for parallel agents
+    details: Give each session its own branch and folder, see which pull request it became, and clean up the ones you no longer need.
+    link: /guide/worktrees
+    linkText: Worktrees
+  - title: See and undo each turn
+    details: Session activity shows what you asked, what the agent said and did, and which files each turn changed, with Undo turn.
+    link: /guide/session-activity
+    linkText: Session activity
+  - title: Tasks without leaking keys
+    details: Declare scripts, dev servers and interactive programs in a JSON file. You approve each command, and agents never see a secret.
+    link: /guide/tasks
+    linkText: Tasks and secrets
+  - title: Extensions that reload as you save
+    details: Add views, panels, file viewers, commands and send checks in TypeScript, or ask an agent to write them for you.
+    link: /extend/
+    linkText: Extensions
 ---
 
-# What is DimSum
+<div class="home-sections">
 
-DimSum is a local workbench for working with coding agents. It runs the agents you already use, such as Claude Code and Codex, in their own native command-line interfaces, and adds a prompt composer, a file editor, source control and room for your own tools around them.
+## Start here
 
-On disk DimSum keeps your own configuration in `~/.dimsum` and a workspace's in `.dimsum/`.
+- [Install DimSum](/install) and [start your first session](/first-session). It takes about five minutes if you already use an agent CLI.
+- Learn [the window](/guide/workbench), [the composer](/guide/agent-sessions#the-composer) and the [command palette](/guide/command-palette).
+- Run several agents at once in [worktrees](/guide/worktrees).
 
-## How it works
+## Share a setup with your team
 
-Each agent session is the real CLI running in a terminal. DimSum doesn't replace the agent's interface or talk to a model on its own. The composer underneath writes your prompt into that terminal, so the CLI keeps its own permissions, slash commands, approvals and menus.
-
-Around the sessions, DimSum gives you:
-
-- **Workspaces**: folders you work in, each with its own sessions, terminals and open files.
-- **A composer**: drafts, attachments, personas and instructions that shape a prompt before it is sent.
-- **Files and source control**: an editor, search, diffs, commits, branches and worktrees.
-- **Commands and keys**: a command palette for everything the app and your extensions can do, and key bindings you can change.
-- **Tasks and programs**: the scripts, development servers and interactive tools a workspace declares, run with your approval and without handing out your keys.
-- **Extensions**: TypeScript files that add views, panels, file viewers, commands, composer menus and checks before a prompt is sent. The app reloads them as you save.
-
-These are building blocks. DimSum comes set up for writing software with coding agents, and you shape it to your own work from there: see [Make it yours](/extend/recipes).
+- Check in [instructions](/guide/personas-instructions#instructions), [tasks](/guide/tasks) and [key bindings](/guide/command-palette#keys) under `.dimsum/`: see [Configuration files](/configure/config-files).
+- [Write an extension](/extend/first-extension), or start from a [recipe](/extend/recipes) for game, data or hardware work.
 
 ## Local first
 
-Everything runs on your computer. Drafts, layout and attachments stay in your profile. DimSum has no account and sends no telemetry. The only network traffic is what the agent CLIs do themselves, plus reading your plan usage for the [usage meter](/guide/ai-usage-resources) and downloading public model prices for [cost estimates](/guide/ai-usage-resources#session-usage).
+DimSum has no account and sends no telemetry. It runs on your computer, uses the accounts your CLIs are already signed in to, and keeps your drafts and layout in your own profile. [What DimSum stores and sends](/reference/privacy).
 
-## Where to start
-
-- [Install DimSum](/install), then [start your first session](/first-session).
-- Learn the [workbench layout](/guide/workbench) and the [composer](/guide/agent-sessions).
-- Share instructions with your team through [configuration files](/configure/config-files).
-- [Write an extension](/extend/) to add your own views and checks, or start from a [recipe](/extend/recipes) for game, data or hardware work.
+</div>

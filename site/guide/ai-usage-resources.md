@@ -1,10 +1,14 @@
 # AI usage and resources
 
+DimSum shows what your agent subscriptions have left, what each session has used, and what DimSum and its processes are running, without sending a prompt.
+
 ## Plan usage
 
 The usage meter in the status bar shows how much of each agent subscription you have used: the current session window (5 hours), the weekly window, and credits where the plan has them. A meter turns to a warning color as you get close to a limit.
 
 Click the meter for details. The popover has **Compact** and **Detailed** views and a **Refresh** button.
+
+![The plan usage popover in its Detailed view](/screenshots/ai-usage.png)
 
 Reading usage doesn't send a prompt and doesn't spend anything.
 
@@ -29,6 +33,8 @@ The prices come from [LiteLLM's public list](https://github.com/BerriAI/litellm)
 ## Resource Manager
 
 The Resource Manager in the status bar opens a window with two tabs:
+
+![The Resource Manager listing running sessions by workspace](/screenshots/resource-manager.png)
 
 - **Sessions** lists the running agent CLIs and terminals, grouped by workspace. Sessions that no longer have an open view are grouped under *No open view*, and **End all** stops them.
 - **Resources** shows how much CPU and memory DimSum and its processes are using. **Refresh** measures again.

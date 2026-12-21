@@ -36,6 +36,7 @@ These are fixed:
 | --- | --- |
 | <kbd>⌘</kbd><kbd>Enter</kbd> | Send the prompt |
 | <kbd>Enter</kbd> | New line |
+| <kbd>⌘</kbd><kbd>V</kbd> | Paste text, or a screenshot as an attachment |
 
 The terminal above the composer is the agent's own CLI, so its shortcuts are the CLI's. To switch the mode, use the composer's **Mode** picker, and DimSum sends the CLI's own key or command for you.
 
@@ -56,10 +57,19 @@ The terminal above the composer is the agent's own CLI, so its shortcuts are the
 | <kbd>⌘</kbd><kbd>Z</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd> | Undo or redo the last file operation |
 | <kbd>Esc</kbd> | Cancel a new name or a rename |
 
+## Picture viewer
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>←</kbd> / <kbd>→</kbd> | Previous or next attachment |
+| <kbd>⌘</kbd><kbd>Z</kbd> | Undo a mark |
+| <kbd>⌫</kbd> | Remove the selected mark |
+| <kbd>Esc</kbd> | Leave an edit, then close the viewer |
+
+Cropping has its own keys: see [Crop](/guide/attachments#crop).
+
 ## Changing a shortcut
 
-Open **Settings ▸ Keyboard shortcuts** (or run **Keyboard Shortcuts** from the command palette). It lists every command with its keys. Select the pencil beside a key and press the new keys, or select **+** to give a command a key it doesn't have. A key can also be a sequence, such as <kbd>⌘</kbd><kbd>K</kbd> then <kbd>⌘</kbd><kbd>B</kbd>.
+The shortcuts under [Everywhere](#everywhere) are commands, so you can change them, and give a key to any other command, in **Settings ▸ Keyboard shortcuts**. A key can be a sequence, such as <kbd>⌘</kbd><kbd>K</kbd> then <kbd>⌘</kbd><kbd>B</kbd>. See [Command palette and keys](/guide/command-palette#keys) and the [`keybindings.json`](/configure/config-files#keybindingsjson) format.
 
-Your changes are saved in `~/.dimsum/keybindings.json`. A workspace can bring keys of its own in `.dimsum/keybindings.json`, which apply once you trust it. See [Command palette and keys](/guide/command-palette#keys) and the [`keybindings.json`](/configure/config-files#keybindingsjson) format.
-
-The shortcuts of the composer, the editor and the Files panel above are fixed.
+The other shortcuts on this page are fixed.

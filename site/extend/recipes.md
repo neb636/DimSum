@@ -128,7 +128,7 @@ The goal: the project's own Python in a tab, data files you can read, and traini
 
 A file viewer turns the project's CSVs into tables, as in [the SDK guide's example](/extend/sdk#file-viewers):
 
-![A CSV file shown as a table by a workspace extension](/file-viewer.png)
+![A CSV file shown as a table by a workspace extension](/screenshots/file-viewer.png)
 
 The viewer gets the one file it shows, with `read`, `write` and `onChange`, so the table follows the file while an agent or a script rewrites it.
 
@@ -166,7 +166,7 @@ The goal: talk to the board, flash it, and look at the design outputs, all from 
 - **Export fabrication files** lists the files it wrote, and an extension can hear `task.finished` to refresh a view of them.
 - A file viewer for the design's exported drawings, or a panel listing the bill of materials, is a short extension. Ask an agent for it and say which files it should read.
 
-![A terminal program asking a question, with its status on the tab](/terminal-program.png)
+![A terminal program asking a question, with its status on the tab](/screenshots/terminal-program.png)
 
 ## Sessions on another machine
 

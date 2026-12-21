@@ -99,3 +99,23 @@
 .VPSidebarItem.is-active > .item .link > .text { color: var(--vp-c-text-1) !important; }
 .VPSidebar .group + .group { border-top: none !important; padding-top: 4px; }
 .VPSidebarItem.level-1 > .items { border-left: 1px solid var(--vp-c-divider); margin-left: 2px; }
+
+/* Screenshots: framed like a window on the page, and opened full size on click. */
+.vp-doc img { border: 1px solid var(--vp-c-divider); border-radius: 10px; box-shadow: 0 12px 32px -16px rgb(0 0 0 / 0.35); cursor: zoom-in; }
+.vp-doc p:has(> img) { margin: 24px 0; }
+.medium-zoom-overlay { z-index: 100; }
+.medium-zoom-image--opened { z-index: 101; border-radius: 8px; cursor: zoom-out; }
+
+/* An image with a light and a dark version shows the one that matches the page. */
+html:not(.dark) .dark-only, html.dark .light-only { display: none; }
+
+/* Home: the hero, the window shot under it, then short sections in the reading column. */
+.VPHero .name { letter-spacing: -0.03em; }
+.VPHero .text { font-weight: 600; letter-spacing: -0.02em; }
+.VPHero .tagline { color: var(--vp-c-text-2); }
+.VPFeature { background: var(--dd-surface) !important; border: 1px solid var(--vp-c-divider) !important; }
+.home-shot { max-width: 1200px; margin: 0 auto 48px; padding: 0 48px; }
+.home-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--vp-c-divider); border-radius: 12px; box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.5); cursor: zoom-in; }
+@media (max-width: 640px) { .home-shot { padding: 0 16px; } }
+.home-sections { max-width: 44rem; margin: 0 auto; padding: 0 24px 64px; }
+.vp-doc .home-sections h2 { margin-top: 2.5rem; }

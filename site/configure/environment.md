@@ -1,6 +1,12 @@
 # Environment variables
 
-Set these before you start DimSum.
+Set these before you start DimSum. Quit DimSum first, then start the app from a terminal with the variables in front:
+
+```sh
+WORKBENCH_CLAUDE_PATH=/opt/tools/claude /Applications/DimSum.app/Contents/MacOS/DimSum
+```
+
+When you run from source, put them in front of `npm run dev` instead.
 
 | Variable | What it does |
 | --- | --- |
@@ -10,6 +16,7 @@ Set these before you start DimSum.
 | `WORKBENCH_OPENCODE_PATH` | Full path to the `opencode` executable. |
 | `WORKBENCH_USER_DATA_DIR` | Use a separate DimSum profile folder, for example to try something out without touching your real workspaces and drafts. |
 | `DIMSUM_HOME` | Use a different folder in place of `~/.dimsum` for your own configuration and extensions. |
+| `DIMSUM_WORKTREES` | Create new [worktrees](/guide/worktrees) in a different folder in place of `~/dimsum/worktrees`. |
 | `CLAUDE_CONFIG_DIR` | Claude Code's own setting. DimSum respects it when reading Claude plan usage. |
 
 ```sh

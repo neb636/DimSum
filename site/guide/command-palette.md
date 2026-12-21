@@ -6,7 +6,7 @@ Everything DimSum can do by name is a **command**: open a terminal, go to a file
 
 Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd>, or choose **View ▸ Command Palette…**. Type a few letters of what you want, then press <kbd>Enter</kbd>. The palette works wherever the keyboard is, a terminal or the editor included.
 
-![The command palette listing commands with their keys](/command-palette.png)
+![The command palette listing commands with their keys](/screenshots/command-palette.png)
 
 - Each row shows the command's group, its name and its key when it has one. An extension's commands are grouped under the extension's name.
 - The search also matches a command's description and other words for it, so `shell` finds **New Terminal**.
@@ -24,14 +24,14 @@ Some of the commands DimSum comes with:
 | **Files: Go to File…**, **Find in Files** | Opens a file by name, or searches file contents. |
 | **Tasks: Run Task…** | Runs a [task or terminal program](/guide/tasks) the workspace declares. |
 | **Workspace: Switch Workspace…**, **Add Workspace…**, **Reveal Folder**, **Copy Path** | Works with workspaces. |
-| **Worktrees: New Worktree…**, **Manage Worktrees…** | Opens the [worktree](/guide/workbench#local-and-worktrees) dialogs. |
+| **Worktrees: New Worktree…**, **Manage Worktrees…** | Opens the [worktree](/guide/worktrees) dialogs. |
 | **Settings: Open Settings**, **Keyboard Shortcuts**, **Open Keyboard Shortcuts File** | Opens Settings, or your `keybindings.json`. |
 
 ## When a command needs more
 
 A command that needs something from you asks for it in the same box: a line of text, or a choice from a list. **Run Task…** asks which task and then for each argument the task declares, with the default first. Press <kbd>Esc</kbd> at any question to stop; nothing runs.
 
-![A question with several choices](/prompt-pick.png)
+![A question with several choices](/screenshots/prompt-pick.png)
 
 In a list you can type to narrow it. When a list lets you choose several, select each one and press **Done** (or <kbd>⌘</kbd><kbd>Enter</kbd>).
 
@@ -41,7 +41,7 @@ Any command in the palette can have a key, or a sequence of keys such as <kbd>�
 
 **Settings ▸ Keyboard shortcuts** lists every command with its keys and where each key comes from:
 
-![Settings ▸ Keyboard shortcuts](/keyboard-shortcuts.png)
+![Settings ▸ Keyboard shortcuts](/screenshots/keyboard-shortcuts.png)
 
 - **Default**: from DimSum or an extension.
 - **Yours**: from your own `~/.dimsum/keybindings.json`, which applies in every workspace.

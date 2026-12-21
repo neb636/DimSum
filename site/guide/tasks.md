@@ -2,6 +2,25 @@
 
 A **task** is a program a workspace declares that DimSum may run for you: a script that records audio, renders a video, or runs the checks. You run one with **Run Task…**, workspace extensions put tasks behind their buttons, and agents can run the ones marked for them; the task runs in its own terminal, with live output and progress, and you can cancel it. Tasks are declared in [`tasks.json`](/configure/config-files#tasksjson); extension authors read [Tasks and secrets](/extend/sdk#tasks-and-secrets) in the SDK guide.
 
+## A first task
+
+Declare tasks in `.dimsum/tasks.json` at the root of the workspace. This one runs the test suite, and lets agents run it too:
+
+```json
+{
+  "version": 1,
+  "tasks": {
+    "test": {
+      "label": "Run tests",
+      "command": ["npm", "test"],
+      "agents": true
+    }
+  }
+}
+```
+
+Save the file and **Run Task…** offers **Run tests**. The first time you run it, DimSum asks you to allow the command (and to [trust the workspace](/guide/trust), if you haven't). The command is a list, never run through a shell, so arguments can't be used to slip in another command. Every field is in [`tasks.json`](/configure/config-files#tasksjson).
+
 ## Running a task
 
 Choose **Tasks: Run Task…** in the [command palette](/guide/command-palette) and pick the task. If it declares arguments, DimSum asks for each one, with the default first. To run a task with one key, bind the key to `tasks.run` with the task's id and arguments in [`keybindings.json`](/configure/config-files#keybindingsjson).
@@ -15,6 +34,8 @@ However a task is started, DimSum checks it first:
 
 These questions are system dialogs. Extensions, pages and agents can't answer them for you.
 
+![A task run in its own tab, with its progress and output](/screenshots/task-run.png)
+
 A run shows in its own tab: the command, a progress bar when the task reports one, its output with colours, and the files it changed. **Cancel** stops it (it gets Ctrl+C first, then everything it started is ended); **Run again** starts it once more with the same arguments; the file button opens its full log. Runs carry on while you switch tabs, close the run's tab, or reload the window, and DimSum shows a notification when one you asked for finishes while you weren't watching. Quitting DimSum stops every run.
 
 Each worktree runs tasks in its own folder, so two worktrees of the same repository can each run one at the same time.
@@ -23,14 +44,14 @@ Each worktree runs tasks in its own folder, so two worktrees of the same reposit
 
 Some programs are for typing into: a REPL, a database shell, a device's serial console, a game engine's command line. Declare one in [`tasks.json`](/configure/config-files#tasksjson) with `"kind": "terminal"` and it opens in a tab of its own, with the keyboard going to the program.
 
-![The new-view menu listing a workspace's terminal program](/terminal-programs-menu.png)
+![The new-view menu listing a workspace's terminal program](/screenshots/terminal-programs-menu.png)
 
 - Open it from the **+** menu, where the workspace's programs are listed under **Programs**, or with **Run Task…**. Extensions can open one too.
 - DimSum asks before a new or changed program opens, as for a task, and it gets the [secrets](#secrets) it lists the same way.
 - **End** stops it. When it exits by itself, the tab stays with what it printed, and **Start again** starts it once more.
 - A program belongs to its tab: closing the tab ends it, after asking. Quitting DimSum ends it too.
 
-![A terminal program asking a question, with its status on the tab](/terminal-program.png)
+![A terminal program asking a question, with its status on the tab](/screenshots/terminal-program.png)
 
 Only you type into a terminal program. Agents can't open one or send it keys, and neither can a page an extension shows. Unlike a plain **Terminal** tab, it runs exactly the declared command, so everyone who works in the repository opens the same tool the same way.
 
@@ -90,6 +111,8 @@ Its output tab (**Show output**) shows its address and **Restart**. If the servi
 ## Secrets
 
 Many scripts need API keys. Rather than keep them in a `.env` file in every worktree, set them once per repository in **Settings ▸ Secrets**:
+
+![Settings ▸ Secrets, listing the secrets the workspace's tasks use and whether each is set](/screenshots/secrets.png)
 
 - The section lists the secret names the workspace's tasks use, whether each is set, and which tasks use it.
 - **Set** (the pencil) opens a masked field. **Add secret** stores one under a name you choose.
