@@ -1,8 +1,12 @@
 # Settings
 
-Open Settings with the button at the bottom of the left sidebar. It fills the window: choose a section in its sidebar, and press **Done** or <kbd>Esc</kbd> to go back. Appearance and composer changes apply at once.
+Open Settings with the button at the bottom of the left sidebar, or press <kbd>⌘</kbd><kbd>,</kbd>. It fills the window: choose a section in its sidebar, and press **Done** or <kbd>Esc</kbd> to go back. Changes apply at once; there is nothing to save.
+
+Settings that a team shares, such as instructions, tasks and key bindings, are also plain JSON files you can edit and check in. See [Configuration files](/configure/config-files).
 
 ## General
+
+![Settings ▸ General](/screenshots/settings-general.png)
 
 The General section groups its settings into **Built-in AI**, **Pull requests**, **Storage and trust**, **AI usage** and **Session usage**.
 
@@ -19,6 +23,8 @@ Extensions can add their own groups to this section.
 
 ## AI providers
 
+![Settings ▸ AI providers, with each harness marked Ready or Not installed](/screenshots/ai-providers.png)
+
 Lists every coding harness DimSum supports (Claude Code, Codex, GitHub Copilot CLI and OpenCode), each marked **Ready** when DimSum found its CLI or **Not installed** with how to fix that.
 
 Turn a harness off with its switch to leave it out of the new-session launcher and the Built-in AI CLI choices. All harnesses are on by default. A saved conversation still resumes in the harness it ran in, even when that harness is turned off.
@@ -26,6 +32,8 @@ Turn a harness off with its switch to leave it out of the new-session launcher a
 **Add a CLI…** connects an agent CLI that isn't in the list, as an extension that one of your agents builds. See [Connect another agent CLI](/extend/agent-cli). Once it is turned on, it is listed here as well, with an **Extension** tag.
 
 ## Appearance
+
+![Settings ▸ Appearance, with the theme, terminal font and syntax theme cards](/screenshots/settings-appearance.png)
 
 - **Theme**: **Light**, **Dark**, or **System**, which follows your Mac's appearance (System Settings ▸ Appearance) and switches when it does. Terminals and the file editor stay dark in every theme.
 - **Terminal**: the font and size of terminals and agent sessions. Open terminals change at once.
@@ -37,13 +45,19 @@ The font lists show the monospace fonts installed on your Mac; **System (SF Mono
 
 Add, edit, run and delete the shell commands and housekeeping tasks the menu bar item runs, even when the window is closed. **Run** starts a command straight away. See [Menu bar and quick commands](/guide/quick-commands).
 
+![Settings ▸ Quick commands](/screenshots/quick-commands.png)
+
 ## Keyboard shortcuts
 
-Every [command](/guide/command-palette) you can run by name, with its keys and where each key comes from: a default, your own file, or the workspace's. Search by command or by key. Select the pencil to record new keys for a command, **+** to add a key, the bin to remove one, and the arrow to put a command's default keys back. **Open keybindings.json** opens your own file in a tab.
+![Settings ▸ Keyboard shortcuts](/screenshots/keyboard-shortcuts.png)
 
-Changes are saved in `~/.dimsum/keybindings.json` and apply in every workspace. A change to a key the workspace's file set is saved in that workspace's `.dimsum/keybindings.local.json`. The section also lists bindings DimSum couldn't use, with the reason. See [Keys](/guide/command-palette#keys) and the [`keybindings.json`](/configure/config-files#keybindingsjson) format.
+Every [command](/guide/command-palette) you can run by name, with its keys and where each key comes from: a default, your own file, or the workspace's. Search by command or by key. Select the pencil to record new keys, **+** to add a key, the bin to remove one, and the arrow to put a command's default keys back. **Open keybindings.json** opens your own file in a tab. The section also lists bindings DimSum couldn't use, with the reason.
+
+Where each change is saved, and what a workspace's keys may do, is in [Command palette and keys](/guide/command-palette#keys).
 
 ## Secrets
+
+![Settings ▸ Secrets](/screenshots/secrets.png)
 
 The secrets the active workspace's [tasks](/guide/tasks) use, for its repository and every worktree of it: whether each is set and which tasks use it. Set or replace one in a masked field, import them from a `.env` file, or delete one. Values are stored encrypted and are never shown again. See [Tasks and secrets](/guide/tasks#secrets).
 
@@ -55,7 +69,7 @@ Choose **Global default** to set up your toolbar for all workspaces. Choose the 
 
 To keep **Open PR** beside the menus, drag it from **Elements** to the end of the preview toolbar or click its plus button. Select **On by default in this layout**. A new conversation starts with the switch on. Click it once to skip the instruction for that conversation. Use **Edit instruction** to review the actual wording, including whether the PR should be a draft.
 
-![The layout editor with Open PR pinned and a sample prompt expanded](/composer-layout.png)
+![The layout editor with Open PR pinned and a sample prompt expanded](/screenshots/composer-layout.png)
 
 - Select **Dropdown menu** to create a group. Drag instructions onto its name, or select an instruction and choose its location. Each instruction appears in one place.
 - Use the grips or arrow buttons to reorder controls. Switch off an item to hide it and exclude its text. Hiding a menu also excludes its contents. Extension menus can move as a unit.
@@ -64,9 +78,13 @@ To keep **Open PR** beside the menus, drag it from **Elements** to the end of th
 
 ### Personas
 
+![Settings ▸ Prompt composer ▸ Personas](/screenshots/personas-settings.png)
+
 Create, edit and delete personas. See [Personas and instructions](/guide/personas-instructions#personas).
 
 ### Instructions
+
+![Settings ▸ Prompt composer ▸ Instructions](/screenshots/instructions-settings.png)
 
 Manage the instructions the composer offers in the current workspace:
 
@@ -83,11 +101,6 @@ Everything that adds to DimSum, in three groups: **Yours, everywhere** (from `~/
 
 **New ▸ Agent CLI** [connects another agent CLI](/extend/agent-cli), like **Add a CLI…** in AI providers. The result is an extension **package**. Its row says where it stands, and **Continue building** opens the session that builds it, with the next prompt written but not sent. The **⋯** menu also shows its folder or removes it.
 
-A package has to pass a review before you can allow it. When it is ready, **Review…** shows who can review it (Claude Code or Codex), how many requests that takes, and every file and recorded screen it sends. **Start review…** asks once more. The requests count towards your plan, or are charged to your account. The review takes minutes, and you can go on working. Afterwards:
-
-- **Passed**: press **Allow…** to turn the package on.
-- **Failed**: this version can't be turned on or reviewed again. Its findings are listed. **Continue building** has the agent read them and fix the cause.
-- **Isn't complete**: some requests gave no usable answer, for example because of a timeout. **Continue review…** asks only for those.
-- **Doesn't count**: DimSum tests every reviewer with a broken copy, and this one didn't notice. Start another.
+A package has to pass a review before you can allow it: **Review…** starts one, and **Allow…** turns on a package that passed. See [Connect another agent CLI](/extend/agent-cli#have-it-reviewed) for what the review sends and what its results mean.
 
 Off here means the extension isn't loaded. That differs from [AI providers](#ai-providers), where off means a harness isn't offered for new sessions.

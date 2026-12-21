@@ -42,20 +42,25 @@ function page(text: string, link: string): DefaultTheme.SidebarItem {
 
 const sidebar: DefaultTheme.SidebarItem[] = [
   { text: "Introduction", items: [
-    page("What is DimSum", "/"),
+    page("What is DimSum", "/introduction"),
     page("Installation", "/install"),
     page("Your first session", "/first-session"),
   ] },
-  { text: "Using DimSum", items: [
+  { text: "Working with agents", items: [
     page("The workbench", "/guide/workbench"),
-    page("Command palette and keys", "/guide/command-palette"),
     page("Agent sessions", "/guide/agent-sessions"),
+    page("Attachments and pictures", "/guide/attachments"),
+    page("Session activity and undo", "/guide/session-activity"),
     page("Personas and instructions", "/guide/personas-instructions"),
+    page("Worktrees", "/guide/worktrees"),
+  ] },
+  { text: "Around the agents", items: [
     page("Files and the editor", "/guide/files"),
     page("Source control", "/guide/source-control"),
+    page("Command palette and keys", "/guide/command-palette"),
+    page("Tasks and secrets", "/guide/tasks"),
     page("AI usage and resources", "/guide/ai-usage-resources"),
     page("Menu bar and quick commands", "/guide/quick-commands"),
-    page("Tasks and secrets", "/guide/tasks"),
     page("Workspace trust", "/guide/trust"),
   ] },
   { text: "Configure", items: [
@@ -71,10 +76,18 @@ const sidebar: DefaultTheme.SidebarItem[] = [
     page("Connect another agent CLI", "/extend/agent-cli"),
   ] },
   { text: "Reference", items: [
-    page("Keyboard shortcuts", "/reference/keyboard-shortcuts"),
     page("Harnesses", "/reference/harnesses"),
+    page("Keyboard shortcuts", "/reference/keyboard-shortcuts"),
+    page("Troubleshooting", "/reference/troubleshooting"),
     page("Data and privacy", "/reference/privacy"),
   ] },
+];
+
+const nav: DefaultTheme.NavItem[] = [
+  { text: "Guide", link: "/introduction", activeMatch: "^/(introduction|install|first-session|guide/)" },
+  { text: "Configure", link: "/configure/settings", activeMatch: "^/configure/" },
+  { text: "Extend", link: "/extend/", activeMatch: "^/extend/" },
+  { text: "Reference", link: "/reference/harnesses", activeMatch: "^/reference/" },
 ];
 
 export default defineConfig({
@@ -85,13 +98,18 @@ export default defineConfig({
   base: "/DimSum/",
   cleanUrls: true,
   lastUpdated: true,
-  head: [["link", { rel: "icon", type: "image/svg+xml", href: "/DimSum/favicon.svg" }]],
+  head: [
+    ["link", { rel: "icon", type: "image/svg+xml", href: "/DimSum/favicon.svg" }],
+    ["meta", { property: "og:title", content: "DimSum" }],
+    ["meta", { property: "og:description", content: "A local workbench that runs coding agents in their own native CLIs." }],
+  ],
   markdown: {
     anchor: { slugify },
     theme: { light: "github-light", dark: "github-dark-dimmed" },
   },
   themeConfig: {
     logo: { src: "/favicon.svg", alt: "" },
+    nav,
     sidebar,
     aside: false,
     outline: false,

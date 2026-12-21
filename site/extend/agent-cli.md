@@ -1,5 +1,9 @@
 # Connect another agent CLI
 
+::: info For people, not just extension authors
+You don't write code for this. One of your agents writes the extension, you record the real CLI with it, and an independent review checks the result before it can run.
+:::
+
 DimSum comes with Claude Code, Codex, GitHub Copilot CLI and OpenCode. You can connect another agent CLI as an extension in `~/.dimsum/extensions/`. You don't write it: one of your agents does, and DimSum checks the result before it can run.
 
 It needs macOS or Linux, the CLI itself, installed and signed in, a harness to build with, and Claude Code or Codex for the review. Recording needs you at the keyboard, and a review takes minutes.
@@ -25,9 +29,16 @@ Most recordings are free. Four send a short prompt with your account: working, i
 
 ## Have it reviewed
 
-When the agent says that a version is ready, press **Review…** beside it in **Settings ▸ Extensions**. Claude Code or Codex then tries to prove it wrong, in seven separate requests without any tools. DimSum shows everything it would send first. See [what the results mean](/configure/settings#extensions).
+When the agent says that a version is ready, press **Review…** beside it in **Settings ▸ Extensions**. Claude Code or Codex then tries to prove it wrong, in seven separate requests without any tools.
 
-If the review fails, press **Continue building**. The next prompt is written into the session that builds the extension, and the agent reads the findings itself. A failed version can't be turned on. The agent makes a new one, which is reviewed from the start.
+Before anything is sent, DimSum shows who can review it, how many requests that takes, and every file and recorded screen it would send. **Start review…** asks once more. The requests count towards your plan, or are charged to your account. The review takes minutes, and you can go on working. Afterwards the package is:
+
+| Result | What to do |
+| --- | --- |
+| **Passed** | Press **Allow…** to turn the package on. |
+| **Failed** | This version can't be turned on or reviewed again. Its findings are listed. Press **Continue building**: the next prompt is written into the session that builds the extension, and the agent reads the findings and fixes the cause. The new version is reviewed from the start. |
+| **Isn't complete** | Some requests gave no usable answer, for example because of a timeout. **Continue review…** asks only for those. |
+| **Doesn't count** | DimSum tests every reviewer with a broken copy, and this one didn't notice. Start another review. |
 
 ## Allow it
 

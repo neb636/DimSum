@@ -4,14 +4,17 @@ DimSum runs on your computer and has no account. It sends no telemetry.
 
 ## Network use
 
-DimSum itself connects to the network for two things:
+DimSum itself connects to the network for these things only:
 
-- To read your [plan usage](/guide/ai-usage-resources), using the credentials the CLI already has.
-- To download a public list of model prices from GitHub, at most once a day, for the [cost estimate of Codex sessions](/guide/ai-usage-resources#session-usage). The request says nothing about you or your sessions, and you can turn it off in Settings.
+| What | Why | Turn it off |
+| --- | --- | --- |
+| Your [plan usage](/guide/ai-usage-resources#plan-usage) | Reads how much of each subscription you have used, with the credentials the CLI already has. | **Settings ▸ General ▸ AI usage** |
+| A public list of model prices, from GitHub | The [cost estimate of Codex sessions](/guide/ai-usage-resources#session-usage). At most once a day, and the request says nothing about you or your sessions. | **Settings ▸ General ▸ Session usage** |
+| Pull requests, through the GitHub CLI (`gh`) | Shows each checkout's [pull request](/guide/source-control#pull-requests). Only when `gh` is installed and signed in. | **Settings ▸ General ▸ Show pull requests** |
 
 Everything else on the network is done by the agent CLIs, under their own settings and terms.
 
-That includes what DimSum asks your CLIs to do for a feature, such as a commit message. One of these sends more than the rest: the [review of an extension package](/configure/settings#extensions) gives Claude Code or Codex the package's files and the recorded screens of its program. DimSum shows you all of it first, and sends it only when you say so.
+That includes what DimSum asks your CLIs to do for a feature, such as a commit message. One of these sends more than the rest: the [review of an extension package](/extend/agent-cli#have-it-reviewed) gives Claude Code or Codex the package's files and the recorded screens of its program. DimSum shows you all of it first, and sends it only when you say so.
 
 A workspace's [services](/guide/tasks#services) (development servers) listen only on your own computer, unless you choose **Share on network** for one. It is then open to every device on your local network until you stop sharing it or it stops.
 
