@@ -20,7 +20,7 @@ The left sidebar lists your workspaces. Each one is a folder, and its agent sess
 | **Setup** | A new session still on its launcher. |
 | **Exited** or **Failed** | The CLI has stopped. |
 
-To collapse or expand a row, select its icon. A collapsed row shows how many sessions it holds, with a dot when one of them has news you haven't seen.
+To collapse or expand a row, select the chevron to the left of its name, or its icon. A collapsed row shows how many sessions it holds, with a dot when one of them has news you haven't seen.
 
 Select **Add workspace** (the **+** at the top of the sidebar) to add a folder. Right-click a workspace to:
 

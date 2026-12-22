@@ -36,13 +36,13 @@ function WorkspaceMeta({ workspace }: { workspace: Workspace }) {
 }
 
 /**
- * A row's icon, which doubles as its expand/collapse button: the chevron shows only while the icon itself is hovered
- * or focused, so the tree spends no width on a separate chevron column and hovering the row keeps its icon.
+ * A row's icon with its expand/collapse chevron on the left: right when collapsed, down when expanded. A row with
+ * nothing under it keeps the chevron's space, so icons line up.
  */
 function TreeToggle({ isExpanded, hasChildItems, name, className, children }: { isExpanded: boolean; hasChildItems: boolean; name: string; className: string; children: ReactNode }) {
-  return <span className={`tree-toggle ${className} ${hasChildItems ? "has-chevron" : ""}`}>
-    <span className="tree-toggle-icon">{children}</span>
-    {hasChildItems && <AriaButton slot="chevron" className={`tree-toggle-chevron ${isExpanded ? "is-expanded" : ""}`} aria-label={isExpanded ? `Collapse ${name}` : `Expand ${name}`}><ChevronRightIcon size={12} /></AriaButton>}
+  return <span className="tree-toggle">
+    <span className={className}>{children}</span>
+    {hasChildItems && <AriaButton slot="chevron" className={`tree-toggle-chevron ${isExpanded ? "is-expanded" : ""}`} aria-label={isExpanded ? `Collapse ${name}` : `Expand ${name}`}><ChevronRightIcon size={15} /></AriaButton>}
   </span>;
 }
 

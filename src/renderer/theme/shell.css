@@ -54,11 +54,13 @@
   font-size: var(--wb-font-size-xs);
   font-weight: 600;
 }
-.workspace-tree { flex: 1; min-height: 0; overflow: auto; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-2); outline: none; }
+.workspace-tree { flex: 1; min-height: 0; overflow: auto; --wb-tree-gutter: 22px; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-2) var(--wb-space-1); outline: none; }
 .workspace-tree [role="row"] { outline: none; }
-.workspace-row:not(:first-child) { margin-top: var(--wb-space-1); }
-/* Every row is one line. A row's icon doubles as its chevron, and each level is indented by about half an icon, so a
-   child's icon starts under its parent's icon's centre... */
+/* Workspaces are set apart by space and a hairline between them, and their names read as headings: bold, over medium
+   checkouts and regular sessions. */
+.workspace-row:not(:first-child) { margin-top: var(--wb-space-3); padding-top: var(--wb-space-3); --wb-tree-divider: color-mix(in srgb, var(--wb-border-subtle) 65%, transparent); background: linear-gradient(var(--wb-tree-divider), var(--wb-tree-divider)) top center / calc(100% - 2 * var(--wb-space-2)) 1px no-repeat; }
+/* Every row is one line. Rows that can hold others keep a gutter for their chevron, and each level is indented by
+   about half an icon, so a child's icon starts under its parent's icon's centre... */
 .workspace-row-content, .checkout-row-content, .session-row-content {
   --wb-tree-indent: 0px;
   display: flex;
@@ -71,8 +73,9 @@
   transition: background-color 100ms;
 }
 .workspace-row-content { min-height: 32px; }
-.workspace-tree [aria-level="2"] > * > :is(.checkout-row-content, .session-row-content) { --wb-tree-indent: 12px; }
-.workspace-tree [aria-level="3"] > * > .session-row-content { --wb-tree-indent: 24px; }
+.workspace-tree [aria-level="2"] > * > .checkout-row-content { --wb-tree-indent: 12px; }
+.workspace-tree [aria-level="2"] > * > .session-row-content { --wb-tree-indent: calc(var(--wb-tree-gutter) + 12px); }
+.workspace-tree [aria-level="3"] > * > .session-row-content { --wb-tree-indent: calc(var(--wb-tree-gutter) + 24px); }
 .workspace-row[data-focus-visible] .workspace-row-content, .session-row[data-focus-visible] .session-row-content, .checkout-row[data-focus-visible] .checkout-row-content { box-shadow: inset 0 0 0 2px var(--wb-focus-ring); }
 .workspace-icon {
   display: grid;
@@ -94,8 +97,10 @@
 .tree-label strong { flex: 0 1 auto; min-width: 0; }
 .tree-label small { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--wb-text-muted); font-size: var(--wb-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .tree-label small:empty { display: none; }
-.workspace-row.is-active .tree-label strong, .checkout-row.is-active .tree-label strong { font-weight: 600; }
-.session-title { flex: 1; min-width: 0; }
+.workspace-row .tree-label strong { font-weight: 600; }
+.checkout-row:not(.is-active) .tree-label strong { color: var(--wb-text-secondary); }
+.session-title { flex: 1; min-width: 0; font-weight: 400; }
+.session-row.is-current .session-title { font-weight: 500; }
 .session-status { flex: none; max-width: 40%; overflow: hidden; color: var(--wb-text-muted); font-size: var(--wb-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .session-row .tone-working + .session-title + .session-status, .session-row .tone-attention + .session-title + .session-status { color: var(--wb-text-secondary); }
 /* A collapsed row's count of the sessions it hides. */
@@ -118,29 +123,25 @@
 .tree-chevron.is-expanded { transform: rotate(90deg); }
 .tree-chevron[data-hovered] { color: var(--wb-text-primary); }
 .tree-chevron-spacer { flex: none; width: 16px; }
-.tree-toggle { position: relative; }
-.tree-toggle-icon { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; transition: opacity 100ms; }
+/* The chevron sits in the gutter, always visible; its button also covers the row's icon, for a comfortable target. */
+.tree-toggle { position: relative; flex: none; padding-left: var(--wb-tree-gutter); }
 .tree-toggle-chevron {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 0 0 1px;
   border: 0;
-  border-radius: inherit;
+  border-radius: var(--wb-radius-xs);
   background: transparent;
   color: var(--wb-text-secondary);
-  opacity: 0;
   outline: none;
-  transition: opacity 100ms;
 }
 .tree-toggle-chevron svg { transition: transform 150ms ease; }
+.tree-toggle-chevron.is-expanded { color: var(--wb-text-muted); }
 .tree-toggle-chevron.is-expanded svg { transform: rotate(90deg); }
-.tree-toggle-chevron[data-hovered] { background: var(--wb-bg-selected); color: var(--wb-text-primary); }
-.tree-toggle-chevron[data-focus-visible] { box-shadow: inset 0 0 0 2px var(--wb-focus-ring); }
-/* ...and shows its chevron only while the toggle itself is hovered or focused, so hovering the row leaves its icon alone. */
-.tree-toggle-chevron:is([data-hovered], [data-focus-visible]) { opacity: 1; }
-.has-chevron:has(> :is([data-hovered], [data-focus-visible])) > .tree-toggle-icon { opacity: 0; }
+.tree-toggle-chevron[data-hovered] { color: var(--wb-text-primary); }
+.tree-toggle-chevron[data-focus-visible] { box-shadow: 0 0 0 2px var(--wb-focus-ring); }
 .row-action {
   display: grid;
   place-items: center;
@@ -158,7 +159,10 @@
 }
 [role="row"][data-hovered] .row-action, [role="row"][data-focus-visible] .row-action, [role="row"]:focus-within .row-action, .row-action[aria-expanded="true"] { opacity: 1; }
 .row-action[data-hovered], .row-action[aria-expanded="true"] { background: var(--wb-bg-selected); color: var(--wb-text-primary); }
-.session-row.is-current .session-row-content { background: var(--wb-bg-selected); }
+.session-row.is-current .session-row-content,
+/* With the current session's row hidden (collapsed) or absent (another kind of view), the closest row above it is marked. */
+.workspace-tree:not(:has(.session-row.is-current)) .checkout-row.is-active .checkout-row-content,
+.workspace-tree:not(:has(.session-row.is-current, .checkout-row.is-active)) .workspace-row.is-active .workspace-row-content { background: var(--wb-bg-selected); }
 .checkout-row.is-active .tree-icon { color: var(--wb-accent); }
 /* The tree's row actions are always visible, so a row looks the same hovered or not. */
 .workspace-tree [role="row"] .row-action { width: var(--wb-control-sm); opacity: 1; }
@@ -507,8 +511,9 @@
 /* Narrow sidebars: keep names readable by dropping counts and tightening the tree's indents. */
 .left-sidebar, .right-sidebar { container-type: inline-size; }
 @container (max-width: 230px) {
-  .workspace-tree [aria-level="2"] > * > :is(.checkout-row-content, .session-row-content) { --wb-tree-indent: 8px; }
-  .workspace-tree [aria-level="3"] > * > .session-row-content { --wb-tree-indent: 16px; }
+  .workspace-tree [aria-level="2"] > * > .checkout-row-content { --wb-tree-indent: 8px; }
+  .workspace-tree [aria-level="2"] > * > .session-row-content { --wb-tree-indent: calc(var(--wb-tree-gutter) + 8px); }
+  .workspace-tree [aria-level="3"] > * > .session-row-content { --wb-tree-indent: calc(var(--wb-tree-gutter) + 16px); }
   .session-status, .tree-label small { display: none; }
   .side-panel-header .wb-icon-button { width: 22px; height: 22px; }
   .panel-list-item small { display: none; }
