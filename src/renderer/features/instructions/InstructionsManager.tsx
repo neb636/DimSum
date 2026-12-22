@@ -21,6 +21,7 @@ import { useShallow } from "zustand/react/shallow";
 import { defaultInstructions, isRepurposedDefault } from "../../../shared/default-instructions";
 import { INSTRUCTION_FILES, LEGACY_REPO_INSTRUCTIONS_PATH, layerInstructions, type InstructionLayer, type LayeredInstruction } from "../../../shared/instruction-layers";
 import { choice, multiSelect, select, textInput, toggle, type PromptOptionChoice, type PromptOptionDefinition } from "../../../shared/prompt-options";
+import { useConfigLayers } from "../../core/config-layers";
 import { createId } from "../../core/id";
 import { services } from "../../core/services";
 import { useWorkbenchStore } from "../../state/workbench-store";
@@ -247,8 +248,10 @@ export function InstructionsManager({ workspaceId: openedIn, close, inspector }:
     // would overwrite that other copy, so the moved one gets a new id instead.
     const sharedIds = new Set(layered.filter((item) => item.layer === "shared").map((item) => item.option.id));
     const taken = moving && (layer === "shared" ? sharedIds.has(edited.id) : current?.layer === "shared" && stored.some((item) => item.option.id === edited.id));
-    // A default rewritten into another instruction gets its own id, unless another instruction's condition refers to it.
-    const repurposed = isRepurposedDefault(edited) && !layered.some((item) => JSON.stringify(item.option.when ?? null).includes(JSON.stringify(edited.id)));
+    // A default rewritten into another instruction gets its own id, unless an instruction's condition refers to it, here
+    // or in any other workspace (their files are all kept loaded).
+    const referenced = () => JSON.stringify([useConfigLayers.getState(), retained]).includes(`"option":${JSON.stringify(edited.id)}`);
+    const repurposed = isRepurposedDefault(edited) && !referenced();
     const newId = taken || repurposed;
     const option = newId ? { ...edited, id: createId("instruction") } : edited;
     const failure = await writeLayer(layer, option, moving ? option.id : edited.id);
