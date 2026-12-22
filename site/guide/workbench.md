@@ -8,7 +8,7 @@ Everything here can also be done from the keyboard. Press <kbd>⇧</kbd><kbd>⌘
 
 ## Workspaces
 
-The left sidebar lists your workspaces, each in its own card. Each one is a folder, and its agent sessions are listed under it, one line each, with a status dot and their status on the right. Hover a session for the full detail.
+The left sidebar lists your workspaces. Each one is a folder, and its agent sessions are listed under it, one line each, with a status dot and their status on the right. Hover a session for the full detail.
 
 | Status | Meaning |
 | --- | --- |

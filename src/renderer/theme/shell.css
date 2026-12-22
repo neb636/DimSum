@@ -54,14 +54,11 @@
   font-size: var(--wb-font-size-xs);
   font-weight: 600;
 }
-.workspace-tree { flex: 1; min-height: 0; overflow: auto; padding: var(--wb-space-1) var(--wb-space-1-5) var(--wb-space-2); outline: none; }
+.workspace-tree { flex: 1; min-height: 0; overflow: auto; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-2); outline: none; }
 .workspace-tree [role="row"] { outline: none; }
-/* Each workspace is its own inset card. The tree's rows are flat siblings, so every row paints its slice of the card:
-   a workspace's row rounds the top, and the last row before the next workspace rounds the bottom. */
-.workspace-tree [role="row"] { padding: 0 var(--wb-space-1); background: var(--wb-bg-group); }
-.workspace-tree .workspace-row { padding-top: var(--wb-space-1); border-radius: var(--wb-radius-lg) var(--wb-radius-lg) 0 0; }
-.workspace-tree .workspace-row:not(:first-child) { margin-top: var(--wb-space-2); }
-.workspace-tree [role="row"]:is(:last-child, :has(+ .workspace-row)) { padding-bottom: var(--wb-space-1); border-bottom-right-radius: var(--wb-radius-lg); border-bottom-left-radius: var(--wb-radius-lg); }
+/* Workspaces are set apart by space and a hairline between them, and their names read as headings: bold, over medium
+   checkouts and regular sessions. */
+.workspace-row:not(:first-child) { margin-top: var(--wb-space-3); padding-top: var(--wb-space-3); background: linear-gradient(var(--wb-border), var(--wb-border)) top center / calc(100% - 2 * var(--wb-space-2)) 1px no-repeat; }
 /* Every row is one line. A row's icon doubles as its chevron, and each level is indented by about half an icon, so a
    child's icon starts under its parent's icon's centre... */
 .workspace-row-content, .checkout-row-content, .session-row-content {
@@ -90,7 +87,6 @@
   color: var(--wb-text-secondary);
   box-shadow: var(--wb-shadow-inset);
 }
-.workspace-row:not(.is-active) .workspace-icon { background: var(--wb-bg-raised); box-shadow: var(--wb-shadow-thumb); }
 .workspace-icon img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .workspace-row.is-active .workspace-icon { background: var(--wb-accent-soft); color: var(--wb-accent); box-shadow: none; }
 /* ...and a session's status dot sits under its parent's icon, its title under its parent's name. */
@@ -100,8 +96,10 @@
 .tree-label strong { flex: 0 1 auto; min-width: 0; }
 .tree-label small { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--wb-text-muted); font-size: var(--wb-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .tree-label small:empty { display: none; }
-.workspace-row.is-active .tree-label strong, .checkout-row.is-active .tree-label strong { font-weight: 600; }
-.session-title { flex: 1; min-width: 0; }
+.workspace-row .tree-label strong { font-weight: 600; }
+.checkout-row:not(.is-active) .tree-label strong { color: var(--wb-text-secondary); }
+.session-title { flex: 1; min-width: 0; font-weight: 400; }
+.session-row.is-current .session-title { font-weight: 500; }
 .session-status { flex: none; max-width: 40%; overflow: hidden; color: var(--wb-text-muted); font-size: var(--wb-font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 .session-row .tone-working + .session-title + .session-status, .session-row .tone-attention + .session-title + .session-status { color: var(--wb-text-secondary); }
 /* A collapsed row's count of the sessions it hides. */
@@ -164,7 +162,10 @@
 }
 [role="row"][data-hovered] .row-action, [role="row"][data-focus-visible] .row-action, [role="row"]:focus-within .row-action, .row-action[aria-expanded="true"] { opacity: 1; }
 .row-action[data-hovered], .row-action[aria-expanded="true"] { background: var(--wb-bg-selected); color: var(--wb-text-primary); }
-.session-row.is-current .session-row-content { background: var(--wb-bg-selected); }
+.session-row.is-current .session-row-content,
+/* With the current session's row hidden (collapsed) or absent (another kind of view), the closest row above it is marked. */
+.workspace-tree:not(:has(.session-row.is-current)) .checkout-row.is-active .checkout-row-content,
+.workspace-tree:not(:has(.session-row.is-current, .checkout-row.is-active)) .workspace-row.is-active .workspace-row-content { background: var(--wb-bg-selected); }
 .checkout-row.is-active .tree-icon { color: var(--wb-accent); }
 /* The tree's row actions are always visible, so a row looks the same hovered or not. */
 .workspace-tree [role="row"] .row-action { width: var(--wb-control-sm); opacity: 1; }
