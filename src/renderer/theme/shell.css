@@ -54,7 +54,7 @@
   font-size: var(--wb-font-size-xs);
   font-weight: 600;
 }
-.workspace-tree { flex: 1; min-height: 0; overflow: auto; --wb-tree-gutter: 18px; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-2) var(--wb-space-1); outline: none; }
+.workspace-tree { flex: 1; min-height: 0; overflow: auto; --wb-tree-gutter: 22px; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-2) var(--wb-space-1); outline: none; }
 .workspace-tree [role="row"] { outline: none; }
 /* Workspaces are set apart by space and a hairline between them, and their names read as headings: bold, over medium
    checkouts and regular sessions. */
