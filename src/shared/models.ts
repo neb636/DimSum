@@ -272,6 +272,8 @@ export interface AgentPromptRequest {
    * persona, instructions, context). Shown only; nothing is read from the paths it names.
    */
   written?: { text: string; attachments?: PromptAttachment[] };
+  /** The person chose to send although the CLI's input seems to hold a draft. What it holds goes along. */
+  overDraft?: boolean;
 }
 
 export interface AgentDeliveryResult {

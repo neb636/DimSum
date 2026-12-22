@@ -322,6 +322,7 @@ export const agentPromptSchema = z.object({
   prompt: z.string().min(1).max(500_000),
   intent: z.enum(["default", "plan"]),
   written: z.object({ text: z.string().max(500_000), attachments: z.array(promptAttachmentSchema).max(50).optional() }).strict().optional(),
+  overDraft: z.boolean().optional(),
 });
 
 export const agentSessionActionSchema = z.object({ sessionId: z.string().min(1) });

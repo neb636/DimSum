@@ -1,7 +1,7 @@
 import type { AgentModelListing, AgentProviderAdapter, AgentSubmission } from "../agent-provider";
 import type { AgentDetection, ScreenObservation } from "../../shared/agent-screen";
 import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume } from "../../shared/models";
-import { pasteChunks } from "./cli-screen";
+import { isInputHint, pasteChunks } from "./cli-screen";
 import { copilotFeed } from "./copilot-feed";
 
 const divider = /^─{3,}$/;
@@ -59,7 +59,7 @@ function detectCopilotScreen(screen: ScreenObservation): AgentDetection {
     return result("waiting-for-input", "unavailable", "sign-in", "Sign in with /login in the Copilot terminal.");
   }
   // An empty editor occupies one row. A multiline draft can have a blank prompt row with its cursor on it.
-  const empty = top + 1 === bottom && !prompt[1].trim();
+  const empty = (top + 1 === bottom && !prompt[1].trim()) || (screen.cursorY === top && isInputHint(screen, prompt[1], 2));
   const inputState = empty ? "empty" : "draft";
   if (screen.reportedState === "working" || interruptHint.test(status)) {
     return result("working", inputState, "working", "Wait until Copilot finishes, or queue a prompt in the terminal.");

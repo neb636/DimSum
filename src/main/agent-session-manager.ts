@@ -43,6 +43,8 @@ interface Session {
   sending: boolean;
   disposed: boolean;
   inputWasEdited: boolean;
+  /** How the input looked when it was last empty, hint included: looking so again, what was typed since is gone. */
+  emptyInput?: string;
   /**
    * Enter went with a prompt whose submission wasn't seen before the deadline. If the input editor empties later, with
    * nothing typed in the terminal meanwhile, the CLI took it; typing or another send drops the claim.
@@ -108,6 +110,9 @@ const INTERRUPT_REPEAT_MS = 100;
 const ECHO_MS = 1500;
 /** A CLI draws a question at once; still working this long after reporting one, something else answered it. */
 const QUESTION_DRAWN_MS = 1000;
+/** The cursor's row, where in it the cursor is, and the row below: a draft changes one of them. */
+const inputLook = ({ lines, cursorLine, cursorX, cursorY }: Pick<ScreenObservation, "lines" | "cursorLine" | "cursorX" | "cursorY">) =>
+  JSON.stringify([cursorX, cursorLine, lines[cursorY + 1] ?? ""]);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Extra launch arguments for a new agent session of `providerId` in `cwd`; [] when it doesn't apply. */
@@ -281,7 +286,9 @@ export class AgentSessionManager {
       const submission = s.provider.submit(request);
       await this.flush(s);
       this.detect(s);
-      if (!s.status.canSubmit || s.disposed) throw new Error(s.status.reason);
+      // The person may know better than the reading of the screen that a draft isn't one, or send along with it.
+      const overDraft = Boolean(request.overDraft) && s.status.lifecycle === "alive" && s.status.activity === "ready" && s.status.inputState === "draft" && s.terminal.modes.bracketedPasteMode;
+      if (!(s.status.canSubmit || overDraft) || s.disposed) throw new Error(s.status.reason);
       // The composer's mode is the truth: Plan enters the CLI's Plan mode, Code leaves it. Read from the footer, never remembered.
       const plan = request.intent === "plan";
       // Planning needs a ready CLI even when it is already in Plan mode: a paste into a working turn would be left behind.
@@ -293,12 +300,15 @@ export class AgentSessionManager {
       if (s.guarded && mode === UNKNOWN_MODE) throw new Error("The CLI's mode can't be read right now. Use the terminal.");
       if (mode !== undefined && (mode === "plan") !== plan) {
         if (s.status.activity !== "ready") throw new Error(plan ? "Wait until the CLI is ready before sending for planning." : "Wait until the CLI finishes before leaving Plan mode.");
+        // Switching can take typing a command, which would join the draft.
+        if (overDraft) throw new Error(`Clear the draft in the terminal first: the CLI has to ${plan ? "enter" : "leave"} Plan mode before this prompt goes.`);
         stage = "mode";
         await this.switchMode(s, plan);
       }
       // Again right before the paste: a CLI may act on pasted characters while it shows a menu.
       unasked();
-      const before = this.observe(s).lines;
+      const screenBefore = this.observe(s);
+      const before = screenBefore.lines;
       stage = "paste";
       // The paste is an edit: a dim pasted-text marker must read as the draft, not as a placeholder.
       s.inputWasEdited = true;
@@ -309,7 +319,8 @@ export class AgentSessionManager {
       }
       // Wait for the native input editor to acknowledge a draft, not just a delay.
       s.pasted = request.prompt;
-      const pasted = await this.waitFor(s, () => s.status.inputState === "draft", 2000);
+      // What already read as a draft must also change.
+      const pasted = await this.waitFor(s, () => s.status.inputState === "draft" && (!overDraft || inputLook(this.observe(s)) !== inputLook(screenBefore)), 2000);
       if (!pasted) throw new Error("Prompt may be pasted. Inspect the terminal before sending again.");
       // Let the editor finish taking the paste before Enter.
       await this.settle(s, PASTE_SETTLE_MS);
@@ -602,7 +613,11 @@ export class AgentSessionManager {
         s.homeMode = home && home !== "plan" ? home : undefined;
       }
     }
-    if (detection.inputState === "empty") s.inputWasEdited = false;
+    if (detection.inputState === "empty") {
+      s.emptyInput = inputLook(this.observe(s));
+      // While a prompt is being pasted, the input still shows as empty until the CLI has drawn it.
+      if (!s.sending) s.inputWasEdited = false;
+    }
     let completed = s.status.completed;
     let started = s.status.started;
     // Startup work (a CLI may report "working" while it loads) is not a turn.
@@ -694,9 +709,11 @@ export class AgentSessionManager {
   private observe(s: Session): ScreenObservation {
     const buffer = s.terminal.buffer.active;
     const lines = Array.from({ length: s.terminal.rows }, (_, i) => buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? "");
-    return { lines, cursorLine: lines[buffer.cursorY] ?? "", cursorX: buffer.cursorX, cursorY: buffer.cursorY,
+    const cursor = { lines, cursorLine: lines[buffer.cursorY] ?? "", cursorX: buffer.cursorX, cursorY: buffer.cursorY };
+    return { ...cursor,
       cursorCellDim: Boolean(buffer.getLine(buffer.baseY + buffer.cursorY)?.getCell(buffer.cursorX)?.isDim()),
-      inputWasEdited: s.inputWasEdited, bracketedPaste: s.terminal.modes.bracketedPasteMode, reportedState: s.reportedState, pasted: s.pasted };
+      // Deleting what was typed brings the CLI's hint back at once, with no empty row in between to notice.
+      inputWasEdited: s.inputWasEdited && inputLook(cursor) !== s.emptyInput, bracketedPaste: s.terminal.modes.bracketedPasteMode, reportedState: s.reportedState, pasted: s.pasted };
   }
   private emitPending(s: Session): void {
     clearTimeout(s.dataTimer);

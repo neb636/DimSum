@@ -569,7 +569,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   });
   handle(IPC.agentSendPrompt, (event, input: unknown) => {
     const parsed = agentPromptSchema.parse(input);
-    return agentSessionManager.sendPrompt(parsed.sessionId, { prompt: parsed.prompt, intent: parsed.intent, written: parsed.written }, event.sender);
+    return agentSessionManager.sendPrompt(parsed.sessionId, { prompt: parsed.prompt, intent: parsed.intent, written: parsed.written, overDraft: parsed.overDraft }, event.sender);
   });
   handle(IPC.agentGenerateTitle, async (_event, input) => {
     const { draft, providerId, fallbackProviderId } = generateSessionTitleSchema.parse(input);

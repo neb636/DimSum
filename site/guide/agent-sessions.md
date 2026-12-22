@@ -51,6 +51,8 @@ When the CLI accepts the first prompt of a new session, the sidebar and tab show
 
 You can keep drafting while the agent is busy. When you send, DimSum delivers the prompt through the CLI's own queue or steering, the same way typing it into the terminal would. Copilot and OpenCode don't take prompts mid-turn from the composer; it waits until their turn ends, or you can type in their terminal.
 
+If you typed something in the terminal and didn't send it, DimSum holds your prompt until you send or clear that text. A prompt the CLI suggests in its own empty input doesn't count. If DimSum takes one for your text after all, select **Send anyway**. Text that really is there is sent along with your prompt.
+
 Each send ends one of three ways:
 
 | Result | Meaning |

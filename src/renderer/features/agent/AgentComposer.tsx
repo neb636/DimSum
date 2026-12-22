@@ -123,7 +123,7 @@ export function AgentComposer({ workspaceId, viewId, root, agentLabel, state, se
     if (files.length < items.length) setError("Folders can’t be attached. Drop the files inside them instead.");
   };
   const waiting = status?.activity === "waiting-for-input" ? "Answer the question in the terminal: your prompt goes as soon as the CLI is ready."
-    : status?.inputState === "draft" ? "There’s a draft in the terminal. Send or clear it there, then this prompt goes."
+    : status?.inputState === "draft" ? "There’s a draft in the terminal. Send or clear it there, then this prompt goes. If it’s only the CLI’s suggestion, send anyway."
       : "Waiting for the CLI to be ready, then sending…";
   const feedback = error || (runtime.attaching ? "Attaching…" : "") || (runtime.launching ? (session ? waiting : "Starting the CLI…")
     : runtime.sending ? (wantsPlan ? "Switching to Plan mode if needed, then delivering…" : "Delivering prompt…")
@@ -179,6 +179,9 @@ export function AgentComposer({ workspaceId, viewId, root, agentLabel, state, se
         }}
         onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send(); } }} />
       <div className="composer-feedback" aria-live="polite">{feedback}</div>
+      {runtime.launching && !wantsPlan && status?.activity === "ready" && status.inputState === "draft" && <div className="composer-handoff">
+        <Button onPress={() => void services.commands.execute("agent.composer.sendOverDraft", target)}>Send anyway</Button>
+      </div>}
       {status?.lifecycle === "failed" && <div className="composer-handoff">
         <Button onPress={() => void services.commands.execute("agent.session.forget", target)}>Start new session</Button>
       </div>}
