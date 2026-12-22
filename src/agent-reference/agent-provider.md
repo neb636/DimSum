@@ -16,7 +16,7 @@ NOTES.md         what you checked, where it is documented, and what you don't kn
 - `AGENTS.md` (this guide) and everything whose name starts with a dot isn't part of the extension. DimSum replaces `AGENTS.md` and `.sdk/` when the person presses **Continue building**.
 - `.sdk/` has the types (`sdk/agent-provider.d.ts`), the manifest's JSON schema (`extension.schema.json`) and a `tsconfig.json`.
 - The logic can't write to the terminal, read files, use the network or run programs. It gets text and returns an answer.
-- The Session activity panel shows a session of your CLI from what DimSum itself sees: the prompts the person sends from the composer (with their files), each turn, what it waited for and the files it changed. What the agent said and which tools it ran come from a CLI's own record of the conversation, which only DimSum's built-in harnesses read. There is nothing for you to add.
+- A session of your CLI opens on its terminal. Its overview (the **Overview** and **Terminal** switch above it) shows what DimSum itself sees: the prompts the person sends from the composer (with their files), each turn, what it waited for and the files it changed. What the agent said and which tools it ran come from a CLI's own record of the conversation, which only DimSum's built-in harnesses read. There is nothing for you to add.
 
 Work only in this folder. Never change DimSum's other files, or the CLI's own configuration, to get further.
 

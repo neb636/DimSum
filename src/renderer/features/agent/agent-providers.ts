@@ -74,6 +74,9 @@ export function useAgentProviders(): AgentProvidersState {
   return useStore();
 }
 
+/** The last word on a provider, also after it went; undefined when this window never saw it. */
+export const knownAgentProvider = (id: string): AgentProviderInfo | undefined => useStore.getState().known[id];
+
 /** What a provider is called, also after it went; its id when this window never saw it. */
 export const agentProviderName = (id: string): string => services.sessions.get(id)?.label ?? useStore.getState().known[id]?.label ?? id;
 

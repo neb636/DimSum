@@ -39,6 +39,7 @@ try {
   const send = () => page.getByRole("button", { name: "Send prompt", exact: true }).click();
   const status = (name) => page.getByRole("button", { name: `Session status: ${name}`, exact: true }).waitFor();
   const terminalKey = async (key) => {
+    await page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name: "Terminal" }).click();
     await page.locator(".xterm-helper-textarea").focus();
     await page.keyboard.press(key);
   };
@@ -72,17 +73,16 @@ try {
   await page.waitForFunction(() => window.document.querySelector('textarea[aria-label="Prompt"]')?.value === "");
   await page.getByRole("button", { name: "Interrupt", exact: true }).click();
   await status("Ready");
-  // The Session activity panel has what Copilot's events tell of the session: the prompt once, as it was written
+  // The overview has what Copilot's events tell of the session: the prompt once, as it was written
   // (Copilot's copy of it and the message it added itself are left out), the steps in a line, and what it said.
-  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Session activity" }).click();
-  const feed = page.getByRole("complementary", { name: "Side panels" }).getByRole("list", { name: "Session activity" });
+  await page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name: "Overview" }).click();
+  const feed = page.getByRole("list", { name: "Session overview" });
   await feed.getByText("Copilot fixture reply").waitFor();
   assert.equal(await feed.locator(".activity-prompt").count(), 1);
   assert.equal(await feed.locator(".activity-prompt-text p").innerText(), "Reply with OK.\nUse no tools.");
   assert.equal((await feed.locator(".activity-steps-summary").innerText()).replace(/\s+/g, " "), "Read README.md, edited README.md +2 −1, ran npm test, 1 failed");
   // The to-do list is the session's own: a subagent's checklist and steps are left out.
   await feed.getByRole("button", { name: /To-dos\s*1 of 2 done/ }).waitFor();
-  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
   // A native draft with its cursor on a blank first line still owns the editor.
   await terminalKey("d");
   await page.getByText("A draft is already in the terminal. Send or clear it there first.", { exact: true }).waitFor();

@@ -12,7 +12,7 @@ When you send, DimSum joins the pieces in this order, with a blank line between 
 4. Any [context chips](/guide/agent-sessions#context-chips) an extension added.
 5. Your draft.
 6. Instructions placed **after** the draft (the default).
- To see exactly what will be sent, open **Prompt preview** in [the layout editor](/configure/settings#layout), or after sending, **Show as sent** in [Session activity](/guide/session-activity#reusing-a-prompt).
+ To see exactly what will be sent, open **Prompt preview** in [the layout editor](/configure/settings#layout), or after sending, **Show as sent** in [the session overview](/guide/session-activity#reusing-a-prompt).
 
 ## Personas
 

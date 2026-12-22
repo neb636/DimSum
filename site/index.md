@@ -32,9 +32,9 @@ features:
     link: /guide/worktrees
     linkText: Worktrees
   - title: See and undo each turn
-    details: Session activity shows what you asked, what the agent said and did, and which files each turn changed, with Undo turn.
+    details: The session overview shows what you asked, what the agent said and did, and which files each turn changed, with Undo turn.
     link: /guide/session-activity
-    linkText: Session activity
+    linkText: Session overview
   - title: Tasks without leaking keys
     details: Declare scripts, dev servers and interactive programs in a JSON file. You approve each command, and agents never see a secret.
     link: /guide/tasks

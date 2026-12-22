@@ -395,20 +395,19 @@ try {
   // ── A turn ──
   await prompt().fill("Add retry with exponential backoff to the upload client. Only retry network errors, 429 and 5xx, and keep the etags in part order.");
   await prompt().press("ControlOrMeta+Enter");
-  await panel("Session activity").waitFor();
-  await panel("Session activity").click();
-  const timeline = side().getByRole("list", { name: "Session activity" });
+  const timeline = page.getByRole("list", { name: "Session overview" });
   await timeline.getByText("Uploads now retry each part").waitFor({ timeout: 30_000 });
   await page.locator(".turn-changes").first().waitFor();
   await page.waitForTimeout(800);
   await prompt().fill("Now add a test that fails twice with a 503 and then succeeds.");
   await shot("workbench-dark");
 
-  // The panel with the turn opened up: its steps and the files it changed.
+  // The overview with the turn's steps opened up, and the session's status line below it.
   const group = timeline.locator(".activity-group").first();
   await group.locator(".activity-steps-summary").first().click();
-  await group.getByRole("button", { name: /^Turn 1: \d+ files? changed/ }).click();
-  await shot("session-activity");
+  await page.getByRole("button", { name: "Hide side panel" }).click();
+  await shot("session-overview");
+  await page.getByRole("button", { name: "Show side panel" }).click();
 
   // What the turn changed, from the status strip.
   await page.locator(".turn-changes").first().click();
@@ -469,8 +468,6 @@ try {
   await page.getByRole("button", { name: "Remove queue-bug.png" }).click();
   await prompt().fill("Now add a test that fails twice with a 503 and then succeeds.");
   await group.locator(".activity-steps-summary").first().click();
-  await group.getByRole("button", { name: /^Turn 1: \d+ files? changed/ }).click();
-  await side().locator(".activity-scroll, [class*=scroll]").first().evaluate((element) => element.scrollTo(0, 0)).catch(() => undefined);
   await page.evaluate(() => window.workbench.app.setTheme("light"));
   await page.emulateMedia({ colorScheme: "light" });
   await shot("workbench-light");

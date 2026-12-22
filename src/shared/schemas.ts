@@ -126,7 +126,7 @@ export const preferencesSchema = z.object({
   }).default({ hiddenMenus: [] }),
   automaticallyNameSessions: z.boolean().default(true),
   showPullRequests: z.boolean().default(true),
-  showActivityOnSessionStart: z.boolean().default(true),
+  sessionDisplay: z.enum(["overview", "terminal"]).default("overview"),
   disabledAgentProviders: z.array(z.string().max(100)).max(100).default([]),
   fallbackAgentProviderId: z.string().min(1).max(100).optional(),
 });

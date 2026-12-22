@@ -37,6 +37,7 @@ Useful command ids:
 | `file.quickOpen`, `files.findInFiles` | Go to File…, Find in Files. | |
 | `workspace.switch` | Switches workspace. | `target` (a workspace id) |
 | `layout.toggleSidebar`, `layout.toggleSidePanel`, `layout.showPanel` | Shows and hides parts of the window. | `layout.showPanel`: `panel` |
+| `agent.toggleTerminal` | Switches the agent session on screen between its overview and its terminal. | |
 | `commandPalette.open`, `settings.open`, `keybindings.open` | The palette, Settings, and its Keyboard shortcuts section. | `settings.open`: `section` |
 
 An extension's commands with a `title` can be bound the same way, by their id (`level-editor.open`). An extension gives its own commands default keys with `ctx.keybindings.register`; see `extensions.md`.

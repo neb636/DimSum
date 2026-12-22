@@ -28,17 +28,17 @@ The first time a CLI starts in a folder it may ask whether to trust it, or to si
 
 ## 3. Send a prompt
 
-![The composer under the agent's terminal, with a draft and an attached screenshot](/screenshots/composer.png)
+![The composer under the session's overview, with a draft and an attached screenshot](/screenshots/composer.png)
 
 Type in the composer and press <kbd>⌘</kbd><kbd>Enter</kbd>. Plain <kbd>Enter</kbd> adds a new line. To include a screenshot, paste it or drag it onto the composer.
 
 The sidebar and tab show an excerpt of your first prompt straight away, and DimSum names the session with a short title a moment later (see [Built-in AI](/configure/settings#general)).
 
-Keep drafting while the agent works. When you send, the prompt goes through the CLI's own queue or steering. Answer the agent's approval questions, and run slash commands, in the terminal itself.
+Keep drafting while the agent works. When you send, the prompt goes through the CLI's own queue or steering. Answer the agent's approval questions, and run slash commands, in the terminal itself: choose **Terminal** above the session, or **Answer in terminal** when it asks.
 
 ## 4. See what happened
 
-When the turn ends, the strip under the terminal shows **N files changed**. Select it to see the files and open them, or **Undo turn** to put them back. Open **Session activity** in the right sidebar (the pulse icon) for a readable digest of the whole conversation: your prompts, the agent's answers, the commands it ran and the files each turn changed. See [Session activity and undo](/guide/session-activity).
+When the turn ends, the strip above the composer shows **N files changed**. Select it to see the files and open them, or **Undo turn** to put them back. The session's **Overview** is a readable digest of the whole conversation: your prompts, the agent's answers, the commands it ran and the files each turn changed. Switch to **Terminal** above it for the CLI itself. See [Session overview and undo](/guide/session-activity).
 
 ## 5. Come back later
 

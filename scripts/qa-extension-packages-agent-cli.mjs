@@ -106,7 +106,7 @@ const button = (name) => page.getByRole("button", { name, exact: true });
 const status = (name) => button(`Session status: ${name}`).waitFor();
 const harness = (name) => page.getByRole("radiogroup", { name: "Coding harness" }).getByRole("radio", { name });
 const view = (name) => page.getByRole("tab", { name: new RegExp(name) }).click();
-const terminalKey = async (key) => { await page.locator(".xterm-helper-textarea").focus(); await page.keyboard.press(key); };
+const terminalKey = async (key) => { await page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name: "Terminal" }).click(); await page.locator(".xterm-helper-textarea").focus(); await page.keyboard.press(key); };
 const dialog = () => page.getByRole("dialog", { name: "Settings" });
 const settings = async (section) => {
   if (!await dialog().isVisible()) await button("Settings").click();

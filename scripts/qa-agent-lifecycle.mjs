@@ -95,6 +95,7 @@ try {
   await send("PERMISSION please");
   await pill("Needs input");
   await rule("Bash needs permission");
+  await page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name: "Terminal" }).click();
   await page.locator(".xterm-helper-textarea").focus();
   await page.waitForTimeout(150);
   await page.keyboard.press("1");

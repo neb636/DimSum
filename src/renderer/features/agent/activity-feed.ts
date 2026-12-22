@@ -1,4 +1,4 @@
-import type { AgentFeedItem, AgentStep, AgentStepAction, AgentTurn } from "../../../shared/models";
+import type { AgentFeedItem, AgentStep, AgentStepAction, AgentTurn, CheckpointChange } from "../../../shared/models";
 
 type Of<K extends AgentFeedItem["kind"]> = Extract<AgentFeedItem, { kind: K }>;
 export type PromptItem = Of<"prompt">;
@@ -91,6 +91,38 @@ export function feedGroups(items: AgentFeedItem[], turns: AgentTurn[]): FeedGrou
     }
   }
   return groups;
+}
+
+/** What an earlier stretch reads as: its answers and turns, with what led to each answer put away as one part. */
+export type FoldedPart = FeedPart | { kind: "work"; id: string; parts: FeedPart[] };
+
+export function foldWork(parts: FeedPart[]): FoldedPart[] {
+  const folded: FoldedPart[] = [];
+  let work: FeedPart[] = [];
+  for (const part of parts) {
+    if (part.kind !== "turn" && !(part.kind === "reply" && part.final)) { work.push(part); continue; }
+    // A turn that ended without an answer keeps what it did in view: that is all there is to tell.
+    if (part.kind === "reply" && work.length > 1) folded.push({ kind: "work", id: work[0].id, parts: work });
+    else folded.push(...work);
+    folded.push(part);
+    work = [];
+  }
+  return [...folded, ...work];
+}
+
+/** Every file the turns changed, once, latest first, with the lines of each turn added up. A turn that was undone doesn't count. */
+export function sessionChanges(turns: AgentTurn[]): CheckpointChange[] {
+  const files = new Map<string, CheckpointChange>();
+  for (const change of turns.flatMap((turn) => turn.outcome && !turn.reverted ? turn.changedFiles ?? [] : [])) {
+    const before = files.get(change.path);
+    files.delete(change.path);
+    // Made and deleted again within the session: nothing is left of it.
+    if (before?.kind === "added" && change.kind === "deleted") continue;
+    const kind = !before || change.kind === "deleted" ? change.kind : before.kind === "added" ? "added" : "modified";
+    const sum = (key: "additions" | "deletions") => before?.[key] === undefined && change[key] === undefined ? undefined : (before?.[key] ?? 0) + (change[key] ?? 0);
+    files.set(change.path, { ...change, kind, additions: sum("additions"), deletions: sum("deletions") });
+  }
+  return [...files.values()].reverse();
 }
 
 const baseName = (target: string) => target.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || target;
@@ -197,3 +229,9 @@ export function duration(ms: number): string {
   if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
+
+export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+export const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
+export const lineTotals = (changes: CheckpointChange[]) => changes.some((change) => change.additions !== undefined)
+  ? { added: changes.reduce((sum, change) => sum + (change.additions ?? 0), 0), removed: changes.reduce((sum, change) => sum + (change.deletions ?? 0), 0) }
+  : undefined;

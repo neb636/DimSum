@@ -2,17 +2,17 @@
 
 DimSum is a local workbench for working with coding agents. It runs the agents you already use, such as Claude Code and Codex, in their own command-line interfaces, and puts a prompt composer, a file editor, source control, worktrees and room for your own tools around them.
 
-![The DimSum window with an agent session, its composer and the Session activity panel](/screenshots/workbench-dark.png)
+![The DimSum window with an agent session, its overview and its composer](/screenshots/workbench-dark.png)
 
 ## How it works
 
-Each agent session is the real CLI running in a terminal. DimSum doesn't replace the agent's interface, and it doesn't talk to a model on its own. The composer under the terminal types your prompt into the CLI, so the CLI keeps its own permissions, slash commands, approvals and menus. Anything you can do in the CLI outside DimSum you can still do in its terminal.
+Each agent session is the real CLI running in a terminal. DimSum doesn't replace the agent's interface, and it doesn't talk to a model on its own. The composer below it types your prompt into the CLI, so the CLI keeps its own permissions, slash commands, approvals and menus. Anything you can do in the CLI outside DimSum you can still do in its terminal.
 
 Around the sessions, DimSum gives you:
 
 - **Workspaces**: folders you work in, each with its own sessions, terminals and open files.
 - **A composer**: drafts, attachments, personas and instructions that shape a prompt before it is sent.
-- **Session activity**: what you asked, what the agent said and did, and which files each turn changed, with **Undo turn**.
+- **A session overview**: what you asked, what the agent said and did, and which files each turn changed, with **Undo turn**.
 - **Worktrees**: a branch and folder of its own for each session, so several agents can work in one repository at once.
 - **Files and source control**: an editor with previews, search, diffs, commits, branches and pull requests.
 - **Commands and keys**: a command palette for everything the app and your extensions can do, with keys you can change.

@@ -8,22 +8,24 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 
-// QA inventory for the Session activity panel, on the simulated Claude Code CLI (scripts/fixtures/claude-hooks-cli.mjs)
-// keeping a transcript as Claude Code does: no model calls, no network, ~/.claude untouched.
-// - The panel isn't offered until an agent session's CLI has started, and is once it has.
+// QA inventory for a session's overview and its switch to the terminal, on the simulated Claude Code CLI
+// (scripts/fixtures/claude-hooks-cli.mjs) keeping a transcript as Claude Code does: no model calls, no network,
+// ~/.claude untouched.
+// - A session opens on its overview; Terminal shows the CLI with the keyboard in it; the shortcut switches both ways;
+//   the choice is the session's own. The side panel has no activity tab.
 // - A prompt sent from the composer shows as it was written, once (the transcript's copy of it is left out), with the
 //   picture attached to it; the picture opens in the viewer; "Show as sent" has the composed prompt.
 // - What the agent did reads from the transcript: its replies (Markdown, the answer marked), a run of steps in one line
 //   with line counts and a failed step, the picture it read, its to-do list.
-// - The turn: outcome, time, the files it changed with line counts from the checkpoints, and the figures above.
-// - A prompt typed in the terminal shows too; the first prompt stays in view; "Your prompts" lists only prompts.
+// - The turn: outcome, time, the files it changed. The status line below the overview and the terminal: figures, and
+//   the changed files and the prompts, each opening a list; a prompt there jumps to its place.
+// - Latest last: the overview follows it, stays put once scrolled back (with a way to return), and remembers the place
+//   while a file is open. What led to an earlier answer folds into one line.
 // - "Use as draft" fills an empty composer (with the files) and adds to a draft that is there.
-// - Now: the turn under way with its time, and what it waits for, with a badge on the panel's button.
-// - A reload ends the window's sessions: the panel goes with the last one. Resuming the conversation brings back what
-//   its transcript holds, as earlier in the conversation.
-// - A new session opens the side panel on Session activity, even when it was hidden; resuming one leaves the side panel
-//   as it was, and so does a new one once "Show Session activity when a session starts" is off in Settings.
-const directory = await realpath(await mkdtemp(join(tmpdir(), "workbench-activity-qa-")));
+// - Now: the turn under way with its time, and what it waits for, with a button to answer it in the terminal.
+// - A reload ends the window's sessions; resuming brings back what the transcript holds, as earlier in the conversation.
+// - Settings: "Show sessions as" Terminal opens a new session on its terminal.
+const directory = await realpath(await mkdtemp(join(tmpdir(), "workbench-overview-qa-")));
 const shots = process.env.QA_SHOTS ?? directory;
 const repo = join(directory, "repo");
 const executable = join(directory, "fixture-claude");
@@ -39,11 +41,11 @@ execFileSync("git", ["-C", repo, "-c", "user.name=QA", "-c", "user.email=qa@exam
 await writeFile(executable, `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(resolve("scripts/fixtures/claude-hooks-cli.mjs"))} "$@"\n`, { mode: 0o755 });
 await writeFile(join(fixtures, "claude.json"), JSON.stringify({ status: 401 }));
 await writeFile(join(directory, "workbench-state.json"), JSON.stringify({
-  workspaces: [{ id: "qa", name: "Activity QA", path: repo, activeViewId: "agent", views: [
+  workspaces: [{ id: "qa", name: "Overview QA", path: repo, activeViewId: "agent", views: [
     { id: "agent", workspaceId: "qa", type: "agent", title: "Untitled", state: { providerId: "claude.cli" } },
     { id: "second", workspaceId: "qa", type: "agent", title: "Second", state: { providerId: "claude.cli" } },
+    { id: "file", workspaceId: "qa", type: "file", title: "notes.txt", state: { root: repo, path: "notes.txt" } },
   ] }], activeWorkspaceId: "qa",
-  // The side panel is hidden: the first session to start shows it, on Session activity.
   layout: { leftCollapsed: false, rightCollapsed: true, rightPanel: "files" },
 }));
 await writeFile(join(directory, "execution-trust.json"), JSON.stringify([repo]));
@@ -60,14 +62,17 @@ try {
   page.on("pageerror", (error) => errors.push(String(error)));
   const shot = async (name) => {
     await page.waitForTimeout(250);
-    const bytes = await app.evaluate(async ({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; const [width, height] = w.getContentSize(); return (await w.capturePage()).resize({ width, height }).toPNG(); });
-    await writeFile(join(shots, `activity-${name}.png`), Buffer.from(bytes));
+    await page.screenshot({ path: join(shots, `overview-${name}.png`), scale: "css" });
   };
   const prompt = () => page.getByRole("textbox", { name: "Prompt", exact: true });
   const pill = (label) => page.waitForFunction((text) => document.querySelector(".composer-shell .session-pill, .session-strip .session-pill, .session-pill")?.textContent.includes(text), label);
-  const panels = () => page.getByRole("radiogroup", { name: "Side panel" });
-  const side = () => page.getByRole("complementary", { name: "Side panels" });
-  const timeline = () => side().getByRole("list", { name: "Session activity" });
+  const session = () => page.getByRole("region", { name: "Agent session" });
+  const switcher = (name) => page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name });
+  const timeline = () => page.getByRole("list", { name: "Session overview" });
+  const statusline = () => page.getByRole("group", { name: "Session details" });
+  const inTerminal = () => page.waitForFunction(() => document.activeElement?.classList.contains("xterm-helper-textarea"));
+  const resize = (width, height) => app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size), [width, height]);
+  const distance = () => page.locator(".session-scroll").evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight);
   // From the keyboard: a notification can lie over the Send button for a few seconds after a turn.
   const submit = async (text) => { await prompt().fill(text); await prompt().press("ControlOrMeta+Enter"); };
   const send = async (text) => {
@@ -88,13 +93,11 @@ try {
     return file;
   };
 
-  // No session has started: the panel isn't offered, and the side panel stays hidden.
-  const showSide = () => page.getByRole("button", { name: "Show side panel" });
-  await showSide().waitFor();
-  assert.equal(await panels().getByRole("radio", { name: "Session activity" }).count(), 0);
+  await resize(1440, 900);
+  assert.equal(await switcher("Overview").count(), 0);
   await shot("1-before-session");
 
-  // A prompt with a picture, sent from the composer, starts the CLI. The panel is there from then on.
+  // A prompt with a picture, sent from the composer, starts the CLI, shown on its overview.
   const mock = await picture(join(directory, "mock.png"), "#f472d0", "#38e1dc");
   await picture(join(repo, "look.png"), "#1d2671", "#f7971e");
   await page.getByRole("button", { name: /Select model/ }).click();
@@ -105,10 +108,8 @@ try {
   await page.locator(".composer-box input[type=file]").setInputFiles([mock]);
   await page.locator('.attachment-tile img[alt="mock.png"]').waitFor();
   await send("EDIT the notes\nand make a file");
-  await panels().getByRole("radio", { name: "Session activity" }).waitFor();
-  // Starting the session showed the side panel, on Session activity.
-  await showSide().waitFor({ state: "detached" });
-  assert(await panels().getByRole("radio", { name: "Session activity" }).isChecked());
+  await switcher("Overview").waitFor();
+  assert(await switcher("Overview").isChecked());
   await pill("Ready");
   await timeline().getByText("Done. I added a line to").waitFor();
 
@@ -147,10 +148,20 @@ try {
   await group.getByRole("button", { name: "Turn 1: 2 files changed" }).click();
   const files = group.getByRole("list", { name: "Files changed in turn 1" });
   assert.match((await files.innerText()).replace(/\s+/g, " "), /Added made\.txt \+1 −0 .*Changed notes\.txt \+1 −0/);
-  const stats = (await side().locator(".activity-stats").innerText()).replace(/\s+/g, " ");
-  assert.match(stats, /Turns 1 Changes \+2 −0 2 files Working time \d+s/);
-  assert.equal(await side().getByRole("region", { name: "First prompt" }).count(), 0);
+  assert.match((await statusline().innerText()).replace(/\s+/g, " "), /Haiku.*1 turn.*\d+s.*2 files \+2 −0.*1 prompt/);
   await shot("2-first-turn");
+  await statusline().getByRole("button", { name: /2 files/ }).click();
+  const changed = page.getByRole("dialog", { name: "Changed files" });
+  await changed.getByRole("button", { name: "made.txt, added" }).waitFor();
+  assert.match(await changed.getByRole("button", { name: "notes.txt, modified" }).innerText(), /\+1 −0/);
+  await shot("2-changed-files");
+  await page.keyboard.press("Escape");
+  await changed.waitFor({ state: "detached" });
+  // The overview is drawn in the terminal's colors.
+  assert.deepEqual(...await page.evaluate(() => {
+    const colors = (selector) => window.getComputedStyle(document.querySelector(selector)).backgroundColor;
+    return [colors(".session-card"), colors(".session-card .terminal-card")];
+  }));
 
   // The picture sent with the prompt opens in the viewer.
   await bubbles.first().getByRole("button", { name: "Open mock.png" }).click();
@@ -166,108 +177,156 @@ try {
   await timeline().getByText("Fixture reply to: Typed in the terminal").waitFor();
   await pill("Ready");
   assert.equal(await bubbles.count(), 2);
-  assert.equal(await bubbles.first().locator(".activity-prompt-text p").innerText(), "Typed in the terminal");
-  await bubbles.first().getByText("Terminal", { exact: true }).waitFor();
-  await timeline().locator(".activity-group").first().getByText(/Turn 2\s*Completed/).waitFor();
-  // What the session set out to do stays in view.
-  assert.match(await side().getByRole("region", { name: "First prompt" }).innerText(), /EDIT the notes/);
+  assert.equal(await bubbles.last().locator(".activity-prompt-text p").innerText(), "Typed in the terminal");
+  await bubbles.last().getByText("Terminal", { exact: true }).waitFor();
+  await timeline().locator(".activity-group").last().getByText(/Turn 2\s*Completed/).waitFor();
+  // What led to the earlier answer is one line now, with its picture; opened, it is all there. The answer stays.
+  const folded = timeline().locator(".activity-group").first();
+  assert.equal(await folded.locator(".activity-reply").count(), 1);
+  assert.equal(await folded.locator(".activity-steps").count(), 1);
+  await folded.locator('.activity-steps img[alt="look.png"]').waitFor();
+  await folded.locator(".activity-steps .activity-steps-trigger").first().click();
+  assert.equal(await folded.locator(".activity-reply").count(), 2);
   await shot("4-terminal-prompt");
 
-  // Only the prompts.
-  await side().getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: "Your prompts" }).click();
-  const mine = side().getByRole("list", { name: "Your prompts" });
-  assert.equal(await mine.locator(".activity-prompt").count(), 2);
-  assert.equal(await mine.locator(".activity-reply, .activity-steps, .activity-turn").count(), 0);
-  await shot("5-prompts-only");
+  // To the terminal and back: the keyboard goes along, and the CLI isn't told a new size.
+  const size = () => page.evaluate(() => window.workbench.agent.attach(window.qaSession).then(({ cols, rows }) => [cols, rows]));
+  const before = await size();
+  await switcher("Terminal").click();
+  await inTerminal();
+  await page.locator(".terminal-card").waitFor();
+  assert.equal(await timeline().count(), 0);
+  await statusline().getByRole("button", { name: "2 prompts" }).waitFor();
+  await shot("5-terminal");
+  await page.keyboard.press("ControlOrMeta+Shift+O");
+  await timeline().waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Prompt");
+  assert(await page.locator(".terminal-card").isHidden());
+  await page.keyboard.press("ControlOrMeta+Shift+O");
+  await inTerminal();
+  await switcher("Overview").click();
+  assert.deepEqual(await size(), before);
 
   // Use as draft: into an empty composer with its files, and after a draft that is there.
-  await mine.locator(".activity-prompt").nth(1).getByRole("button", { name: "Use as draft" }).click();
+  await bubbles.first().getByRole("button", { name: "Use as draft" }).click();
   await page.waitForFunction(() => document.querySelector(".composer-box textarea")?.value === "EDIT the notes\nand make a file");
   await page.locator('.attachment-tile img[alt="mock.png"]').waitFor();
   await page.locator(".attachment-tile").first().hover();
   await page.getByRole("button", { name: "Remove mock.png" }).click();
   await prompt().fill("keep me  ");
-  await mine.locator(".activity-prompt").first().getByRole("button", { name: "Use as draft" }).click();
+  await bubbles.last().getByRole("button", { name: "Use as draft" }).click();
   await page.waitForFunction(() => document.querySelector(".composer-box textarea")?.value === "keep me\n\nTyped in the terminal");
   await prompt().fill("");
-  await side().getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name: "Everything" }).click();
+
+  // Scrolled back, the overview stays where it is as more comes in, also after a file was open, and offers the way back.
+  await resize(1100, 640);
+  await page.waitForFunction(() => { const e = document.querySelector(".session-scroll"); return e.scrollHeight - e.scrollTop - e.clientHeight < 2; });
+  await page.locator(".session-scroll").evaluate((element) => { element.scrollTop = 40; });
+  await session().getByRole("button", { name: "Latest" }).waitFor();
+  await type("\x1b[200~Typed while reading\x1b[201~");
+  await page.waitForTimeout(300);
+  await type("\r");
+  await session().getByRole("button", { name: "New activity" }).waitFor();
+  await pill("Ready");
+  assert.equal(await page.locator(".session-scroll").evaluate((element) => element.scrollTop), 40);
+  await page.getByRole("tab", { name: /notes\.txt/ }).click();
+  await timeline().waitFor({ state: "detached" });
+  await page.getByRole("tab").first().click();
+  await timeline().waitFor();
+  assert.equal(await page.locator(".session-scroll").evaluate((element) => element.scrollTop), 40);
+  await shot("5-scrolled-back");
+  await session().getByRole("button", { name: /Latest|New activity/ }).click();
+  assert(await distance() < 2);
+  // A prompt in the status line's list goes to its place.
+  await statusline().getByRole("button", { name: "3 prompts" }).click();
+  const details = page.getByRole("dialog", { name: "Your prompts" });
+  assert.equal(await details.getByRole("listitem").count(), 3);
+  await shot("5-details");
+  await details.getByRole("button", { name: /EDIT the notes/ }).click();
+  await details.waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.querySelector(".session-scroll").scrollTop < 20);
 
   // Now: the turn under way, with its time.
+  // Sending goes back to the latest.
   await send("QUIET turn");
-  const now = side().getByRole("region", { name: "Now" });
+  const now = page.getByRole("region", { name: "Now" });
   await now.getByText("Working").waitFor();
   assert.match(await now.locator(".activity-elapsed").innerText(), /^\d+s$/);
+  await page.waitForFunction(() => { const e = document.querySelector(".session-scroll"); return e.scrollHeight - e.scrollTop - e.clientHeight < 32; });
   await shot("6-working");
   await pill("Ready");
   await now.waitFor({ state: "detached" });
 
-  // Waiting for the person: said in the panel, and on its button while another panel shows.
+  // Waiting for the person: said below the overview, on the switch, and answered in the terminal.
   // The composer goes straight from handing the prompt over to saying what the CLI asks.
   await submit("PERMISSION please");
   await now.getByText("Waiting for your permission").waitFor();
-  await panels().getByRole("radio", { name: "Session activity" }).getByLabel("A session needs your input").waitFor();
+  await switcher(/Terminal/).getByLabel("Needs your input").waitFor();
   await shot("7-waiting");
-  await type("y");
+  await now.getByRole("button", { name: "Answer in terminal" }).click();
+  await inTerminal();
+  await page.keyboard.press("y");
+  await switcher("Overview").click();
   await pill("Ready");
   await now.waitFor({ state: "detached" });
-  assert.equal(await panels().getByRole("radio", { name: "Session activity" }).getByLabel("A session needs your input").count(), 0);
+  assert.equal(await switcher(/Terminal/).getByLabel("Needs your input").count(), 0);
   await timeline().getByText("Asked you: Bash needs permission").waitFor();
-  assert.equal(await bubbles.count(), 4);
+  assert.equal(await bubbles.count(), 5);
 
-  // A reload ends the session, and the panel goes with it. The tab resumes its conversation: what the transcript
-  // holds is back, as earlier in this conversation (the prompts as the CLI got them), under what happens now.
-  // Another panel is showing when it reloads: resuming the conversation leaves it there.
-  await panels().getByRole("radio", { name: "Files" }).click();
+  // A reload ends the session. The tab resumes its conversation: what the transcript holds is back, as earlier in this
+  // conversation (the prompts as the CLI got them), above what happens now.
   await page.reload();
-  await panels().getByRole("radio", { name: "Session activity" }).waitFor();
   await pill("Ready");
-  assert(await panels().getByRole("radio", { name: "Files" }).isChecked());
-  await panels().getByRole("radio", { name: "Session activity" }).click();
   await timeline().getByText("Earlier in this conversation").waitFor();
   await timeline().getByText("Fixture reply to: Typed in the terminal").waitFor();
-  assert.equal(await bubbles.count(), 4);
+  assert.equal(await bubbles.count(), 5);
   assert.equal(await timeline().getByText("Terminal", { exact: true }).count(), 0);
-  assert.match(await bubbles.last().locator(".activity-prompt-text p").innerText(), /mock\.png[^]*EDIT the notes\nand make a file$/);
+  assert.match(await bubbles.first().locator(".activity-prompt-text p").innerText(), /mock\.png[^]*EDIT the notes\nand make a file$/);
   await send("After resuming");
   await timeline().getByText("Fixture reply to: After resuming").waitFor();
-  assert.equal(await bubbles.count(), 5);
-  assert.equal(await bubbles.first().locator(".activity-prompt-text p").innerText(), "After resuming");
-  // What is new comes before the divider, the conversation's past after it.
-  assert.equal(await timeline().locator(".activity-group").nth(1).getByText("Earlier in this conversation").count(), 1);
+  assert.equal(await bubbles.count(), 6);
+  assert.equal(await bubbles.last().locator(".activity-prompt-text p").innerText(), "After resuming");
+  assert.equal(await timeline().locator(".activity-group").first().getByText("Earlier in this conversation").count(), 1);
+  assert.equal(await timeline().locator(".activity-group").last().getByText("Since you resumed").count(), 1);
   await shot("8-resumed");
 
   // A to-do list the agent makes shows while it stands (here with the step under way), and goes once the agent
   // deletes its last task: a cleared list is not left showing as work still to do.
   await send("TASKS please");
-  const todos = side().getByRole("list", { name: "To-dos" });
+  await now.getByRole("button", { name: /To-dos\s*1 of 2 done/ }).click();
+  const todos = now.getByRole("list", { name: "To-dos" });
   await todos.getByText("Tidy up").waitFor();
   assert.equal(await todos.getByRole("listitem").count(), 2);
   assert.equal(await todos.getByRole("img", { name: "Done" }).count(), 1);
   await timeline().getByText("The task list is cleared.").waitFor();
   await pill("Ready");
   await todos.waitFor({ state: "detached" });
-  assert.equal(await timeline().locator(".activity-group").first().getByText("To-dos").count(), 0);
+  assert.equal(await timeline().locator(".activity-group").last().getByText("To-dos").count(), 0);
 
-  // Turned off in Settings, a new session leaves the hidden side panel hidden.
-  await side().getByRole("button", { name: "Hide side panel" }).click();
-  await showSide().waitFor();
+  // Set to Terminal in Settings, a new session opens on its terminal; this one stays as it was switched.
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
-  const autoShow = settings.getByRole("switch", { name: /Show Session activity when a session starts/ });
-  assert(await autoShow.isChecked());
-  await autoShow.locator("xpath=ancestor-or-self::label").click();
-  assert(!(await autoShow.isChecked()));
+  await settings.getByRole("radiogroup", { name: "Show sessions as" }).getByRole("radio", { name: "Terminal" }).click();
+  await shot("9-settings");
   await page.keyboard.press("Escape");
   await settings.waitFor({ state: "detached" });
+  await timeline().waitFor();
   await page.getByRole("tab", { name: "Second", exact: true }).click();
   await page.getByRole("button", { name: /Select model/ }).click();
   await page.getByRole("option", { name: "Haiku", exact: true }).click();
-  await send("Second session");
+  await send("Second session, with a prompt much longer than the list of prompts in the status line is wide");
   await pill("Ready");
-  assert.equal(await showSide().count(), 1);
+  assert(await switcher("Terminal").isChecked());
+  await page.locator(".terminal-card").waitFor();
 
+  // The list stays inside its popover, however long a prompt is; from the terminal, a prompt goes to the overview.
+  await statusline().getByRole("button", { name: "1 prompt" }).click();
+  await details.waitFor();
+  assert(await details.evaluate((element) => element.scrollWidth <= element.clientWidth));
+  await details.getByRole("button", { name: /Second session/ }).click();
+  await timeline().waitFor();
   assert.deepEqual(errors, []);
-  console.log(`Session activity QA passed. Screenshots: ${shots}`);
+  console.log(`Session overview QA passed. Screenshots: ${shots}`);
 } finally {
   await app?.close();
 }

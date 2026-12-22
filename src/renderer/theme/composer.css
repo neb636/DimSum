@@ -20,6 +20,8 @@
 }
 .terminal-host { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .terminal-host .xterm { height: 100%; }
+/* The part of a row left over at the bottom is the terminal's color too, not xterm's black. */
+.terminal-host .xterm .xterm-viewport { background-color: var(--wb-terminal-bg); }
 /* A terminal that keeps its own size scrolls in its card. */
 .terminal-host.is-fixed { overflow: auto; }
 .terminal-host.is-fixed .xterm { width: max-content; height: auto; }

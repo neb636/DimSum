@@ -61,7 +61,7 @@ Each send ends one of three ways:
 | **Not sent** | The CLI couldn't take input, for example because it was asking you something. Your draft is kept: send it again when the CLI is ready. |
 | **Delivery uncertain** | DimSum couldn't confirm the CLI received it. Check the terminal before you send again. |
 
-[Session activity](/guide/session-activity) keeps every prompt you sent, and **Use as draft** brings one back into the composer.
+[The overview](/guide/session-activity) keeps every prompt you sent, and **Use as draft** brings one back into the composer.
 
 ### Checks before sending
 
@@ -75,11 +75,11 @@ Extensions can add their own checks; see [Send checks](/extend/sdk).
 
 ## What a turn changed
 
-A **turn** runs from the agent starting work on a prompt until it is ready again. In a Git checkout, DimSum notes the state of the folder before each prompt and when the turn ends. The strip under the terminal then shows **N files changed**: select it to see and open the files, or choose **Undo turn** to put them back.
+A **turn** runs from the agent starting work on a prompt until it is ready again. In a Git checkout, DimSum notes the state of the folder before each prompt and when the turn ends. The strip above the composer then shows **N files changed**: select it to see and open the files, or choose **Undo turn** to put them back.
 
 ![The files a turn changed, with Undo turn](/screenshots/turn-changes.png)
 
-[Session activity and undo](/guide/session-activity#what-a-turn-changed) explains how this works and what Undo touches.
+[Session overview and undo](/guide/session-activity#what-a-turn-changed) explains how this works and what Undo touches.
 
 ## Sending code from a file
 

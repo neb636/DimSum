@@ -2,7 +2,7 @@
 
 The DimSum window has four parts: your workspaces on the left, the open views in the middle, panels on the right, and a status bar along the bottom.
 
-![The DimSum window: workspaces and worktrees on the left, an agent session in the middle, Session activity on the right, the status bar along the bottom](/screenshots/workbench-dark.png)
+![The DimSum window: workspaces and worktrees on the left, an agent session with its overview in the middle, a side panel on the right, the status bar along the bottom](/screenshots/workbench-dark.png)
 
 Everything here can also be done from the keyboard. Press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> for the [command palette](/guide/command-palette), which lists every command and its key.
 
@@ -61,7 +61,6 @@ The right sidebar has an activity bar that switches between panels:
 | --- | --- |
 | **Files** | The checkout's files, search and file operations. See [Files and the editor](/guide/files). |
 | **Source control** | Changes, commits, branches, pull requests and history, with a badge for how many files changed. See [Source control](/guide/source-control). |
-| **Session activity** | A digest of the agent session on screen: your prompts, what the agent said and did, and what each turn changed. It appears once a session has started. See [Session activity and undo](/guide/session-activity). |
 | **Extensions** | Built-in, personal and workspace extensions, with their switches. See [Extensions](/extend/). |
 
 Extensions can add panels of their own. Drag the edge of either sidebar to resize it, and run **View: Toggle Sidebar** or **Toggle Side Panel** to hide one.
