@@ -108,7 +108,9 @@ process.stdin.on("data", (data) => {
       const width = (process.stdout.columns || 80) - 2;
       const rows = prompt.split("\n").flatMap((line) => line.match(new RegExp(`.{1,${width}}`, "g")) ?? [""]);
       screen(rows.map((row, index) => (index ? "  " : "› ") + row).join("\r\n"));
-    } else screen(`${said}› pasted draft`);
+    // SLOW PASTE: a CLI too busy to draw the paste for a few seconds.
+    } else if (prompt.includes("SLOW PASTE")) setTimeout(() => screen(`${said}› pasted draft`), 3500);
+    else screen(`${said}› pasted draft`);
   }
   if (pending.includes("\r") && prompt) {
     appendFileSync(process.env.COMPOSER_QA_LOG, JSON.stringify({ prompt, model, effort, plan, cwd: process.cwd() }) + "\n");
