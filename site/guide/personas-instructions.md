@@ -43,7 +43,7 @@ An instruction can appear only when something else is true: only when another op
 
 Your choices stay for the conversation until you change them, unless the instruction has **Reset after each send** turned on. **Prompt position** puts an instruction's text before your draft instead of after it.
 
-DimSum starts you with a few: *Create issue*, *Open PR*, *Write report*, *Unit tests* and *Test focus*. Edit or delete them like any other. **Restore default instructions** brings back the ones you deleted.
+DimSum starts you with a few: *Create issue*, *Open PR*, *Write report*, *Unit tests* and *Test focus*. Edit or delete them like any other. **Restore default instructions** brings back the ones you deleted, or rewrote into a different instruction (a new label and new text).
 
 ::: tip Put your favourites on the toolbar
 Pin the instructions you use most beside the menus, as one-click switches, in [Settings ▸ Prompt composer ▸ Layout](/configure/settings#layout).

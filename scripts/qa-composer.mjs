@@ -722,6 +722,26 @@ try {
   await everywhere.getByRole("row", { name: "Write report" }).waitFor({ state: "detached" });
   await manager.getByRole("button", { name: "Restore 1 default instruction" }).click();
   await everywhere.getByRole("row", { name: "Write report" }).waitFor();
+  // One rewritten into a different instruction gets an id of its own, so it isn't mistaken for the default.
+  await everywhere.getByRole("row", { name: "Write report" }).click();
+  await manager.getByRole("textbox", { name: "Label" }).fill("Skip the review page");
+  await manager.getByRole("textbox", { name: "Appended text" }).fill("Don't add a review page.");
+  await manager.getByRole("radio", { name: "Shared in repo" }).click();
+  await manager.getByRole("button", { name: "Save instruction" }).click();
+  await sharedList.getByRole("row", { name: "Skip the review page" }).waitFor();
+  await everywhere.getByRole("row", { name: "Write report" }).waitFor({ state: "detached" });
+  assert.match(JSON.parse(await readFile(dimsumShared, "utf8")).instructions.at(-1).id, /^instruction-/);
+  await manager.getByRole("button", { name: "Restore 1 default instruction" }).click();
+  await everywhere.getByRole("row", { name: "Write report" }).waitFor();
+  // The same within one layer, in the same place.
+  await everywhere.getByRole("row", { name: "Write report" }).click();
+  await manager.getByRole("textbox", { name: "Label" }).fill("Thank the reviewer");
+  await manager.getByRole("textbox", { name: "Appended text" }).fill("Thank the reviewer.");
+  await manager.getByRole("button", { name: "Save instruction" }).click();
+  await everywhere.getByRole("row", { name: "Thank the reviewer" }).waitFor();
+  assert.equal(await everywhere.getByRole("row", { name: "Write report" }).count(), 0);
+  await manager.getByRole("button", { name: "Restore 1 default instruction" }).click();
+  await everywhere.getByRole("row", { name: "Write report" }).waitFor();
   await shot("instructions-manager-edited");
   await manager.getByRole("button", { name: "Done", exact: true }).click();
 

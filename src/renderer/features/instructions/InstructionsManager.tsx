@@ -18,7 +18,7 @@ import {
   ToggleButtonGroup,
 } from "react-aria-components";
 import { useShallow } from "zustand/react/shallow";
-import { defaultInstructions } from "../../../shared/default-instructions";
+import { defaultInstructions, isRepurposedDefault } from "../../../shared/default-instructions";
 import { INSTRUCTION_FILES, LEGACY_REPO_INSTRUCTIONS_PATH, layerInstructions, type InstructionLayer, type LayeredInstruction } from "../../../shared/instruction-layers";
 import { choice, multiSelect, select, textInput, toggle, type PromptOptionChoice, type PromptOptionDefinition } from "../../../shared/prompt-options";
 import { createId } from "../../core/id";
@@ -230,9 +230,10 @@ export function InstructionsManager({ workspaceId: openedIn, close, inspector }:
   const retainedOnly = (item: typeof current): item is NonNullable<typeof current> & { layer: "global" | "personal" } =>
     Boolean(item && item.layer !== "shared" && !fileHolds(files, item.layer, item.option.id));
 
-  const writeLayer = (layer: InstructionLayer, option: PromptOptionDefinition): Promise<string | undefined> =>
-    saveInstructions(layer, root, (options) => options.some((item) => item.id === option.id)
-      ? options.map((item) => (item.id === option.id ? option : item))
+  /** Saves `option` in place of the one with id `replaces`, or adds it. */
+  const writeLayer = (layer: InstructionLayer, option: PromptOptionDefinition, replaces = option.id): Promise<string | undefined> =>
+    saveInstructions(layer, root, (options) => options.some((item) => item.id === replaces)
+      ? options.map((item) => (item.id === replaces ? option : item))
       : [...options, option]);
 
   const save = async (layer: InstructionLayer, edited: PromptOptionDefinition, original?: PromptOptionDefinition): Promise<string | undefined> => {
@@ -246,8 +247,11 @@ export function InstructionsManager({ workspaceId: openedIn, close, inspector }:
     // would overwrite that other copy, so the moved one gets a new id instead.
     const sharedIds = new Set(layered.filter((item) => item.layer === "shared").map((item) => item.option.id));
     const taken = moving && (layer === "shared" ? sharedIds.has(edited.id) : current?.layer === "shared" && stored.some((item) => item.option.id === edited.id));
-    const option = taken ? { ...edited, id: createId("instruction") } : edited;
-    const failure = await writeLayer(layer, option);
+    // A default rewritten into another instruction gets its own id, unless another instruction's condition refers to it.
+    const repurposed = isRepurposedDefault(edited) && !layered.some((item) => JSON.stringify(item.option.when ?? null).includes(JSON.stringify(edited.id)));
+    const newId = taken || repurposed;
+    const option = newId ? { ...edited, id: createId("instruction") } : edited;
+    const failure = await writeLayer(layer, option, moving ? option.id : edited.id);
     if (failure) return failure;
     // Saved to a file: a copy kept only in the saved state is no longer needed.
     if (retainedOnly(current)) dropStored(current.layer, workspaceId, current.option.id);
@@ -257,9 +261,9 @@ export function InstructionsManager({ workspaceId: openedIn, close, inspector }:
         const removed = await saveInstructions(current.layer, root, (options) => options.filter((item) => item.id !== current.option.id));
         if (removed) return `Saved, but it is still in ${current.layer === "shared" ? sharedPath : INSTRUCTION_FILES[current.layer]}: ${removed}`;
       }
-      // With the same id in the new place, where it was turned off still applies.
-      if (taken) forgetSettings(current.option.id);
     }
+    // With the same id, where it was turned off still applies. The default a shared one was made from keeps its own settings.
+    if (current && (taken || (repurposed && current.layer !== "shared"))) forgetSettings(current.option.id);
     setEditing({ layer, id: option.id });
     inspector?.saved(option);
     return undefined;
