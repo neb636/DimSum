@@ -252,6 +252,17 @@ function finishSubmitted(target: ComposerTarget, controller: AgentRuntime["contr
   }
 }
 
+/** Prompts held until the CLI can take one, by view: aborting one sends it over the draft in the terminal. */
+const held = new Map<string, AbortController>();
+/** Waits like `untilSubmittable`; true when the person chose not to wait for the draft in the terminal. */
+async function holdPrompt(viewId: string, controller: AgentRuntime["controller"], idle = false): Promise<boolean> {
+  const hold = new AbortController();
+  held.set(viewId, hold);
+  try { await untilSubmittable(controller, idle, hold.signal); }
+  finally { if (held.get(viewId) === hold) held.delete(viewId); }
+  return hold.signal.aborted;
+}
+
 /** An uncertain delivery the CLI took after all (seen by main, never guessed here) becomes a submitted one. */
 function confirmLate(target: ComposerTarget): void {
   const composer = useComposerState.getState().views[target.viewId];
@@ -322,7 +333,7 @@ export function registerComposerContributions(): void {
     const added = attachments.filter((item) => !held.some((other) => other.id === item.id)).slice(0, Math.max(0, MAX_ATTACHMENTS - held.length));
     patchComposer(target, { draft: draft ? `${draft}\n\n${text}` : text, attachments: [...held, ...added], ...(draft || held.length ? {} : { intent: plan ? "plan" : "default" }) });
   });
-  services.commands.register<ComposerTarget>("agent.composer.send", async (sent) => {
+  const sendDraft = async (sent: ComposerTarget, overDraft = false): Promise<void> => {
     // The first send of a session starting in a new worktree comes from the checkout it just left.
     const target = current(sent);
     const runtime = useAgentRuntimes.getState().sessions[target.viewId];
@@ -340,12 +351,12 @@ export function registerComposerContributions(): void {
     // A first prompt for Plan also waits out startup work, since the CLI can only change mode while idle. A follow-up
     // to a working turn is not held: the send is refused and the person decides.
     const planningFirst = stateFor(target)?.intent === "plan" && !runtime.prompted;
-    if (!runtime.status?.canSubmit || (planningFirst && runtime.status.activity !== "ready")) {
+    if (!overDraft && (!runtime.status?.canSubmit || (planningFirst && runtime.status.activity !== "ready"))) {
       const lifecycle = runtime.status?.lifecycle;
       if (lifecycle === "exited" || lifecycle === "failed") { notSent(target.viewId, runtime.status?.reason ?? "The CLI stopped."); return; }
       if (useComposerState.getState().views[target.viewId]?.launching) return;
       updateRuntime(target.viewId, { launching: true, result: undefined });
-      try { await untilSubmittable(runtime.controller, planningFirst); }
+      try { overDraft = await holdPrompt(target.viewId, runtime.controller, planningFirst); }
       catch (error) { updateRuntime(target.viewId, { launching: false }); notSent(target.viewId, errorMessage(error)); return; }
       updateRuntime(target.viewId, { launching: false });
       if (!exists(target)) return;
@@ -372,7 +383,7 @@ export function registerComposerContributions(): void {
     updateRuntime(target.viewId, { sending: true, result: undefined, unconfirmed: undefined });
     const confirmedBefore = useAgentRuntimes.getState().sessions[target.viewId]?.status?.confirmedDeliveries ?? 0;
     let result: AgentDeliveryResult;
-    try { result = await runtime.controller.sendPrompt({ prompt: entry.preview.content, intent: entry.preview.intent, written: { text: entry.draft, attachments: entry.attachments } }); }
+    try { result = await runtime.controller.sendPrompt({ prompt: entry.preview.content, intent: entry.preview.intent, written: { text: entry.draft, attachments: entry.attachments }, overDraft }); }
     catch { result = { outcome: "uncertain", stage: "unknown", message: "Delivery could not be confirmed. Inspect the terminal before retrying." }; }
     if (!exists(target)) return;
     const unconfirmed = result.outcome === "uncertain" && result.stage === "enter" ? { prompt: entry.preview.content, revision, controller: runtime.controller, confirmedBefore, firstTitle } : undefined;
@@ -382,7 +393,10 @@ export function registerComposerContributions(): void {
     if (unconfirmed) confirmLate(target);
     if (result.outcome !== "submitted") return;
     finishSubmitted(target, runtime.controller, revision, entry.preview.content, firstTitle);
-  });
+  };
+  services.commands.register<ComposerTarget>("agent.composer.send", (target) => sendDraft(target));
+  // A held prompt goes now, although the terminal's input seems to hold a draft.
+  services.commands.register<ComposerTarget>("agent.composer.sendOverDraft", ({ viewId }) => held.get(viewId)?.abort());
   // The CLI starts when the first prompt is sent: prepare its folder, launch it, wait for its input, then deliver.
   // `providerId` is the harness shown as selected, which may be a default that was never saved to the view.
   services.commands.register<ComposerTarget & { providerId?: string }>("agent.session.launch", async ({ providerId, ...target }) => {
@@ -401,16 +415,17 @@ export function registerComposerContributions(): void {
     if (state.providerId !== provider.id) patchView(target, { providerId: provider.id });
     if (!reopen) useWorkbenchStore.getState().rememberAgentProvider(workspace.id, provider.id);
     updateRuntime(target.viewId, { launching: true, result: undefined, resumeError: undefined });
+    let overDraft: boolean;
     try {
       const cwd = await prepareSessionFolder(target, Boolean(reopen));
-      await untilSubmittable(await startAgentRuntime(target.viewId, provider, { workspacePath: cwd, resume: reopen?.resume, settings: reopen ? undefined : launchSettings(provider.id, target) }));
+      overDraft = await holdPrompt(target.viewId, await startAgentRuntime(target.viewId, provider, { workspacePath: cwd, resume: reopen?.resume, settings: reopen ? undefined : launchSettings(provider.id, target) }));
     } catch (error) {
       updateRuntime(target.viewId, { launching: false });
       notSent(target.viewId, errorMessage(error));
       return;
     }
     updateRuntime(target.viewId, { launching: false });
-    await services.commands.execute("agent.composer.send", target);
+    await sendDraft(target, overDraft);
   });
   // A new conversation with the composer's model and effort; the draft stays.
   services.commands.register<ComposerTarget>("agent.session.restart", async (target) => {

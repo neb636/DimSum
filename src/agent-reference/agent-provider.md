@@ -148,7 +148,7 @@ This is an invented CLI. Yours looks different, so start from its screens.
 | `startupBusy(title)` | Optional | Whether the window title says that the CLI is still starting |
 | `reportedState(data)` | Optional | `"idle"` or `"working"` from OSC 7501, if the CLI reports that |
 
-- A screen has `lines`, `cursorX`, `cursorY`, `cursorLine`, `cursorCellDim` (the text at the cursor is dim), `inputWasEdited` (something was typed), `bracketedPaste`, `pasted` (what DimSum has just pasted) and `reportedState`.
+- A screen has `lines`, `cursorX`, `cursorY`, `cursorLine`, `cursorCellDim` (the text at the cursor is dim), `inputWasEdited` (something was typed, and the input doesn't look as it did when it was last empty), `bracketedPaste`, `pasted` (what DimSum has just pasted) and `reportedState`.
 - `editorAt(screen, { prompt, border })` finds the editor around the cursor, from a row that starts with `prompt`, and answers `{ text, top, bottom }`, or `undefined`. `border` is for a CLI that draws a line above and below it. `lastLine(screen)` is the last row with anything on it. If your CLI draws its editor another way, write your own, also from the cursor outwards.
 - DimSum sends a prompt only for `ready` or `working` with `empty`, without `hold`, and with bracketed paste on. It has its own question check besides, which your logic can't turn off.
 - No scene records a prompt sent while the CLI works. So answer `hold: true` with `working`: then nothing is sent mid-turn. `queuedPrompt` says that the CLI holds such a prompt.

@@ -1,7 +1,7 @@
 import type { AgentModelListing, AgentProviderAdapter, AgentSubmission, ModeSwitch } from "../agent-provider";
 import type { AgentDetection, ScreenObservation } from "../../shared/agent-screen";
 import type { AgentModelChoice, AgentModelSettings, AgentPromptRequest, AgentResume } from "../../shared/models";
-import { pasteChunks } from "./cli-screen";
+import { isInputHint, pasteChunks } from "./cli-screen";
 import { openCodeConversations, openCodeSessionId as sessionId } from "./opencode-conversations";
 import { openCodeFeed } from "./opencode-feed";
 
@@ -94,7 +94,8 @@ function detectOpenCodeScreen(screen: ScreenObservation): AgentDetection {
     return result("unknown", "unavailable", "unmatched", "Use the terminal until OpenCode’s prompt is recognized.");
   }
   const text = (editorRow.exec(screen.lines[top])?.[1] ?? "").trimEnd();
-  const empty = top === bottom && (!text || text === placeholder);
+  // Its hint isn't dim, and its wording may change: the known one counts even after typing.
+  const empty = (top === bottom && (!text || text === placeholder)) || (screen.cursorY === top && isInputHint(screen, text, 2));
   const inputState = empty ? "empty" : "draft";
   if (workingFooter.test(footer)) {
     return result("working", inputState, "working", "Wait until OpenCode finishes, or queue a prompt in the terminal.");

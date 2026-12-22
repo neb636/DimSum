@@ -54,6 +54,20 @@ terminal.onData((data) => child.write(data));
 child.onData((data) => { chunks.push({ at: Date.now() - started, data }); terminal.write(data); });
 
 const flush = () => new Promise((resolve) => terminal.write("", resolve));
+/** The cursor's row as runs of one style: what tells a CLI's placeholder from typed text can change with an update. */
+function styles(line) {
+  const runs = [];
+  for (let x = 0; x < cols; x++) {
+    const cell = line?.getCell(x);
+    if (!cell || !cell.getWidth()) continue;
+    const color = cell.isFgDefault() ? "" : cell.isFgRGB() ? `#${cell.getFgColor().toString(16).padStart(6, "0")}` : `color${cell.getFgColor()}`;
+    const style = [cell.isDim() && "dim", cell.isInverse() && "inverse", cell.isItalic() && "italic", color].filter(Boolean).join("+") || "plain";
+    if (runs.at(-1)?.style === style) runs.at(-1).text += cell.getChars() || " ";
+    else runs.push({ style, text: cell.getChars() || " " });
+  }
+  if (!runs.at(-1)?.text.trim()) runs.pop();
+  return runs.map(({ style, text }) => `${style}:${JSON.stringify(text)}`).join(" ");
+}
 async function show(label) {
   await flush();
   const buffer = terminal.buffer.active;
@@ -61,6 +75,7 @@ async function show(label) {
   const last = lines.findLastIndex((line) => line.trim());
   console.log(`\n── ${label} · cursor ${buffer.cursorX},${buffer.cursorY} · paste ${terminal.modes.bracketedPasteMode ? "on" : "off"}`);
   for (let i = Math.max(0, last - 9); i <= last; i++) if (lines[i].trim()) console.log(`${String(i).padStart(2)} │${lines[i]}`);
+  console.log(`   style ${styles(buffer.getLine(buffer.baseY + buffer.cursorY))}`);
 }
 
 for (const step of steps) {

@@ -37,6 +37,26 @@ export function isProtocolInput(data: string): boolean {
   return /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3}|\x1b\[[IO]|\x1b\[\d+;\d+R|\x1b\[\?[\d;]*[cu]|\x1b\[>[\d;]*c|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\))+$/.test(data);
 }
 
+/**
+ * Whether `text`, in the input editor from column `start`, is the CLI's own hint (a placeholder, a suggested prompt)
+ * and not a draft. Its wording and colours change with every CLI update, so they aren't what decides: a hint has the
+ * cursor in front of it, and nobody typed it. DimSum passes on every key, so it knows when nobody did.
+ * After typing, dim text with the cursor in front of it is a hint too, except a marker for pasted text ("[Pasted …").
+ * The caller must have recognized the editor: a menu's selected option isn't typed either. A numbered one never counts.
+ */
+export function isInputHint(screen: ScreenObservation, text: string, start: number): boolean {
+  if (!text.trim() || screen.cursorX > start || /^\s*\d+\.\s/.test(text)) return false;
+  return !screen.inputWasEdited || (screen.cursorCellDim && !text.trimStart().startsWith("["));
+}
+
+/** Whether the rows around `row` (and the indented ones that wrap from it) are the lines CLIs draw around their input. */
+function isFramed(lines: string[], row: number): boolean {
+  const rule = (line = "") => /^\s*─{3,}/.test(line);
+  let below = row + 1;
+  while (/^\s{2}\s*\S/.test(lines[below] ?? "") && !rule(lines[below])) below++;
+  return rule(lines[row - 1]) && rule(lines[below]);
+}
+
 /** The lines drawn under the prompt: where both CLIs show their mode. */
 export function footer(screen: ScreenObservation): string {
   return screen.lines.slice(screen.cursorY + 1).join("\n");
@@ -92,19 +112,16 @@ export function detectCliScreen(kind: "codex" | "claude") {
     const working = kind === "codex"
       ? screen.reportedState === "working" || /esc to (?:interrupt|cancel)|• (?:Working|Thinking)|(?:Working|Thinking)\s*[.…]|Waiting for startup/i.test(drawn)
       : /esc to (?:interrupt|cancel)|(?:^|\n)\s*[✻✽✶✳✢·] [^\n]+…/i.test(drawn);
-    const atStart = screen.cursorX <= (screen.cursorLine.indexOf(kind === "codex" ? "›" : "❯") + 2);
-    // Both CLIs draw placeholders dim and typed text never is. Codex's dim placeholder is also matched by its wording.
-    // Claude's dim text is its "Try ..." placeholder or a suggested next prompt (any wording, such as "yes, start step 5"),
-    // so for Claude dim text under the cursor is enough, as long as nothing was typed since the input was last empty.
-    // A numbered line is a menu's selected option ("❯ 1. Yes, I trust this folder"), never a suggestion.
+    const promptStart = screen.cursorLine.search(/[›❯>]/) + 2;
+    // A placeholder or a suggested next prompt, whatever it says. A menu's selected option starts with the same mark and
+    // isn't typed either, so the text must also be dim, or in the frame both CLIs draw around their input.
+    const placeholder = Boolean(match && !multiline && (screen.cursorCellDim || isFramed(screen.lines, screen.cursorY)))
+      && isInputHint(screen, match![1], promptStart);
     // While Claude holds a prompt sent mid-turn, its empty input reads "Press up to edit queued messages" and the held
     // prompt shows "ctrl+enter to send now" until the CLI takes it. (Codex steers the running turn with Enter instead,
     // so it shows no queue.)
-    const claudeQueue = kind === "claude" && !screen.inputWasEdited && match?.[1].trim() === "Press up to edit queued messages";
-    const placeholder = match && atStart && (kind === "codex"
-      ? screen.cursorCellDim && /^(Ask Codex|Write tests|Explain this|Implement|Find and fix|Improve documentation|Summarize recent|Run \/review)/.test(match[1])
-      : !screen.inputWasEdited && ((screen.cursorCellDim && !/^\d+\.\s/.test(match[1])) || /^Try\s+["“].+["”]$/.test(match[1]) || claudeQueue));
-    queuedPrompt = kind === "claude" && (Boolean(placeholder && claudeQueue) || /(?:^|\n)\s*ctrl\+enter to send now\s*(?:\n|$)/.test(bottom));
+    const claudeQueue = placeholder && match?.[1].trim() === "Press up to edit queued messages";
+    queuedPrompt = kind === "claude" && (claudeQueue || /(?:^|\n)\s*ctrl\+enter to send now\s*(?:\n|$)/.test(bottom));
     const empty = Boolean(match && !multiline && (!match[1].trim() || placeholder));
     const inputState = !(match || overflow) || !screen.bracketedPaste ? "unavailable" : empty ? "empty" : "draft";
     // Transcript text can mention "sign in" or "select an option"; a decision UI replaces the empty input prompt.

@@ -65,6 +65,9 @@ const screen = (text) => process.stdout.write(`\x1b[2J\x1b[H\x1b[?2004h${text}`)
 const ready = () => screen(`${said}ERROR: Connection refused\r\n› ${plan ? "\r\n\r\n  Plan mode (⇧tab to cycle)\x1b[2;3H" : ""}`);
 // What the last reply said, drawn above the input like a transcript.
 let said = "";
+// The CLI's own words in its empty input, with the cursor in front of them.
+let hint = "";
+const suggest = () => screen(hint);
 let pending = "";
 let prompt = "";
 let plan = false;
@@ -81,7 +84,9 @@ const model = argv.includes("--model") ? argv[argv.indexOf("--model") + 1] : "";
 const effort = argv.find((arg) => arg.startsWith("model_reasoning_effort="))?.match(/"(.*)"/)?.[1] ?? "";
 ready();
 process.stdin.on("data", (data) => {
-  if (data === "\x03") { pending = ""; prompt = ""; ready(); return; }
+  // With a hint showing, Shift+Tab only redraws, a letter replaces the hint, and deleting it brings the hint straight back.
+  if (hint && ["\x1b[Z", "x", "\x7f"].includes(data)) { if (data === "x") screen("› x"); else suggest(); return; }
+  if (data === "\x03") { hint = ""; pending = ""; prompt = ""; ready(); return; }
   // Ctrl+B: startup work that keeps the CLI busy with its input open.
   if (data === "\x02") { screen("• Working (esc to interrupt)\r\n› "); setTimeout(ready, 2500); return; }
   // Plan mode as Codex does it: /plan, Enter, and the footer shows the mode a moment later. Shift+Tab leaves it.
@@ -94,6 +99,7 @@ process.stdin.on("data", (data) => {
   const start = pending.indexOf("\x1b[200~");
   const end = pending.indexOf("\x1b[201~");
   if (start >= 0 && end >= start) {
+    hint = "";
     prompt = pending.slice(0, start) + pending.slice(start + 6, end);
     pending = pending.slice(end + 6);
     // AS TYPED: the draft drawn in full as Codex draws a paste under its collapse size, wrapped lines indented under
@@ -113,6 +119,11 @@ process.stdin.on("data", (data) => {
     setTimeout(() => {
       if (sent.includes("UNCERTAIN")) screen("Do you want to proceed?\r\n› Yes, proceed");
       // LATE: a hint the composer's rules don't know stays in the input past the confirmation deadline, then clears.
+      // SUGGESTS: a dim suggestion in words DimSum has never seen. FRAMED: one that isn't dim, in the input's frame.
+      // MISREAD: one that is neither, which reads as a draft.
+      else if (sent.includes("SUGGESTS")) { hint = "› \x1b[2myes, sign in with the last row\x1b[22m\x1b[1;3H"; suggest(); }
+      else if (sent.includes("FRAMED")) { hint = "─────\r\n› yes, add the last row\r\n─────\x1b[2;3H"; suggest(); }
+      else if (sent.includes("MISREAD")) { hint = "› yes, add the last row\x1b[1;3H"; suggest(); }
       else if (sent.includes("LATE")) { screen("› Holding your message"); setTimeout(ready, 3000); }
       else ready();
     }, 700);
