@@ -14,7 +14,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // save, only me in .dimsum/instructions.local.json) and their manager, composed
 // prompt order, title from the first prompt, the Session activity panel and recall, attachments (picker, drop, paste,
 // the viewer with its markup, cropping and resizing, limit, restart, cleanup), resuming after a restart (the tab the app opens on resumes, others wait for a click; draft and attachments stay),
-// uncertain delivery handoff, an uncertain delivery the CLI takes late, tall drafts drawn in full, Plan chosen before the CLI starts,
+// uncertain delivery handoff, the CLI's own suggestions told from drafts and Send anyway, an uncertain delivery the CLI takes late, tall drafts drawn in full, Plan chosen before the CLI starts,
 // Files tree and read-only viewer, Source control commit, file tabs, tab overflow, and
 // layout persistence across restart. Runs against a deterministic fake CLI; no model calls.
 const directory = await realpath(await mkdtemp(join(tmpdir(), "workbench-composer-qa-")));
@@ -230,6 +230,41 @@ try {
     await waitFeedback("Prompt handed");
     await page.waitForFunction(() => document.querySelector(".session-pill")?.textContent.includes("Ready"));
   }
+
+  // The CLI's own suggestion in its empty input isn't a draft, whatever it says and however it looks, also after a key
+  // that types nothing, and after something typed was deleted again. What is typed still is one.
+  const pillSays = (label) => page.waitForFunction((text) => document.querySelector(".session-pill")?.textContent.includes(text), label);
+  const inTerminal = async (key) => { await page.locator(".xterm-helper-textarea").focus(); await page.waitForTimeout(150); await page.keyboard.press(key); await page.waitForTimeout(400); };
+  const sendAndHand = async (text) => {
+    await prompt().fill(text);
+    await page.getByRole("button", { name: "Send prompt", exact: true }).click();
+    await waitFeedback("Prompt handed");
+    await pillSays("Ready");
+  };
+  for (const scene of ["SUGGESTS", "FRAMED"]) {
+    await sendAndHand(`${scene} the next prompt`);
+    await inTerminal("Shift+Tab");
+    await sendAndHand(`${scene} again, after Shift+Tab`);
+    await inTerminal("x");
+    await waitFeedback("A draft is already in the terminal.");
+    await inTerminal("Backspace");
+    await sendAndHand(`Plain prompt after ${scene}`);
+    assert.match((await prompts()).at(-1).prompt, new RegExp(`Plain prompt after ${scene}`));
+  }
+  // One that is misread as a draft holds the prompt, until the person sends it anyway.
+  // (The prompt before it can't be confirmed either: the input never reads as empty again.)
+  await prompt().fill("MISREAD the next prompt");
+  await page.getByRole("button", { name: "Send prompt", exact: true }).click();
+  await waitFeedback("Delivery uncertain");
+  await prompt().fill("Sent over the suggestion");
+  await page.getByRole("button", { name: "Send prompt", exact: true }).click();
+  await waitFeedback("If it’s only the CLI’s suggestion, send anyway.");
+  await shot("send-anyway");
+  assert.doesNotMatch((await prompts()).at(-1).prompt, /Sent over the suggestion/);
+  await page.getByRole("button", { name: "Send anyway", exact: true }).click();
+  await waitFeedback("Prompt handed");
+  assert.match((await prompts()).at(-1).prompt, /Sent over the suggestion/);
+  await pillSays("Ready");
 
   // Changing the model after a prompt offers a restart that keeps the draft.
   await page.getByRole("button", { name: /Model/ }).click();

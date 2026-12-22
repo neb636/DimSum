@@ -66,8 +66,9 @@ export function isUnusedConversation(runtime: AgentRuntime): boolean {
 /**
  * Waits until the CLI shows an input it can accept a prompt in; trust and sign-in prompts are answered in the terminal.
  * With `idle`, also until it has stopped working: an input can be open during startup work, but a mode switch can't happen then.
+ * `skip` ends the wait early.
  */
-export function untilSubmittable(controller: AgentSessionController, idle = false): Promise<void> {
+export function untilSubmittable(controller: AgentSessionController, idle = false, skip?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     let off = () => {};
     let waitingOnPerson = false;
@@ -80,6 +81,7 @@ export function untilSubmittable(controller: AgentSessionController, idle = fals
       else if (status.lifecycle === "exited" || status.lifecycle === "failed") { clearTimeout(timer); queueMicrotask(() => off()); reject(new Error(status.reason)); }
     };
     off = controller.onStatus(settle);
+    skip?.addEventListener("abort", () => { clearTimeout(timer); off(); resolve(); }, { once: true });
   });
 }
 
