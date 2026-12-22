@@ -6,12 +6,12 @@ A CLI's terminal shows everything as it happens and then scrolls it away. DimSum
 
 A running agent session shows one of two things, switched with the control above it or with <kbd>⇧</kbd><kbd>⌘</kbd><kbd>O</kbd>:
 
-- **Overview**: a digest of the conversation, without the terminal's noise.
+- **Overview**: a digest of the conversation in the terminal's colors, without its noise.
 - **Terminal**: the CLI itself, for its own menus, slash commands and questions.
 
 The CLI keeps running the same way behind either one, and the composer below works in both. Each session remembers which you chose. Sessions open on the overview; **Show sessions as** in [Settings ▸ General](/configure/settings#general) changes that.
 
-![A session's overview, showing a prompt, the agent's answer, its steps and the files the turn changed, with the session's details beside it](/screenshots/session-overview.png)
+![A session's overview, showing a prompt, the agent's answer, its steps and the files the turn changed, with the session's status line below it](/screenshots/session-overview.png)
 
 While a turn runs, a line under the conversation says what the agent is doing this moment (the command, the file), how long the turn has run, and how far along its to-do list is. When the agent waits for you, the line says what for, and **Answer in terminal** takes you there. An orange dot on **Terminal** says the same.
 
@@ -26,13 +26,13 @@ The conversation reads from top to bottom, with the latest next to the composer.
 | **What it did** | Each run of steps in one line, such as "Ran 3 commands, read r6.jpg, edited tiger.ts +2 −1". Open the line for each step: the command, the file (click to open it), the lines an edit changed, and which steps failed. Pictures the agent looked at or made show as thumbnails. |
 | **The turn** | How it ended (completed, interrupted, or failed), how long it took, and the files it changed with lines added and removed. Click a file to open it, or **Undo turn** to put the files back. |
 
-## The session's details
+## The status line
 
-Beside the overview when the window is wide enough, otherwise behind the button at the right of the switch (which also works from the terminal):
+One line below the overview, and below the terminal, sums up the session:
 
-- **Figures**: turns, working time, the model, and the conversation's cost or tokens when the CLI reports them.
-- **Changed files**: every file the session's turns changed, once, with its lines added and removed. Click one to open it.
-- **Your prompts**: click one to go to it in the overview.
+- **Figures**: the model, turns, working time, and the conversation's cost or tokens when the CLI reports them. A narrow window leaves out the time and the cost.
+- **Files**: how many files the session's turns changed, with lines added and removed. Select it for the list; click a file to open it.
+- **Prompts**: how many prompts the session has. Select it for the list; click one to go to it in the overview.
 
 ## Reusing a prompt
 

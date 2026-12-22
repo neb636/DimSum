@@ -17,8 +17,8 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 //   picture attached to it; the picture opens in the viewer; "Show as sent" has the composed prompt.
 // - What the agent did reads from the transcript: its replies (Markdown, the answer marked), a run of steps in one line
 //   with line counts and a failed step, the picture it read, its to-do list.
-// - The turn: outcome, time, the files it changed. The details: figures, changed files, prompts that jump to theirs,
-//   beside the overview when there is room and behind a button when there isn't.
+// - The turn: outcome, time, the files it changed. The status line below the overview and the terminal: figures, and
+//   the changed files and the prompts, each opening a list; a prompt there jumps to its place.
 // - Latest last: the overview follows it, stays put once scrolled back (with a way to return), and remembers the place
 //   while a file is open. What led to an earlier answer folds into one line.
 // - "Use as draft" fills an empty composer (with the files) and adds to a draft that is there.
@@ -69,7 +69,7 @@ try {
   const session = () => page.getByRole("region", { name: "Agent session" });
   const switcher = (name) => page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name });
   const timeline = () => page.getByRole("list", { name: "Session overview" });
-  const rail = () => page.getByRole("complementary", { name: "Session details" });
+  const statusline = () => page.getByRole("group", { name: "Session details" });
   const inTerminal = () => page.waitForFunction(() => document.activeElement?.classList.contains("xterm-helper-textarea"));
   const resize = (width, height) => app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(...size), [width, height]);
   const distance = () => page.locator(".session-scroll").evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight);
@@ -148,10 +148,20 @@ try {
   await group.getByRole("button", { name: "Turn 1: 2 files changed" }).click();
   const files = group.getByRole("list", { name: "Files changed in turn 1" });
   assert.match((await files.innerText()).replace(/\s+/g, " "), /Added made\.txt \+1 −0 .*Changed notes\.txt \+1 −0/);
-  assert.match((await rail().locator(".activity-stats").innerText()).replace(/\s+/g, " "), /Turns 1 Working time \d+s Model Haiku/);
-  assert.match((await rail().getByRole("region", { name: "Changed files" }).innerText()).replace(/\s+/g, " "), /Changed files 2 .*made\.txt New .*notes\.txt \+1 −0|Changed files 2 .*notes\.txt \+1 −0 .*made\.txt New/);
-  assert.equal(await page.getByRole("button", { name: "Session details" }).count(), 0);
+  assert.match((await statusline().innerText()).replace(/\s+/g, " "), /Haiku.*1 turn.*\d+s.*2 files \+2 −0.*1 prompt/);
   await shot("2-first-turn");
+  await statusline().getByRole("button", { name: /2 files/ }).click();
+  const changed = page.getByRole("dialog", { name: "Changed files" });
+  await changed.getByRole("button", { name: "made.txt, added" }).waitFor();
+  assert.match(await changed.getByRole("button", { name: "notes.txt, modified" }).innerText(), /\+1 −0/);
+  await shot("2-changed-files");
+  await page.keyboard.press("Escape");
+  await changed.waitFor({ state: "detached" });
+  // The overview is drawn in the terminal's colors.
+  assert.deepEqual(...await page.evaluate(() => {
+    const colors = (selector) => window.getComputedStyle(document.querySelector(selector)).backgroundColor;
+    return [colors(".session-card"), colors(".session-card .terminal-card")];
+  }));
 
   // The picture sent with the prompt opens in the viewer.
   await bubbles.first().getByRole("button", { name: "Open mock.png" }).click();
@@ -186,6 +196,7 @@ try {
   await inTerminal();
   await page.locator(".terminal-card").waitFor();
   assert.equal(await timeline().count(), 0);
+  await statusline().getByRole("button", { name: "2 prompts" }).waitFor();
   await shot("5-terminal");
   await page.keyboard.press("ControlOrMeta+Shift+O");
   await timeline().waitFor();
@@ -209,8 +220,6 @@ try {
 
   // Scrolled back, the overview stays where it is as more comes in, also after a file was open, and offers the way back.
   await resize(1100, 640);
-  await page.getByRole("button", { name: "Session details" }).waitFor();
-  assert(await rail().isHidden());
   await page.waitForFunction(() => { const e = document.querySelector(".session-scroll"); return e.scrollHeight - e.scrollTop - e.clientHeight < 2; });
   await page.locator(".session-scroll").evaluate((element) => { element.scrollTop = 40; });
   await session().getByRole("button", { name: "Latest" }).waitFor();
@@ -228,10 +237,10 @@ try {
   await shot("5-scrolled-back");
   await session().getByRole("button", { name: /Latest|New activity/ }).click();
   assert(await distance() < 2);
-  // The details behind the button; a prompt there goes to its place.
-  await page.getByRole("button", { name: "Session details" }).click();
-  const details = page.getByRole("dialog", { name: "Session details" });
-  assert.equal(await details.getByRole("region", { name: "Your prompts" }).getByRole("button").count(), 3);
+  // A prompt in the status line's list goes to its place.
+  await statusline().getByRole("button", { name: "3 prompts" }).click();
+  const details = page.getByRole("dialog", { name: "Your prompts" });
+  assert.equal(await details.getByRole("listitem").count(), 3);
   await shot("5-details");
   await details.getByRole("button", { name: /EDIT the notes/ }).click();
   await details.waitFor({ state: "detached" });
@@ -305,16 +314,17 @@ try {
   await page.getByRole("tab", { name: "Second", exact: true }).click();
   await page.getByRole("button", { name: /Select model/ }).click();
   await page.getByRole("option", { name: "Haiku", exact: true }).click();
-  await send("Second session, with a prompt much longer than the list of prompts beside the overview is wide");
+  await send("Second session, with a prompt much longer than the list of prompts in the status line is wide");
   await pill("Ready");
   assert(await switcher("Terminal").isChecked());
   await page.locator(".terminal-card").waitFor();
 
-  // The details stay inside their column, however long a prompt is.
-  await resize(1440, 900);
-  await switcher("Overview").click();
-  await rail().getByRole("button", { name: /Second session/ }).waitFor();
-  assert(await rail().evaluate((element) => element.scrollWidth <= element.clientWidth));
+  // The list stays inside its popover, however long a prompt is; from the terminal, a prompt goes to the overview.
+  await statusline().getByRole("button", { name: "1 prompt" }).click();
+  await details.waitFor();
+  assert(await details.evaluate((element) => element.scrollWidth <= element.clientWidth));
+  await details.getByRole("button", { name: /Second session/ }).click();
+  await timeline().waitFor();
   assert.deepEqual(errors, []);
   console.log(`Session overview QA passed. Screenshots: ${shots}`);
 } finally {

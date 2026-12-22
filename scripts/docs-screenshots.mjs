@@ -402,7 +402,7 @@ try {
   await prompt().fill("Now add a test that fails twice with a 503 and then succeeds.");
   await shot("workbench-dark");
 
-  // The overview with the turn's steps opened up, and the session's details beside it.
+  // The overview with the turn's steps opened up, and the session's status line below it.
   const group = timeline.locator(".activity-group").first();
   await group.locator(".activity-steps-summary").first().click();
   await page.getByRole("button", { name: "Hide side panel" }).click();

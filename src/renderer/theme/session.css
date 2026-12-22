@@ -2,40 +2,65 @@
 .session-display { display: flex; flex: 1; flex-direction: column; gap: var(--wb-space-2); min-width: 0; min-height: 0; container: session-display / inline-size; }
 .session-display-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--wb-space-2); min-width: 0; }
 .session-display-bar .segmented { flex: none; }
-.session-details-button { min-width: 0; font-size: var(--wb-font-size-sm); font-variant-numeric: tabular-nums; }
-.session-details-button > span { overflow: hidden; text-overflow: ellipsis; }
 .session-asks { width: 7px; height: 7px; border-radius: 50%; background: var(--wb-status-warning); }
+/* One card in the CLI's own colors, whichever of the two it shows and in either appearance, with the session's line at its foot. */
+.session-card { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--wb-radius-lg); background: var(--wb-terminal-bg); box-shadow: var(--wb-code-edge), var(--wb-shadow-card); }
+.session-story, .session-statusline {
+  color-scheme: dark;
+  --wb-bg-panel: var(--wb-terminal-bg);
+  --wb-bg-raised: color-mix(in srgb, var(--wb-terminal-bg), var(--wb-terminal-fg) 12%);
+  --wb-bg-popover: var(--wb-bg-raised);
+  --wb-bg-field: color-mix(in srgb, var(--wb-terminal-fg) 7%, transparent);
+  --wb-bg-hover: color-mix(in srgb, var(--wb-terminal-fg) 8%, transparent);
+  --wb-bg-selected: color-mix(in srgb, var(--wb-terminal-fg) 12%, transparent);
+  --wb-border: color-mix(in srgb, var(--wb-terminal-fg) 22%, transparent);
+  --wb-border-subtle: color-mix(in srgb, var(--wb-terminal-fg) 14%, transparent);
+  --wb-border-strong: color-mix(in srgb, var(--wb-terminal-fg) 36%, transparent);
+  --wb-text-primary: var(--wb-terminal-fg);
+  --wb-text-secondary: color-mix(in srgb, var(--wb-terminal-fg) 68%, var(--wb-terminal-bg));
+  --wb-text-muted: color-mix(in srgb, var(--wb-terminal-fg) 56%, var(--wb-terminal-bg));
+  --wb-accent: var(--wb-terminal-fg);
+  --wb-accent-hover: var(--wb-terminal-white);
+  --wb-accent-text: var(--wb-terminal-bg);
+  --wb-focus-ring: color-mix(in srgb, var(--wb-terminal-cursor) 60%, transparent);
+  --wb-status-ready: var(--wb-terminal-green);
+  --wb-status-working: var(--wb-terminal-blue);
+  --wb-status-warning: var(--wb-terminal-yellow);
+  --wb-status-error: var(--wb-terminal-red);
+  --wb-status-idle: var(--wb-text-muted);
+  --wb-shadow-toolbar: inset 0 0 0 0.5px var(--wb-border);
+  --wb-shadow-popover: inset 0 0 0 0.5px var(--wb-border), var(--wb-shadow-pill);
+  --wb-shadow-thumb: 0 0 0 0.5px var(--wb-border);
+  color: var(--wb-text-primary);
+}
 .session-panes { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
-.session-panes > .terminal-card { min-width: 0; }
+.session-panes > .terminal-card { min-width: 0; border-radius: 0; box-shadow: none; }
 .session-display.is-overview .terminal-card { position: absolute; inset: 0; visibility: hidden; }
-.session-overview { display: flex; flex: 1; gap: var(--wb-space-4); min-width: 0; min-height: 0; }
 .session-story { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .session-scroll-area { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.session-scroll { flex: 1; min-height: 0; padding: var(--wb-space-1) 0 var(--wb-space-2); overflow: auto; scrollbar-gutter: stable both-edges; }
-.session-column { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--wb-space-4); width: 100%; max-width: 760px; margin: 0 auto; }
+.session-scroll { flex: 1; min-height: 0; padding: var(--wb-space-3) 0; overflow: auto; scrollbar-gutter: stable both-edges; }
+.session-column { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--wb-space-4); width: calc(100% - var(--wb-space-4)); max-width: 760px; margin: 0 auto; }
 .session-latest { position: absolute; bottom: var(--wb-space-2); left: 50%; height: var(--wb-control-md); background: var(--wb-bg-popover); box-shadow: var(--wb-shadow-popover); font-size: var(--wb-font-size-sm); transform: translateX(-50%); }
 .session-empty { display: grid; place-content: center; justify-items: center; gap: var(--wb-space-2); min-height: 100%; padding: var(--wb-space-4); text-align: center; }
 .session-empty h2 { font-family: var(--wb-font-display); font-size: var(--wb-font-size-lg); font-weight: 600; }
 .session-empty p { max-width: 420px; color: var(--wb-text-secondary); line-height: 19px; }
 .session-empty .wb-button { margin-top: var(--wb-space-1); }
 
-/* The session at a glance: beside the overview where there is room, otherwise behind the button in the bar. */
-.session-rail { display: none; flex: none; width: 264px; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-2) var(--wb-space-4); overflow: auto; border-left: 1px solid var(--wb-border-subtle); }
-@container session-display (min-width: 880px) {
-  .session-rail { display: block; }
-  .is-overview .session-details-button { display: none; }
+/* The session at a glance, in one line as a CLI's own status line. */
+.session-statusline { display: flex; flex: none; align-items: center; min-width: 0; height: 30px; margin: 0 var(--wb-space-4); overflow: hidden; border-top: 1px solid var(--wb-border); color: var(--wb-text-secondary); font-family: var(--wb-font-mono); font-size: var(--wb-font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.session-statusline > span { flex: none; }
+.session-statusline > span + span::before { padding: 0 var(--wb-space-2); color: var(--wb-text-muted); content: "·"; }
+.session-statusline > .session-statusline-model { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--wb-terminal-yellow); text-overflow: ellipsis; }
+.session-statusline-button { height: var(--wb-control-sm); margin: 0 calc(var(--wb-space-1) * -1); padding: 0 var(--wb-space-1); border: 0; border-radius: var(--wb-radius-xs); outline: none; background: transparent; color: var(--wb-text-primary); font: inherit; }
+.session-statusline-button[data-hovered], .session-statusline-button[aria-expanded="true"] { background: var(--wb-bg-selected); }
+.session-statusline-button[data-focus-visible] { box-shadow: inset 0 0 0 2px var(--wb-focus-ring); }
+@container session-display (max-width: 480px) {
+  .session-statusline > .is-extra { display: none; }
 }
-@container session-display (max-width: 420px) {
-  .session-worked { display: none; }
-}
-.session-details-popover { width: min(340px, 90vw); }
-.session-details-popover .session-details { max-height: min(520px, 70vh); padding: var(--wb-space-2); overflow: auto; }
-.session-details, .session-details section { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--wb-space-2); }
-.session-details { gap: var(--wb-space-5); }
-.session-details h3 { display: flex; gap: var(--wb-space-1-5); font-size: var(--wb-font-size-sm); font-weight: 600; }
-.session-details h3 span { color: var(--wb-text-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
-.session-details .activity-more { justify-self: start; }
-.session-files, .session-prompts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0 calc(var(--wb-space-1-5) * -1); padding: 0; list-style: none; }
+.session-details-popover { width: min(360px, 90vw); }
+.session-details { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--wb-space-2); max-height: min(420px, 60vh); padding: var(--wb-space-2); overflow: auto; outline: none; }
+.session-details h3 { font-size: var(--wb-font-size-sm); font-weight: 600; }
+.session-files, .session-prompts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0; padding: 0; list-style: none; }
 .session-file, .session-prompt { display: flex; align-items: baseline; gap: var(--wb-space-2); width: 100%; min-width: 0; padding: var(--wb-space-1) var(--wb-space-1-5); border: 0; border-radius: var(--wb-radius-xs); outline: none; background: transparent; color: var(--wb-text-primary); font: inherit; font-size: var(--wb-font-size-sm); text-align: left; }
 .session-file[data-hovered], .session-prompt[data-hovered] { background: var(--wb-bg-hover); }
 .session-file[data-focus-visible], .session-prompt[data-focus-visible] { box-shadow: inset 0 0 0 2px var(--wb-focus-ring); }
@@ -60,7 +85,7 @@
 .activity-note { padding-left: var(--wb-space-3); border-left: 2px solid var(--wb-border); }
 
 /* Now: the step under way, what the turn waits for, the agent's to-do list. */
-.activity-now { display: grid; flex: none; gap: var(--wb-space-1); width: calc(100% - var(--wb-space-5)); max-width: 760px; max-height: 45%; margin: var(--wb-space-2) auto 0; padding: var(--wb-space-2) var(--wb-space-3); overflow: auto; border-radius: var(--wb-radius-md); background: color-mix(in srgb, var(--wb-tone) 9%, var(--wb-bg-panel)); }
+.activity-now { display: grid; flex: none; gap: var(--wb-space-1); width: calc(100% - var(--wb-space-5)); max-width: 760px; max-height: 45%; margin: var(--wb-space-2) auto; padding: var(--wb-space-2) var(--wb-space-3); overflow: auto; border-radius: var(--wb-radius-md); background: color-mix(in srgb, var(--wb-tone) 9%, var(--wb-bg-panel)); }
 .activity-now-line { display: flex; align-items: center; gap: var(--wb-space-2); min-width: 0; }
 .activity-now-line strong { display: block; flex: 1; min-width: 0; overflow: hidden; font-size: var(--wb-font-size-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .activity-now-text { flex: 1; min-width: 0; }
@@ -83,13 +108,6 @@
 .activity-todo.is-active { font-weight: 600; }
 .activity-todo.is-active .activity-todo-mark { box-shadow: inset 0 0 0 1.5px var(--wb-status-working), inset 0 0 0 4px var(--wb-bg-panel), inset 0 0 0 7px var(--wb-status-working); }
 
-/* The session in figures. */
-.activity-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--wb-space-3); margin: 0; }
-.activity-stats div { display: grid; gap: 1px; min-width: 0; }
-.activity-stats dt { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); }
-.activity-stats dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--wb-space-1-5); margin: 0; font-size: var(--wb-font-size-md); font-weight: 600; font-variant-numeric: tabular-nums; }
-.activity-stats dd small { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-weight: 400; }
-
 /* A block cut short until asked for in full. */
 .activity-clamp { display: grid; justify-items: start; gap: 2px; min-width: 0; }
 .activity-clamp-body { min-width: 0; max-width: 100%; }
@@ -109,7 +127,7 @@
 .activity-prompt { display: grid; gap: var(--wb-space-1-5); min-width: 0; padding: var(--wb-space-2) var(--wb-space-3); border-radius: var(--wb-radius-md); background: var(--wb-bg-selected); }
 .activity-prompt-head { display: flex; align-items: center; gap: var(--wb-space-1-5); min-width: 0; min-height: var(--wb-control-sm); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); }
 .activity-prompt-head time { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.activity-who { color: var(--wb-text-primary); font-weight: 600; }
+.activity-who { color: var(--wb-terminal-blue); font-weight: 600; }
 .activity-chip { overflow: hidden; padding: 1px 6px; border-radius: var(--wb-radius-pill); background: var(--wb-bg-hover); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .activity-chip.is-warning { background: color-mix(in srgb, var(--wb-status-warning) 18%, transparent); color: var(--wb-text-primary); }
 .activity-menu { display: grid; place-items: center; flex: none; width: var(--wb-control-sm); height: var(--wb-control-sm); margin-left: auto; padding: 0; border: 0; border-radius: var(--wb-radius-xs); outline: none; background: transparent; color: var(--wb-text-secondary); }
@@ -135,8 +153,8 @@ button.activity-thumbnail[data-focus-visible] { box-shadow: 0 0 0 3px var(--wb-f
 .activity-file-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* What the agent said. */
-.activity-reply { --activity-clamp: 220px; padding-left: var(--wb-space-3); border-left: 2px solid var(--wb-border); color: var(--wb-text-secondary); }
-.activity-reply.is-final { --activity-clamp: 360px; padding-left: 0; border-left: 0; color: var(--wb-text-primary); }
+.activity-reply { --activity-clamp: 220px; padding-left: var(--wb-space-3); border-left: 2px solid var(--wb-border); }
+.activity-reply.is-final { --activity-clamp: 360px; padding-left: 0; border-left: 0; }
 .activity-markdown { font-size: var(--wb-font-size-md); line-height: 20px; overflow-wrap: anywhere; user-select: text; }
 .activity-markdown > :first-child { margin-top: 0; }
 .activity-markdown > :last-child { margin-bottom: 0; }
@@ -146,10 +164,10 @@ button.activity-thumbnail[data-focus-visible] { box-shadow: 0 0 0 3px var(--wb-f
 .activity-markdown ul { list-style: disc; }
 .activity-markdown ol { list-style: decimal; }
 .activity-markdown li > p { margin: 0; }
-.activity-markdown a { color: var(--wb-accent); text-decoration: underline; text-underline-offset: 2px; }
-.activity-markdown code { padding: 1px 4px; border-radius: var(--wb-radius-xs); background: var(--wb-bg-hover); font-family: var(--wb-font-mono); font-size: 0.92em; }
+.activity-markdown a { color: var(--wb-terminal-blue); text-decoration: underline; text-underline-offset: 2px; }
+.activity-markdown code { color: color-mix(in srgb, var(--wb-terminal-blue), var(--wb-terminal-magenta)); font-family: var(--wb-font-mono); font-size: 0.92em; }
 .activity-markdown pre { padding: var(--wb-space-2); overflow: auto; border-radius: var(--wb-radius-sm); background: var(--wb-bg-field); line-height: 16px; }
-.activity-markdown pre code { padding: 0; background: none; }
+.activity-markdown pre code { color: inherit; }
 .activity-markdown blockquote { padding-left: var(--wb-space-2); border-left: 2px solid var(--wb-border); color: var(--wb-text-secondary); }
 .activity-markdown hr { height: 1px; margin: var(--wb-space-2) 0; border: 0; background: var(--wb-border); }
 .activity-markdown table { display: block; max-width: 100%; overflow: auto; border-collapse: collapse; font-size: var(--wb-font-size-xs); }

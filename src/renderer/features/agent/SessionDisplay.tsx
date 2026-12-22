@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Dialog, DialogTrigger, Popover, ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import type { AgentFeedItem, AgentTurn, AgentViewState, SessionDisplayMode, WorkbenchView } from "../../../shared/models";
 import { useAgentFeeds } from "../../core/agent-feeds";
 import type { AgentRuntime } from "../../core/agent-runtimes";
@@ -7,15 +7,14 @@ import { useAgentTurns } from "../../core/agent-turns";
 import { errorMessage } from "../../core/errors";
 import { services } from "../../core/services";
 import { usePreferences } from "../../state/preferences";
-import { Button } from "../../ui/controls";
-import { ActivityIcon, ChevronDownIcon, TerminalIcon } from "../../ui/icons";
+import { ActivityIcon, TerminalIcon } from "../../ui/icons";
 import { focusTerminalWhenSettled } from "../terminal/terminal-focus";
 import { TerminalSurface, type TerminalSurfaceHandle } from "../terminal/TerminalSurface";
-import { feedGroups, lineTotals, plural, sessionChanges } from "./activity-feed";
+import { feedGroups } from "./activity-feed";
 import { knownAgentProvider } from "./agent-providers";
-import { SessionDetails, WorkedTime } from "./SessionDetails";
 import { sessionDisplay, showSession, useTerminalFocus } from "./session-display";
-import { Lines, SessionOverview } from "./SessionOverview";
+import { SessionOverview } from "./SessionOverview";
+import { SessionStatusline } from "./SessionStatusline";
 import type { SessionScope } from "./session-scope";
 
 const NO_TURNS: AgentTurn[] = [];
@@ -28,7 +27,6 @@ export function SessionDisplay({ workspaceId, view, runtime, root }: { workspace
   const items = useAgentFeeds((state) => state.views[viewId] ?? NO_ITEMS);
   const display = sessionDisplay((view.state ?? {}) as AgentViewState, runtime.providerId, usePreferences().sessionDisplay);
   const [error, setError] = useState("");
-  const [details, setDetails] = useState(false);
   const [jump, setJump] = useState<string>();
   const target = useMemo(() => ({ workspaceId, viewId }), [workspaceId, viewId]);
   const show = (next: SessionDisplayMode) => showSession(target, next);
@@ -64,12 +62,8 @@ export function SessionDisplay({ workspaceId, view, runtime, root }: { workspace
     // What the conversation held before this session started comes before all of it.
     return [...all.filter((group) => group.earlier), ...all.filter((group) => !group.earlier)];
   }, [items, turns]);
-  const finished = turns.filter((turn) => turn.outcome);
-  const files = useMemo(() => sessionChanges(turns), [turns]);
-  const lines = lineTotals(files);
   const asks = runtime.status?.lifecycle === "alive" && runtime.status.activity === "waiting-for-input";
-  const jumpTo = (id: string) => { setDetails(false); setJump(id); show("overview"); };
-  const detailsProps = { turns, groups, runtime, scope, onJump: jumpTo };
+  const jumpTo = (id: string) => { setJump(id); show("overview"); };
 
   return <div className={`session-display is-${display}`}>
     <div className="session-display-bar">
@@ -81,26 +75,16 @@ export function SessionDisplay({ workspaceId, view, runtime, root }: { workspace
           <TerminalIcon size={13} />Terminal{asks && display === "overview" && <span className="session-asks" role="img" aria-label="Needs your input" />}
         </ToggleButton>
       </ToggleButtonGroup>
-      <DialogTrigger isOpen={details} onOpenChange={setDetails}>
-        <Button className="strip-button session-details-button" aria-label="Session details">
-          {files.length > 0 && <span>{plural(files.length, "file")}{lines && <> <Lines {...lines} /></>}</span>}
-          {finished.length > 0 && <span className="session-worked"><WorkedTime turns={finished} /></span>}
-          {finished.length === 0 && "Details"}<ChevronDownIcon size={12} />
-        </Button>
-        <Popover className="wb-popover session-details-popover" placement="bottom end">
-          <Dialog aria-label="Session details"><SessionDetails {...detailsProps} onOpenFile={() => setDetails(false)} /></Dialog>
-        </Popover>
-      </DialogTrigger>
     </div>
-    <div className="session-panes">
-      {/* Kept drawn at its size behind the overview, so switching to it is instant and never makes the CLI redraw. */}
-      <div className="terminal-card" inert={display !== "terminal"}><TerminalSurface ref={surface} controller={runtime.controller} workspaceId={workspaceId}
-        root={root} onOpenPath={(path, line) => void services.commands.execute("file.open", { workspaceId, root, path, line, preview: true })} /></div>
-      {display === "overview" && <div className="session-overview">
-        <SessionOverview groups={groups} turns={turns} runtime={runtime} scope={scope} reads={knownAgentProvider(runtime.providerId)?.feed !== false} asks={asks} error={error}
-          jump={jump} onJumped={() => setJump(undefined)} onShowTerminal={intoTerminal} />
-        <aside className="session-rail" aria-label="Session details"><SessionDetails {...detailsProps} /></aside>
-      </div>}
+    <div className="session-card">
+      <div className="session-panes">
+        {/* Kept drawn at its size behind the overview, so switching to it is instant and never makes the CLI redraw. */}
+        <div className="terminal-card" inert={display !== "terminal"}><TerminalSurface ref={surface} controller={runtime.controller} workspaceId={workspaceId}
+          root={root} onOpenPath={(path, line) => void services.commands.execute("file.open", { workspaceId, root, path, line, preview: true })} /></div>
+        {display === "overview" && <SessionOverview groups={groups} turns={turns} runtime={runtime} scope={scope} reads={knownAgentProvider(runtime.providerId)?.feed !== false} asks={asks} error={error}
+          jump={jump} onJumped={() => setJump(undefined)} onShowTerminal={intoTerminal} />}
+      </div>
+      <SessionStatusline turns={turns} groups={groups} runtime={runtime} scope={scope} onJump={jumpTo} />
     </div>
   </div>;
 }
