@@ -50,7 +50,7 @@ const sidebar: DefaultTheme.SidebarItem[] = [
     page("The workbench", "/guide/workbench"),
     page("Agent sessions", "/guide/agent-sessions"),
     page("Attachments and pictures", "/guide/attachments"),
-    page("Session activity and undo", "/guide/session-activity"),
+    page("Session overview and undo", "/guide/session-activity"),
     page("Personas and instructions", "/guide/personas-instructions"),
     page("Worktrees", "/guide/worktrees"),
   ] },

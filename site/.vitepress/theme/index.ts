@@ -5,7 +5,7 @@ import { useRoute, withBase } from "vitepress";
 import mediumZoom from "medium-zoom";
 import "./custom.css";
 
-const HERO_ALT = "The DimSum window: workspaces and worktrees on the left, an agent session with the composer in the middle, and Session activity on the right";
+const HERO_ALT = "The DimSum window: workspaces and worktrees on the left, an agent session with its overview and composer in the middle, and a side panel on the right";
 
 /** The home page's window shot, under the hero and above the features, in the page's light or dark theme. */
 function HomeShot() {

@@ -1,0 +1,213 @@
+/* A running session's main area: the control that switches it, and its overview or the CLI's terminal below. */
+.session-display { display: flex; flex: 1; flex-direction: column; gap: var(--wb-space-2); min-width: 0; min-height: 0; container: session-display / inline-size; }
+.session-display-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--wb-space-2); min-width: 0; }
+.session-display-bar .segmented { flex: none; }
+.session-details-button { min-width: 0; font-size: var(--wb-font-size-sm); font-variant-numeric: tabular-nums; }
+.session-details-button > span { overflow: hidden; text-overflow: ellipsis; }
+.session-asks { width: 7px; height: 7px; border-radius: 50%; background: var(--wb-status-warning); }
+.session-panes { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
+.session-panes > .terminal-card { min-width: 0; }
+.session-display.is-overview .terminal-card { position: absolute; inset: 0; visibility: hidden; }
+.session-overview { display: flex; flex: 1; gap: var(--wb-space-4); min-width: 0; min-height: 0; }
+.session-story { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.session-scroll-area { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.session-scroll { flex: 1; min-height: 0; padding: var(--wb-space-1) 0 var(--wb-space-2); overflow: auto; scrollbar-gutter: stable both-edges; }
+.session-column { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--wb-space-4); width: 100%; max-width: 760px; margin: 0 auto; }
+.session-latest { position: absolute; bottom: var(--wb-space-2); left: 50%; height: var(--wb-control-md); background: var(--wb-bg-popover); box-shadow: var(--wb-shadow-popover); font-size: var(--wb-font-size-sm); transform: translateX(-50%); }
+.session-empty { display: grid; place-content: center; justify-items: center; gap: var(--wb-space-2); min-height: 100%; padding: var(--wb-space-4); text-align: center; }
+.session-empty h2 { font-family: var(--wb-font-display); font-size: var(--wb-font-size-lg); font-weight: 600; }
+.session-empty p { max-width: 420px; color: var(--wb-text-secondary); line-height: 19px; }
+.session-empty .wb-button { margin-top: var(--wb-space-1); }
+
+/* The session at a glance: beside the overview where there is room, otherwise behind the button in the bar. */
+.session-rail { display: none; flex: none; width: 264px; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-2) var(--wb-space-4); overflow: auto; border-left: 1px solid var(--wb-border-subtle); }
+@container session-display (min-width: 880px) {
+  .session-rail { display: block; }
+  .is-overview .session-details-button { display: none; }
+}
+@container session-display (max-width: 420px) {
+  .session-worked { display: none; }
+}
+.session-details-popover { width: min(340px, 90vw); }
+.session-details-popover .session-details { max-height: min(520px, 70vh); padding: var(--wb-space-2); overflow: auto; }
+.session-details, .session-details section { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--wb-space-2); }
+.session-details { gap: var(--wb-space-5); }
+.session-details h3 { display: flex; gap: var(--wb-space-1-5); font-size: var(--wb-font-size-sm); font-weight: 600; }
+.session-details h3 span { color: var(--wb-text-secondary); font-weight: 400; font-variant-numeric: tabular-nums; }
+.session-details .activity-more { justify-self: start; }
+.session-files, .session-prompts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0 calc(var(--wb-space-1-5) * -1); padding: 0; list-style: none; }
+.session-file, .session-prompt { display: flex; align-items: baseline; gap: var(--wb-space-2); width: 100%; min-width: 0; padding: var(--wb-space-1) var(--wb-space-1-5); border: 0; border-radius: var(--wb-radius-xs); outline: none; background: transparent; color: var(--wb-text-primary); font: inherit; font-size: var(--wb-font-size-sm); text-align: left; }
+.session-file[data-hovered], .session-prompt[data-hovered] { background: var(--wb-bg-hover); }
+.session-file[data-focus-visible], .session-prompt[data-focus-visible] { box-shadow: inset 0 0 0 2px var(--wb-focus-ring); }
+.session-file.is-deleted .session-file-name { color: var(--wb-text-secondary); text-decoration: line-through; }
+.session-file-name { display: flex; flex: 1; gap: var(--wb-space-1-5); min-width: 0; }
+.session-file-name span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-file-name small { flex: 1 100 0; min-width: 0; overflow: hidden; color: var(--wb-text-muted); font-size: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.session-file-kind, .session-prompt time { flex: none; color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-variant-numeric: tabular-nums; }
+.session-file .activity-lines { flex: none; font-size: var(--wb-font-size-xs); }
+.session-prompt > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The overview itself: what was sent to the session, what it said, ran and changed. Latest stretch last. */
+/* One column that can shrink: a long file name or path is cut short, rather than widening the panel. */
+.activity-timeline, .activity-group, .activity-prompt, .activity-steps, .activity-step-panel, .activity-step-list, .activity-turn, .activity-files { grid-template-columns: minmax(0, 1fr); }
+.activity-pulse { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--wb-tone, var(--wb-status-working)); animation: wb-pulse 1.4s ease-in-out infinite; }
+.activity-pulse.is-still { animation: none; }
+.activity-elapsed, .activity-time { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.activity-lines { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.activity-lines .is-added { color: var(--wb-status-ready); }
+.activity-lines .is-removed { color: var(--wb-status-error); }
+.activity-fine, .activity-note { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); line-height: 16px; overflow-wrap: anywhere; }
+.activity-note { padding-left: var(--wb-space-3); border-left: 2px solid var(--wb-border); }
+
+/* Now: the step under way, what the turn waits for, the agent's to-do list. */
+.activity-now { display: grid; flex: none; gap: var(--wb-space-1); width: calc(100% - var(--wb-space-5)); max-width: 760px; max-height: 45%; margin: var(--wb-space-2) auto 0; padding: var(--wb-space-2) var(--wb-space-3); overflow: auto; border-radius: var(--wb-radius-md); background: color-mix(in srgb, var(--wb-tone) 9%, var(--wb-bg-panel)); }
+.activity-now-line { display: flex; align-items: center; gap: var(--wb-space-2); min-width: 0; }
+.activity-now-line strong { display: block; flex: 1; min-width: 0; overflow: hidden; font-size: var(--wb-font-size-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.activity-now-text { flex: 1; min-width: 0; }
+.activity-now-text p { font-size: var(--wb-font-size-sm); line-height: 17px; overflow-wrap: anywhere; }
+.activity-now-line .wb-button { flex: none; }
+
+/* The to-do list. */
+.activity-todos { display: grid; gap: var(--wb-space-1); min-width: 0; }
+.activity-todo-head { display: flex; flex: 1; align-items: center; gap: var(--wb-space-2); min-width: 0; font-size: var(--wb-font-size-sm); }
+.activity-todo-head strong { font-weight: 600; }
+.activity-todo-active { min-width: 0; overflow: hidden; color: var(--wb-text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.activity-todo-count { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.activity-todo-bar { flex: none; width: 64px; height: 3px; overflow: hidden; border-radius: 2px; background: var(--wb-bg-selected); }
+.activity-todo-bar span { display: block; height: 100%; border-radius: 2px; background: var(--wb-status-ready); transition: width 200ms ease; }
+.activity-todo-list { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.activity-todo { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: start; gap: var(--wb-space-2); font-size: var(--wb-font-size-sm); line-height: 17px; overflow-wrap: anywhere; }
+.activity-todo-mark { display: grid; place-items: center; width: 14px; height: 14px; margin-top: 1.5px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--wb-border-strong); color: var(--wb-bg-panel); }
+.activity-todo.is-done { color: var(--wb-text-secondary); }
+.activity-todo.is-done .activity-todo-mark { background: var(--wb-status-ready); box-shadow: none; }
+.activity-todo.is-active { font-weight: 600; }
+.activity-todo.is-active .activity-todo-mark { box-shadow: inset 0 0 0 1.5px var(--wb-status-working), inset 0 0 0 4px var(--wb-bg-panel), inset 0 0 0 7px var(--wb-status-working); }
+
+/* The session in figures. */
+.activity-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--wb-space-3); margin: 0; }
+.activity-stats div { display: grid; gap: 1px; min-width: 0; }
+.activity-stats dt { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); }
+.activity-stats dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--wb-space-1-5); margin: 0; font-size: var(--wb-font-size-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+.activity-stats dd small { color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-weight: 400; }
+
+/* A block cut short until asked for in full. */
+.activity-clamp { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.activity-clamp-body { min-width: 0; max-width: 100%; }
+.activity-clamp.is-clamped > .activity-clamp-body { max-height: var(--activity-clamp, 150px); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, var(--wb-text-primary) calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, var(--wb-text-primary) calc(100% - 28px), transparent); }
+.activity-more, .activity-link { padding: 0; border: 0; border-radius: var(--wb-radius-xs); outline: none; background: transparent; color: var(--wb-text-secondary); font: inherit; font-size: var(--wb-font-size-xs); font-weight: 500; }
+.activity-more[data-hovered], .activity-link[data-hovered] { color: var(--wb-text-primary); text-decoration: underline; }
+.activity-more[data-focus-visible], .activity-link[data-focus-visible] { box-shadow: 0 0 0 3px var(--wb-focus-ring); }
+
+.activity-older { justify-self: center; }
+.activity-timeline { display: grid; align-content: start; gap: var(--wb-space-6); margin: 0; padding: 0; list-style: none; }
+.activity-group { display: grid; gap: var(--wb-space-3); min-width: 0; outline: none; scroll-margin-top: var(--wb-space-2); }
+.activity-group:focus-visible > .activity-prompt { box-shadow: 0 0 0 3px var(--wb-focus-ring); }
+.activity-divider { display: flex; align-items: center; gap: var(--wb-space-2); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-weight: 600; }
+.activity-divider::before, .activity-divider::after { flex: 1; height: 1px; background: var(--wb-border); content: ""; }
+
+/* What the person sent. */
+.activity-prompt { display: grid; gap: var(--wb-space-1-5); min-width: 0; padding: var(--wb-space-2) var(--wb-space-3); border-radius: var(--wb-radius-md); background: var(--wb-bg-selected); }
+.activity-prompt-head { display: flex; align-items: center; gap: var(--wb-space-1-5); min-width: 0; min-height: var(--wb-control-sm); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); }
+.activity-prompt-head time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.activity-who { color: var(--wb-text-primary); font-weight: 600; }
+.activity-chip { overflow: hidden; padding: 1px 6px; border-radius: var(--wb-radius-pill); background: var(--wb-bg-hover); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.activity-chip.is-warning { background: color-mix(in srgb, var(--wb-status-warning) 18%, transparent); color: var(--wb-text-primary); }
+.activity-menu { display: grid; place-items: center; flex: none; width: var(--wb-control-sm); height: var(--wb-control-sm); margin-left: auto; padding: 0; border: 0; border-radius: var(--wb-radius-xs); outline: none; background: transparent; color: var(--wb-text-secondary); }
+.activity-menu[data-hovered], .activity-menu[aria-expanded="true"] { background: var(--wb-bg-hover); color: var(--wb-text-primary); }
+.activity-menu[data-focus-visible] { box-shadow: 0 0 0 3px var(--wb-focus-ring); }
+.activity-prompt-text { --activity-clamp: 168px; }
+.activity-prompt-text p { font-size: var(--wb-font-size-md); line-height: 20px; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.activity-prompt-actions { display: flex; flex: none; gap: var(--wb-space-3); margin-left: auto; opacity: 0; transition: opacity 120ms; }
+.activity-prompt:hover .activity-prompt-actions, .activity-prompt:focus-within .activity-prompt-actions { opacity: 1; }
+.activity-prompt-actions + .activity-menu { margin-left: 0; }
+.activity-prompt .prompt-preview-text { max-height: 240px; }
+
+/* Pictures and files: sent with a prompt, or looked at and made by the agent. */
+.activity-pictures { display: flex; flex-wrap: wrap; gap: var(--wb-space-1-5); margin: 0; padding: 0; list-style: none; }
+.activity-pictures li { display: flex; min-width: 0; }
+.activity-thumbnail { display: block; flex: none; width: 72px; height: 72px; padding: 0; overflow: hidden; border: 0; border-radius: var(--wb-radius-sm); outline: none; background: var(--wb-bg-field); box-shadow: var(--wb-shadow-thumb); }
+.activity-thumbnail img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.activity-thumbnail-wait { display: block; width: 100%; height: 100%; background: var(--wb-bg-hover); animation: wb-pulse 1.4s ease-in-out infinite; }
+button.activity-thumbnail[data-hovered] { box-shadow: var(--wb-shadow-thumb), 0 0 0 2px var(--wb-border-strong); }
+button.activity-thumbnail[data-focus-visible] { box-shadow: 0 0 0 3px var(--wb-focus-ring); }
+.activity-file-chip { display: inline-flex; align-items: center; gap: var(--wb-space-1); min-width: 0; max-width: 100%; height: 22px; padding: 0 var(--wb-space-2); border-radius: var(--wb-radius-xs); background: var(--wb-bg-field); color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); }
+.activity-file-chip svg { flex: none; }
+.activity-file-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* What the agent said. */
+.activity-reply { --activity-clamp: 220px; padding-left: var(--wb-space-3); border-left: 2px solid var(--wb-border); color: var(--wb-text-secondary); }
+.activity-reply.is-final { --activity-clamp: 360px; padding-left: 0; border-left: 0; color: var(--wb-text-primary); }
+.activity-markdown { font-size: var(--wb-font-size-md); line-height: 20px; overflow-wrap: anywhere; user-select: text; }
+.activity-markdown > :first-child { margin-top: 0; }
+.activity-markdown > :last-child { margin-bottom: 0; }
+.activity-markdown p, .activity-markdown ul, .activity-markdown ol, .activity-markdown pre, .activity-markdown blockquote, .activity-markdown table { margin: 0 0 var(--wb-space-2); }
+.activity-markdown h1, .activity-markdown h2, .activity-markdown h3, .activity-markdown h4, .activity-markdown h5, .activity-markdown h6 { margin: var(--wb-space-2) 0 var(--wb-space-1); font-size: var(--wb-font-size-sm); font-weight: 650; line-height: 18px; }
+.activity-markdown ul, .activity-markdown ol { padding-left: 1.5em; }
+.activity-markdown ul { list-style: disc; }
+.activity-markdown ol { list-style: decimal; }
+.activity-markdown li > p { margin: 0; }
+.activity-markdown a { color: var(--wb-accent); text-decoration: underline; text-underline-offset: 2px; }
+.activity-markdown code { padding: 1px 4px; border-radius: var(--wb-radius-xs); background: var(--wb-bg-hover); font-family: var(--wb-font-mono); font-size: 0.92em; }
+.activity-markdown pre { padding: var(--wb-space-2); overflow: auto; border-radius: var(--wb-radius-sm); background: var(--wb-bg-field); line-height: 16px; }
+.activity-markdown pre code { padding: 0; background: none; }
+.activity-markdown blockquote { padding-left: var(--wb-space-2); border-left: 2px solid var(--wb-border); color: var(--wb-text-secondary); }
+.activity-markdown hr { height: 1px; margin: var(--wb-space-2) 0; border: 0; background: var(--wb-border); }
+.activity-markdown table { display: block; max-width: 100%; overflow: auto; border-collapse: collapse; font-size: var(--wb-font-size-xs); }
+.activity-markdown th, .activity-markdown td { padding: 2px 6px; border: 1px solid var(--wb-border); text-align: left; }
+.activity-markdown input[type="checkbox"] { margin: 0 4px 0 0; vertical-align: middle; }
+
+/* A run of steps in a line, opened for each step. */
+.activity-steps { display: grid; gap: var(--wb-space-1-5); min-width: 0; }
+.activity-steps > .activity-pictures { padding-left: calc(var(--wb-space-1) + 11px + var(--wb-space-1-5)); }
+.activity-heading { margin: 0; font: inherit; }
+.activity-steps-trigger { display: flex; align-items: flex-start; gap: var(--wb-space-1-5); width: 100%; padding: 3px var(--wb-space-1); border: 0; border-radius: var(--wb-radius-xs); outline: none; background: transparent; color: var(--wb-text-secondary); font: inherit; font-size: var(--wb-font-size-xs); line-height: 16px; text-align: left; }
+.activity-steps-trigger[data-hovered] { background: var(--wb-bg-hover); color: var(--wb-text-primary); }
+.activity-steps-trigger[data-focus-visible] { box-shadow: inset 0 0 0 2px var(--wb-focus-ring); }
+.activity-steps-trigger > svg { flex: none; margin-top: 2.5px; transition: transform 150ms ease; }
+.activity-steps-trigger > .activity-pulse { margin-top: 4.5px; }
+.activity-disclosure[data-expanded] > .activity-heading > .activity-steps-trigger > svg { transform: rotate(90deg); }
+.activity-steps-summary { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.activity-step-panel { display: grid; gap: var(--wb-space-2); padding: 2px 0 2px calc(var(--wb-space-1) + 11px + var(--wb-space-1-5)); }
+.activity-step-panel[hidden] { display: none; }
+.activity-step-list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.activity-step { min-width: 0; }
+.activity-step-line { display: flex; align-items: baseline; gap: var(--wb-space-1-5); width: 100%; min-width: 0; padding: 2px var(--wb-space-1); border: 0; border-radius: var(--wb-radius-xs); outline: none; background: transparent; color: var(--wb-text-primary); font: inherit; font-size: var(--wb-font-size-xs); line-height: 16px; text-align: left; }
+.activity-step-line > svg { flex: none; align-self: flex-start; margin-top: 1.5px; color: var(--wb-text-secondary); }
+.activity-step-line > .activity-pulse { align-self: center; }
+.activity-step-line.is-openable[data-hovered] { background: var(--wb-bg-hover); }
+.activity-step-line.is-openable[data-focus-visible] { box-shadow: inset 0 0 0 2px var(--wb-focus-ring); }
+.activity-step-verb { flex: none; color: var(--wb-text-secondary); }
+.activity-step-file { display: flex; flex: 1; align-items: baseline; gap: var(--wb-space-1-5); min-width: 0; }
+.activity-step-file span { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-step-file small { min-width: 0; overflow: hidden; color: var(--wb-text-muted); font-size: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.activity-step-text { display: -webkit-box; flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; user-select: text; }
+.activity-step-text.is-command { font-family: var(--wb-font-mono); }
+.activity-step-failed { flex: none; color: var(--wb-status-error); font-weight: 600; }
+.activity-step.is-failed .activity-step-line > svg { color: var(--wb-status-error); }
+.activity-step-note { padding: 0 var(--wb-space-1) 2px calc(var(--wb-space-1) + 13px + var(--wb-space-1-5)); color: var(--wb-text-muted); font-size: var(--wb-font-size-xs); line-height: 15px; overflow-wrap: anywhere; }
+
+/* Where a turn ended, or stands. */
+.activity-turn { display: grid; gap: 2px; min-width: 0; padding-top: var(--wb-space-1-5); border-top: 1px solid var(--wb-border-subtle); }
+.activity-turn-line { display: flex; align-items: center; gap: var(--wb-space-2); min-width: 0; padding: 0 var(--wb-space-1); font-size: var(--wb-font-size-xs); }
+.activity-turn-title { display: flex; flex: 1; align-items: baseline; gap: var(--wb-space-1-5); min-width: 0; overflow: hidden; white-space: nowrap; }
+.activity-turn-title strong { font-weight: 600; }
+.activity-turn > .activity-fine { padding: 0 var(--wb-space-1); }
+.activity-marker { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--wb-status-idle); }
+.activity-marker.is-completed { background: var(--wb-status-ready); }
+.activity-marker.is-working { background: var(--wb-status-working); animation: wb-pulse 1.4s ease-in-out infinite; }
+.activity-marker.is-waiting, .activity-marker.is-interrupted { background: var(--wb-status-warning); }
+.activity-marker.is-failed { background: var(--wb-status-error); }
+.activity-state { overflow: hidden; color: var(--wb-text-secondary); text-overflow: ellipsis; }
+.activity-state.is-failed { color: var(--wb-status-error); }
+.activity-state.is-waiting { color: var(--wb-status-warning); }
+.activity-files { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.activity-file { display: flex; align-items: center; gap: var(--wb-space-2); width: 100%; min-height: var(--wb-control-sm); padding: 0 var(--wb-space-1); border: 0; border-radius: var(--wb-radius-xs); outline: none; background: transparent; color: var(--wb-text-primary); font: inherit; font-size: var(--wb-font-size-xs); text-align: start; }
+.activity-file[data-hovered] { background: var(--wb-bg-hover); }
+.activity-file[data-focus-visible] { box-shadow: inset 0 0 0 2px var(--wb-focus-ring); }
+.activity-file[data-disabled] { opacity: 0.6; }
+.activity-file .turn-change-kind { width: 48px; font-size: inherit; }
+.activity-file .turn-change-path { flex: 1; min-width: 0; font-size: inherit; }
+.activity-action { justify-self: start; }
+@media (prefers-reduced-motion: reduce) {
+  .activity-pulse, .activity-marker.is-working, .activity-thumbnail-wait { animation: none; }
+}

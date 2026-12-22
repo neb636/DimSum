@@ -25,7 +25,7 @@ import { instructionsMenu } from "../features/instructions/instructions-menu";
 import { startRepoInstructions } from "../features/instructions/repo-instructions";
 import { FileView } from "../features/files/FileView";
 import { FilesPanel } from "../features/files/FilesPanel";
-import { offerActivityPanel } from "../features/agent/activity-panel";
+import { registerSessionDisplay } from "../features/agent/session-display";
 import { registerFileCommands } from "../features/files/file-commands";
 import { CommitFileView } from "../features/source-control/CommitFileView";
 import { registerSourceControlCommands } from "../features/source-control/source-control-commands";
@@ -122,7 +122,7 @@ const workbench = defineExtension({
 
     ctx.panels.register({ id: "files", label: "Files", icon: FilesIcon, order: 20, component: FilesPanel });
     ctx.panels.register({ id: "source-control", label: "Source control", icon: BranchIcon, order: 30, component: SourceControlPanel, badge: SourceControlBadge });
-    offerActivityPanel(ctx);
+    registerSessionDisplay(ctx);
 
     ctx.promptMenus.register(personaMenu);
     ctx.promptMenus.register(instructionsMenu);

@@ -25,7 +25,7 @@
     "qa:resources": "npm run build && node scripts/qa-resources.mjs",
     "qa:ai-usage": "npm run build && node scripts/qa-ai-usage.mjs",
     "qa:session-usage": "npm run build && node scripts/qa-session-usage.mjs",
-    "qa:session-activity": "npm run build && node scripts/qa-session-activity.mjs",
+    "qa:session-overview": "npm run build && node scripts/qa-session-overview.mjs",
     "qa:ai-providers": "npm run build && node scripts/qa-ai-providers.mjs",
     "qa:source-control": "npm run build && node scripts/qa-source-control.mjs",
     "qa:pull-requests": "npm run build && node scripts/qa-pull-requests.mjs",

@@ -40,6 +40,7 @@ try {
   const send = () => page.getByRole("button", { name: "Send prompt", exact: true }).click();
   const status = (name) => page.getByRole("button", { name: `Session status: ${name}`, exact: true }).waitFor();
   const terminalKey = async (key) => {
+    await page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name: "Terminal" }).click();
     await page.locator(".xterm-helper-textarea").focus();
     await page.keyboard.press(key);
   };
@@ -76,15 +77,14 @@ try {
   // OpenCode asks for Esc a second time before it stops a turn.
   await page.getByRole("button", { name: "Interrupt", exact: true }).click();
   await status("Ready");
-  // The Session activity panel has what OpenCode's service holds of the session: the prompt once, as it was written
+  // The overview has what OpenCode's service holds of the session: the prompt once, as it was written
   // (the service's copy of it is left out), then the command the agent ran and what it said.
-  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Session activity" }).click();
-  const feed = page.getByRole("complementary", { name: "Side panels" }).getByRole("list", { name: "Session activity" });
+  await page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name: "Overview" }).click();
+  const feed = page.getByRole("list", { name: "Session overview" });
   await feed.getByText("OpenCode fixture reply 1").waitFor();
   assert.equal(await feed.locator(".activity-prompt").count(), 1);
   assert.equal(await feed.locator(".activity-prompt-text p").innerText(), "Reply with OK.\nUse no tools.");
   assert.equal(await feed.locator(".activity-steps-summary").innerText(), "Ran ls");
-  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
   // Plan is OpenCode's plan agent, chosen through its command menu; Code returns to the agent the session started in.
   const mode = async (name) => {
     await page.locator(".mode-select button").click();

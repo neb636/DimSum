@@ -27,7 +27,7 @@ Use the arrows at the sides, or <kbd>←</kbd> and <kbd>→</kbd>, to go through
 - **Open** the picture in its default app, show it in Finder or copy it;
 - save a copy somewhere else.
 
-Press <kbd>Esc</kbd> to close the viewer. Pictures in [Session activity](/guide/session-activity), the ones you sent and the ones the agent looked at, open in the same viewer.
+Press <kbd>Esc</kbd> to close the viewer. Pictures in [the session overview](/guide/session-activity), the ones you sent and the ones the agent looked at, open in the same viewer.
 
 ## Editing a picture
 

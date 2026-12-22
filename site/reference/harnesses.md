@@ -22,7 +22,7 @@ Use the ids in [instruction conditions](/configure/config-files#conditions) and 
 | **Plan** in the composer | Yes | Yes | No: use Copilot's own controls | Yes |
 | Prompts while a turn runs | Queued or steered by the CLI | Queued or steered by the CLI | Waits for the turn; type in the terminal | Waits for the turn; type in the terminal |
 | Resume a chosen conversation | Yes | Yes | Yes, in Copilot's picker | The latest in that folder |
-| [Session activity](/guide/session-activity) replies and steps | Yes | Yes | Yes | Yes |
+| [Session overview](/guide/session-activity) replies and steps | Yes | Yes | Yes | Yes |
 | [Session cost](/guide/ai-usage-resources#session-usage) | Yes | Yes | No | No |
 | [Plan usage meter](/guide/ai-usage-resources#plan-usage) | Yes | Yes | No | No |
 | [Built-in AI](/configure/settings#general) (commit messages, titles) | Yes | Yes | No | No |

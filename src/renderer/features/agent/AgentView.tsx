@@ -18,7 +18,7 @@ import { SessionLauncher } from "./SessionLauncher";
 import { SessionResume } from "./SessionResume";
 import { SessionStripWidgets } from "./SessionStripWidgets";
 import { agentRuntimeStatus } from "./session-status";
-import { TerminalSurface } from "../terminal/TerminalSurface";
+import { SessionDisplay } from "./SessionDisplay";
 
 export function AgentView({ view, workspace, embedded }: ViewComponentProps) {
   const state = (view.state ?? {}) as AgentViewState;
@@ -58,7 +58,9 @@ export function AgentView({ view, workspace, embedded }: ViewComponentProps) {
     if (busy) return;
     const provider = services.sessions.get(selected ?? "");
     if (provider?.kind !== "agent" || (!resume && needsModel)) return;
-    setBusy(true); setError(""); patch({ providerId: provider.id }); rememberHarness(workspace.id, provider.id);
+    setBusy(true); setError("");
+    // The CLI's own list of conversations to pick from is in its terminal.
+    patch({ providerId: provider.id, ...(resume ? { display: "terminal" as const } : {}) }); rememberHarness(workspace.id, provider.id);
     // A new conversation launches with the composer's model and effort; a resumed one keeps its own.
     const settings = resume ? undefined : modelSettings(provider.id, state.modelSettings?.[provider.id]) ?? undefined;
     try { await startAgentRuntime(view.id, provider, { workspacePath: await prepareSessionFolder({ workspaceId: workspace.id, viewId: view.id }, resume), resume: resume ? { kind: "pick" } : undefined, settings }); }
@@ -71,8 +73,7 @@ export function AgentView({ view, workspace, embedded }: ViewComponentProps) {
     interrupt: () => runtime.controller.interrupt(),
   };
   const top = runtime
-    ? <div className="terminal-card"><TerminalSurface controller={runtime.controller} workspaceId={workspace.id}
-      root={state.cwd ?? workspace.path} onOpenPath={(path, line) => void services.commands.execute("file.open", { workspaceId: workspace.id, root: state.cwd ?? workspace.path, path, line, preview: true })} /></div>
+    ? <SessionDisplay key={runtime.controller.id} workspaceId={workspace.id} view={view} runtime={runtime} root={state.cwd ?? workspace.path} />
     : conversation ? <SessionResume workspaceId={workspace.id} viewId={view.id} location={state.cwd ?? workspace.path}
         providerId={conversation.providerId} provider={providers.find((p) => p.id === conversation.providerId)} discovered={Boolean(items)} />
     : <SessionLauncher workspace={workspace} state={state} providers={enabled} discovered={Boolean(items)} selected={selected} busy={busy} needsModel={needsModel} error={error || (listError ?? "")}

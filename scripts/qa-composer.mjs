@@ -12,7 +12,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // Instructions menus (including a conditional option and a migrated instruction), the three instruction
 // layers (everywhere in ~/.dimsum, shared in .dimsum/instructions.json, read from the older .workbench/ until the first
 // save, only me in .dimsum/instructions.local.json) and their manager, composed
-// prompt order, title from the first prompt, the Session activity panel and recall, attachments (picker, drop, paste,
+// prompt order, title from the first prompt, the session overview and recall, attachments (picker, drop, paste,
 // the viewer with its markup, cropping and resizing, limit, restart, cleanup), resuming after a restart (the tab the app opens on resumes, others wait for a click; draft and attachments stay),
 // uncertain delivery handoff, an uncertain delivery the CLI takes late, tall drafts drawn in full, Plan chosen before the CLI starts,
 // Files tree and read-only viewer, Source control commit, file tabs, tab overflow, and
@@ -180,24 +180,22 @@ try {
   assert.match(await sidebar.getByRole("row", { name: /Explain this failure\./ }).innerText(), /Ready/);
   await shot("session");
 
-  // The Session activity panel, offered now that the CLI has started: the prompt as it was written (not as it was
+  // The session overview: the prompt as it was written (not as it was
   // composed, which "Show as sent" has), and the prompt back in the composer.
-  const sidePanels = page.getByRole("complementary", { name: "Side panels" });
-  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Session activity" }).click();
-  const timeline = sidePanels.getByRole("list", { name: "Session activity" });
+  const timeline = page.getByRole("list", { name: "Session overview" });
   assert.equal(await timeline.locator(".activity-prompt-text p").innerText(), "Explain this failure.");
   await timeline.getByRole("button", { name: "Show as sent" }).click();
   assert.equal(await timeline.getByLabel("The prompt as it was sent").innerText(), first.prompt);
-  await shot("activity-panel");
+  await shot("overview");
   await timeline.getByRole("button", { name: "Use as draft" }).click();
   assert.equal(await prompt().inputValue(), "Explain this failure.");
-  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
 
   // Uncertain delivery keeps the draft and leaves the CLI waiting for input in the terminal.
   await prompt().fill("UNCERTAIN");
   await page.getByRole("button", { name: "Send prompt", exact: true }).click();
   await page.waitForFunction(() => document.querySelector(".session-pill")?.textContent.includes("Needs input"));
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.focus());
+  await page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name: "Terminal" }).click();
   await page.locator(".xterm-helper-textarea").focus();
   // Allow the terminal focus handoff to settle before native keyboard dispatch.
   await page.waitForTimeout(150);
@@ -526,6 +524,7 @@ try {
   const planned = (await prompts()).at(-1);
   assert.match(planned.prompt, /Plan the first step/);
   assert.equal(planned.plan, true);
+  await page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name: "Terminal" }).click();
   await page.locator(".xterm-rows").getByText("Plan mode").waitFor();
   await shot("plan-after-start");
   // The composer returns to Code after a send, and sending with Code leaves Plan mode.
@@ -542,6 +541,7 @@ try {
   await choosePlan();
   await prompt().fill("Plan after startup work");
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.focus());
+  await page.getByRole("radiogroup", { name: "Session view" }).getByRole("radio", { name: "Terminal" }).click();
   await page.locator(".xterm-helper-textarea").focus();
   await page.keyboard.press("Control+b");
   await page.waitForFunction(() => /working/i.test(document.querySelector(".session-pill")?.textContent ?? ""));
@@ -784,7 +784,7 @@ try {
   page = await launch();
   await page.getByRole("button", { name: "Show sidebar" }).click();
   // The tab the app opens on resumes by itself, in its folder, with its composer intact; nothing else starts.
-  await page.locator(".terminal-card").waitFor();
+  await page.locator(".terminal-card").waitFor({ state: "attached" });
   assertResumed(await settledLaunches(launchesBefore + 1));
   assert.equal(await prompt().inputValue(), "Keep this draft");
   // A draft's attachment survives the restart; the folder of a view that no longer exists does not.
@@ -808,7 +808,7 @@ try {
   await settledLaunches(launchesBefore);
   await shot("resume-pane");
   await page.getByRole("tab", { name: "Explain this failure." }).locator(".view-tab-title").click();
-  await page.locator(".terminal-card").waitFor();
+  await page.locator(".terminal-card").waitFor({ state: "attached" });
   assertResumed(await settledLaunches(launchesBefore + 1));
   assert.equal(await prompt().inputValue(), "Keep this draft");
 
@@ -834,7 +834,7 @@ try {
   await app.close();
   await writeFile(`${log}.no-conversations`, "");
   page = await launch();
-  await page.locator(".terminal-card").waitFor();
+  await page.locator(".terminal-card").waitFor({ state: "attached" });
   await page.getByRole("button", { name: "Start new session" }).click();
   await page.getByRole("heading", { name: "Start a new session" }).waitFor();
   assert.equal(await prompt().inputValue(), "A different idea");

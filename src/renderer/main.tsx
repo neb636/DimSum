@@ -9,6 +9,7 @@ import "./theme/base.css";
 import "./theme/shell.css";
 import "./theme/composer.css";
 import "./theme/panels.css";
+import "./theme/session.css";
 import "./theme/code.css";
 import "./theme/settings.css";
 import "./theme/embedded.css";

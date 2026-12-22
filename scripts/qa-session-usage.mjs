@@ -101,17 +101,16 @@ try {
   panel = await details();
   assert.match(panel.text, /No published price is known for gpt-9-qa/);
   await panel.close();
-  // The Session activity panel has what the rollout this process holds tells of the conversation: the prompt once,
+  // The overview has what the rollout this process holds tells of the conversation: the prompt once,
   // as it was written (the rollout's copy of it is left out), the steps in a line, what Codex said, and what it used.
-  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Session activity" }).click();
-  const side = page.getByRole("complementary", { name: "Side panels" });
-  const feed = side.getByRole("list", { name: "Session activity" });
+  const feed = page.getByRole("list", { name: "Session overview" });
   await feed.getByText("Codex fixture reply").waitFor();
   assert.equal(await feed.locator(".activity-prompt").count(), 1);
   assert.equal(await feed.locator(".activity-prompt-text p").innerText(), "USE gpt-9-qa default 200000 100000 10000");
   assert.equal((await feed.locator(".activity-steps-summary").innerText()).replace(/\s+/g, " "), "Searched for usage in src, edited usage.md +1 −0");
-  assert.match((await side.locator(".activity-stats").innerText()).replace(/\s+/g, " "), /Used 210K tokens/);
-  await page.getByRole("radiogroup", { name: "Side panel" }).getByRole("radio", { name: "Files" }).click();
+  await page.getByRole("button", { name: "Session details" }).click();
+  assert.match((await page.getByRole("dialog", { name: "Session details" }).locator(".activity-stats").innerText()).replace(/\s+/g, " "), /Used 210K tokens/);
+  await page.keyboard.press("Escape");
 
   // Allowed, the list is read at the next look: 0.1 + 0.01 + 0.1.
   await page.getByRole("button", { name: "Settings", exact: true }).click();

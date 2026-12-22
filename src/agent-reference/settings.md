@@ -16,9 +16,9 @@ DimSum's small switches, in the layers described in `README.md`. Today it holds 
 
 In **Settings → General → Built-in AI**, the person can choose a **Default CLI** and an optional **Fallback CLI** for tasks such as session naming and commit-message generation. The fallback receives the same request once if the default CLI fails. **Automatically name sessions** controls whether DimSum generates a title from a new session's first submitted composer draft. These are profile preferences controlled in the app.
 
-## Session activity on start
+## Session overview or terminal
 
-When a new agent session's CLI starts in the workspace on screen, DimSum opens the right sidebar on the **Session activity** panel. Resumed conversations don't. The person can turn this off with **Show Session activity when a session starts** in **Settings → General → Agent sessions** (a profile preference, controlled in the app).
+A running agent session shows its **Overview** (a digest of the conversation) or its **Terminal** (the CLI itself), switched above it or with ⇧⌘O. The person chooses what sessions open on with **Show sessions as** in **Settings → General → Agent sessions** (a profile preference, controlled in the app). A session they switched keeps its own choice, and a CLI added by an extension opens on its terminal.
 
 ## AI providers
 

@@ -12,7 +12,7 @@ await writeFile(join(directory, "workbench-state.json"), JSON.stringify({
   workspaces: [{ id: "qa", name: "Planning QA", path: process.cwd(), activeViewId: "codex", views: [
     { id: "codex", workspaceId: "qa", type: "agent", title: "Codex plan", state: { providerId: "codex.cli", modelSettings: { "codex.cli": { model: "gpt-6-luna", effort: "low" } } } },
     { id: "claude", workspaceId: "qa", type: "agent", title: "Claude plan", state: { providerId: "claude.cli", modelSettings: { "claude.cli": { model: "haiku", effort: "low" } } } },
-  ] }], activeWorkspaceId: "qa", personas: [{ id: "p", name: "Test persona", instructions: "Do not use tools or change any files.", description: "Read-only integration check", scope: "global" }],
+  ] }], activeWorkspaceId: "qa", preferences: { sessionDisplay: "terminal" }, personas: [{ id: "p", name: "Test persona", instructions: "Do not use tools or change any files.", description: "Read-only integration check", scope: "global" }],
   selectedPersonaByWorkspace: { qa: "p" }, appendedInstructions: [{ id: "i", workspaceId: "qa", content: "Keep the response brief.", enabled: true }],
 }));
 const app = await electron.launch({ args: ["."], env: qaEnvironment({ WORKBENCH_USER_DATA_DIR: directory }) });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "../../ui/controls";
-import { Button as AriaButton, Label, ListBox, ListBoxItem, Popover, Select, SelectValue, Switch } from "react-aria-components";
+import { Button as AriaButton, Label, ListBox, ListBoxItem, Popover, Select, SelectValue, Switch, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import { services } from "../../core/services";
 import { useContributions } from "../../core/registry";
 import { useWorkbenchStore } from "../../state/workbench-store";
@@ -39,7 +39,7 @@ export function GeneralSettings() {
   useContributions();
   const [storageNotice, setStorageNotice] = useState("");
   const { agents, current } = useDefaultCli();
-  const { automaticallyNameSessions, fallbackAgentProviderId, showActivityOnSessionStart, showPullRequests } = usePreferences();
+  const { automaticallyNameSessions, fallbackAgentProviderId, sessionDisplay, showPullRequests } = usePreferences();
   const setDefaultAgentProvider = useWorkbenchStore((state) => state.setDefaultAgentProvider);
   // Settings are app-wide; a workspace extension's section shows while its workspace is the active one.
   const activeWorkspaceId = useWorkbenchStore((state) => state.activeWorkspaceId ?? state.workspaces[0]?.id);
@@ -62,13 +62,13 @@ export function GeneralSettings() {
       </Switch>
     </SettingsCard>
     <SettingsCard title="Agent sessions" description="What the workbench does around the agent sessions you start." icon={<ActivityIcon size={16} />}>
-      <Switch className="settings-switch-row" isSelected={showActivityOnSessionStart} onChange={(enabled) => updatePreferences({ showActivityOnSessionStart: enabled })}>
-        <span className="settings-row-copy">
-          <span className="settings-row-label">Show Session activity when a session starts</span>
-          <span className="settings-row-help">Opens the right sidebar on Session activity when a new session's CLI starts. Resumed conversations leave the sidebar as it is.</span>
-        </span>
-        <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
-      </Switch>
+      <SettingsRow label="Show sessions as" help="Overview is a readable digest of the session. Terminal is the CLI itself. Switch any session with the control above it.">
+        <ToggleButtonGroup aria-label="Show sessions as" className="segmented" selectionMode="single" disallowEmptySelection selectedKeys={[sessionDisplay]}
+          onSelectionChange={(keys) => { const key = [...keys][0]; if (key) updatePreferences({ sessionDisplay: key === "terminal" ? "terminal" : "overview" }); }}>
+          <ToggleButton id="overview" className="segment">Overview</ToggleButton>
+          <ToggleButton id="terminal" className="segment">Terminal</ToggleButton>
+        </ToggleButtonGroup>
+      </SettingsRow>
     </SettingsCard>
     <SettingsCard title="Pull requests" description="Finds each checkout's pull request with the GitHub CLI (gh) and its sign-in, and names worktrees in the sidebar after it." icon={<PullRequestIcon size={16} />}>
       <Switch className="settings-switch-row" isSelected={showPullRequests} onChange={(enabled) => updatePreferences({ showPullRequests: enabled })}>

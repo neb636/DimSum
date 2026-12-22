@@ -50,9 +50,9 @@ DimSum reads Claude Code's status from its hooks, which need `curl`, and the oth
 
 Changing the model of a running session and choosing **Restart with…** starts a new conversation. To go back to the old one, start a session and choose **Resume previous…**.
 
-## Session activity and usage
+## Session overview and usage
 
-### Session activity shows my prompts but not what the agent said
+### The overview shows my prompts but not what the agent said
 
 What the agent said and did is read from the CLI's own record of the conversation. A CLI [connected as an extension](/extend/agent-cli) has no record DimSum reads. For the built-in CLIs, the record appears once the CLI has written it, which can take a moment after the turn starts.
 

@@ -126,6 +126,9 @@ export interface ComposerItem {
 }
 export type ComposerLayout = ComposerItem[];
 
+/** An agent session's main area: DimSum's digest of the session, or the CLI's own terminal. */
+export type SessionDisplayMode = "overview" | "terminal";
+
 /** App-wide preferences set in Settings. Every field has a default, so a profile may store none of them. */
 export interface Preferences {
   theme: ThemePreference;
@@ -137,8 +140,8 @@ export interface Preferences {
   automaticallyNameSessions: boolean;
   /** Look up each checkout's pull request and name worktrees after it. */
   showPullRequests: boolean;
-  /** Open the right sidebar on Session activity when a new conversation's CLI starts. */
-  showActivityOnSessionStart: boolean;
+  /** What an agent session's main area shows until the person switches that session. */
+  sessionDisplay: SessionDisplayMode;
   /** Agent harnesses (by provider id) turned off in Settings: left out of the session launcher and the Default CLI. */
   disabledAgentProviders: string[];
   fallbackAgentProviderId?: string;
@@ -304,6 +307,8 @@ export interface AgentViewState {
   /** The title is replaced by the first sent prompt. */
   autoTitle?: boolean;
   composerCollapsed?: boolean;
+  /** Set once the person switches this session between its overview and its terminal; absent means their preference. */
+  display?: SessionDisplayMode;
   /**
    * Context that rides along with every prompt until removed, shown as chips in the composer: set by an extension
    * (`agent.composer.setContext`), such as the tab a lab shows. By key; insertion order is the prompt's order.

@@ -11,6 +11,7 @@ These run [commands](/guide/command-palette), so you can change them: see [Chang
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>P</kbd> | Show All Commands (the command palette) |
 | <kbd>⌘</kbd><kbd>P</kbd> | Go to File… |
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd> | Find in Files |
+| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>O</kbd> | Switch Between Overview and Terminal, in an agent session |
 | <kbd>⌘</kbd><kbd>,</kbd> | Open Settings |
 | <kbd>⌃</kbd><kbd>Tab</kbd> / <kbd>⌃</kbd><kbd>⇧</kbd><kbd>Tab</kbd> | Next View / Previous View |
 
