@@ -54,9 +54,14 @@
   font-size: var(--wb-font-size-xs);
   font-weight: 600;
 }
-.workspace-tree { flex: 1; min-height: 0; overflow: auto; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-2); outline: none; }
+.workspace-tree { flex: 1; min-height: 0; overflow: auto; padding: var(--wb-space-1) var(--wb-space-1-5) var(--wb-space-2); outline: none; }
 .workspace-tree [role="row"] { outline: none; }
-.workspace-row:not(:first-child) { margin-top: var(--wb-space-1); }
+/* Each workspace is its own inset card. The tree's rows are flat siblings, so every row paints its slice of the card:
+   a workspace's row rounds the top, and the last row before the next workspace rounds the bottom. */
+.workspace-tree [role="row"] { padding: 0 var(--wb-space-1); background: var(--wb-bg-group); }
+.workspace-tree .workspace-row { padding-top: var(--wb-space-1); border-radius: var(--wb-radius-lg) var(--wb-radius-lg) 0 0; }
+.workspace-tree .workspace-row:not(:first-child) { margin-top: var(--wb-space-2); }
+.workspace-tree [role="row"]:is(:last-child, :has(+ .workspace-row)) { padding-bottom: var(--wb-space-1); border-bottom-right-radius: var(--wb-radius-lg); border-bottom-left-radius: var(--wb-radius-lg); }
 /* Every row is one line. A row's icon doubles as its chevron, and each level is indented by about half an icon, so a
    child's icon starts under its parent's icon's centre... */
 .workspace-row-content, .checkout-row-content, .session-row-content {
@@ -85,6 +90,7 @@
   color: var(--wb-text-secondary);
   box-shadow: var(--wb-shadow-inset);
 }
+.workspace-row:not(.is-active) .workspace-icon { background: var(--wb-bg-raised); box-shadow: var(--wb-shadow-thumb); }
 .workspace-icon img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .workspace-row.is-active .workspace-icon { background: var(--wb-accent-soft); color: var(--wb-accent); box-shadow: none; }
 /* ...and a session's status dot sits under its parent's icon, its title under its parent's name. */

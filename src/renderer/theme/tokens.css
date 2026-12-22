@@ -60,6 +60,8 @@
   --wb-qr-light: #ffffff;
   --wb-bg-raised: #ffffff;
   --wb-bg-field: #f5f6f8;
+  /* A group of rows set into a card, such as one workspace in the sidebar */
+  --wb-bg-group: #f0f2f5;
   --wb-bg-hover: #0000000a;
   --wb-bg-selected: #00000012;
   --wb-bg-popover: #fffffff0;
@@ -226,6 +228,7 @@
     --wb-bg-panel: #1f1f22;
     --wb-bg-raised: #2a2a2e;
     --wb-bg-field: #ffffff0d;
+    --wb-bg-group: #2a2a2e;
     --wb-bg-hover: #ffffff0d;
     --wb-bg-selected: #ffffff17;
     --wb-bg-popover: #2c2c30f2;
