@@ -42,7 +42,7 @@ function WorkspaceMeta({ workspace }: { workspace: Workspace }) {
 function TreeToggle({ isExpanded, hasChildItems, name, className, children }: { isExpanded: boolean; hasChildItems: boolean; name: string; className: string; children: ReactNode }) {
   return <span className="tree-toggle">
     <span className={className}>{children}</span>
-    {hasChildItems && <AriaButton slot="chevron" className={`tree-toggle-chevron ${isExpanded ? "is-expanded" : ""}`} aria-label={isExpanded ? `Collapse ${name}` : `Expand ${name}`}><ChevronRightIcon size={11} /></AriaButton>}
+    {hasChildItems && <AriaButton slot="chevron" className={`tree-toggle-chevron ${isExpanded ? "is-expanded" : ""}`} aria-label={isExpanded ? `Collapse ${name}` : `Expand ${name}`}><ChevronRightIcon size={13} /></AriaButton>}
   </span>;
 }
 

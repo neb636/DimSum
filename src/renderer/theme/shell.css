@@ -54,11 +54,11 @@
   font-size: var(--wb-font-size-xs);
   font-weight: 600;
 }
-.workspace-tree { flex: 1; min-height: 0; overflow: auto; --wb-tree-gutter: 14px; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-2) var(--wb-space-1); outline: none; }
+.workspace-tree { flex: 1; min-height: 0; overflow: auto; --wb-tree-gutter: 18px; padding: var(--wb-space-1) var(--wb-space-2) var(--wb-space-2) var(--wb-space-1); outline: none; }
 .workspace-tree [role="row"] { outline: none; }
 /* Workspaces are set apart by space and a hairline between them, and their names read as headings: bold, over medium
    checkouts and regular sessions. */
-.workspace-row:not(:first-child) { margin-top: var(--wb-space-3); padding-top: var(--wb-space-3); background: linear-gradient(var(--wb-border-subtle), var(--wb-border-subtle)) top center / calc(100% - 2 * var(--wb-space-2)) 1px no-repeat; }
+.workspace-row:not(:first-child) { margin-top: var(--wb-space-3); padding-top: var(--wb-space-3); --wb-tree-divider: color-mix(in srgb, var(--wb-border-subtle) 65%, transparent); background: linear-gradient(var(--wb-tree-divider), var(--wb-tree-divider)) top center / calc(100% - 2 * var(--wb-space-2)) 1px no-repeat; }
 /* Every row is one line. Rows that can hold others keep a gutter for their chevron, and each level is indented by
    about half an icon, so a child's icon starts under its parent's icon's centre... */
 .workspace-row-content, .checkout-row-content, .session-row-content {
