@@ -14,7 +14,7 @@ import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 // save, only me in .dimsum/instructions.local.json) and their manager, composed
 // prompt order, title from the first prompt, the Session activity panel and recall, attachments (picker, drop, paste,
 // the viewer with its markup, cropping and resizing, limit, restart, cleanup), resuming after a restart (the tab the app opens on resumes, others wait for a click; draft and attachments stay),
-// uncertain delivery handoff, the CLI's own suggestions told from drafts and Send anyway, an uncertain delivery the CLI takes late, tall drafts drawn in full, Plan chosen before the CLI starts,
+// uncertain delivery handoff, the CLI's own suggestions told from drafts and Send anyway, an uncertain delivery the CLI takes late, a paste the CLI is slow to draw, tall drafts drawn in full, Plan chosen before the CLI starts,
 // Files tree and read-only viewer, Source control commit, file tabs, tab overflow, and
 // layout persistence across restart. Runs against a deterministic fake CLI; no model calls.
 const directory = await realpath(await mkdtemp(join(tmpdir(), "workbench-composer-qa-")));
@@ -212,6 +212,14 @@ try {
   assert.equal(await prompt().inputValue(), "");
   assert.equal((await prompts()).filter((item) => item.prompt.includes("LATE pickup")).length, 1);
   await shot("late-confirmation");
+
+  // A stalled CLI draws the paste seconds later: Enter still follows, once, instead of leaving the prompt in its input.
+  await prompt().fill("SLOW PASTE");
+  await page.getByRole("button", { name: "Send prompt", exact: true }).click();
+  await waitFeedback("Prompt handed");
+  assert.equal(await prompt().inputValue(), "");
+  assert.equal((await prompts()).filter((item) => item.prompt.includes("SLOW PASTE")).length, 1);
+  await page.waitForFunction(() => document.querySelector(".session-pill")?.textContent.includes("Ready"));
 
   // A draft drawn in full, taller than the old 12-row search for the prompt and saying "sign in" (a decision's words),
   // then one taller than the terminal: both are handed over with Enter.

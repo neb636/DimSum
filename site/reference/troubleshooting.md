@@ -33,7 +33,7 @@ The CLI couldn't take input when you sent, usually because it was asking you som
 
 ### My prompt says Delivery uncertain
 
-DimSum typed the prompt but couldn't confirm the CLI took it. Check the terminal before you send it again, so the agent doesn't get it twice.
+DimSum typed the prompt but couldn't confirm the CLI took it. Check the terminal before you send it again, so the agent doesn't get it twice. If the prompt is still in the CLI's input (Claude Code may show it as `[Pasted text #1 +7 lines]`), press <kbd>Enter</kbd> there to send it.
 
 ### The composer refuses my prompt
 

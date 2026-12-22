@@ -101,6 +101,11 @@ const ATTACH_GRACE_MS = 3000;
 const TITLE_BUSY_LIMIT_MS = 15_000;
 const PASTE_CHUNK_PAUSE_MS = 4;
 const PASTE_SETTLE_MS = 150;
+/**
+ * How long a paste may take to show in the CLI's input. Usually well under a second, but a CLI still loading, or on a
+ * busy computer, can stall for seconds and draw it then: giving up sooner left the prompt in its input, never sent.
+ */
+const PASTE_SHOWN_MS = 15_000;
 const COMMAND_SETTLE_MS = 150;
 const MODE_CYCLE_ATTEMPTS = 5;
 /** How long a menu step has to show on screen. */
@@ -320,7 +325,7 @@ export class AgentSessionManager {
       // Wait for the native input editor to acknowledge a draft, not just a delay.
       s.pasted = request.prompt;
       // What already read as a draft must also change.
-      const pasted = await this.waitFor(s, () => s.status.inputState === "draft" && (!overDraft || inputLook(this.observe(s)) !== inputLook(screenBefore)), 2000);
+      const pasted = await this.waitFor(s, () => s.status.inputState === "draft" && (!overDraft || inputLook(this.observe(s)) !== inputLook(screenBefore)), PASTE_SHOWN_MS);
       if (!pasted) throw new Error("Prompt may be pasted. Inspect the terminal before sending again.");
       // Let the editor finish taking the paste before Enter.
       await this.settle(s, PASTE_SETTLE_MS);
