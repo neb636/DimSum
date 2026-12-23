@@ -11,6 +11,7 @@ import { UsageError } from "./usage-error";
 
 export interface AgentCliHost {
   roots: WorkspaceRoots;
+  review: (caller: AgentCaller, out: CliOutput) => Promise<void>;
   tasks: TaskService;
   services: ServiceManager;
   definitions: (root: string) => Promise<TaskDefinitions>;
@@ -23,6 +24,7 @@ export interface AgentCliHost {
 const USAGE = `dimsum: DimSum's command for agent sessions. It acts only in this session's workspace folder.
 Run ordinary checks (lint, tests, builds) directly in your shell instead.
 
+  dimsum review                          Review this session's changes when enabled for this prompt
   dimsum task list [--json]              Tasks you may run ("agents": true in .dimsum/tasks.json)
   dimsum task describe <id> [--json]     A task's arguments (as JSON Schema), secrets and what it asks
   dimsum task run <id> [--<arg> <value>]... [--args '<json>'] [--no-wait] [--json]
@@ -179,6 +181,12 @@ export class AgentCli {
 
   private async dispatch(caller: AgentCaller, argv: string[], out: CliOutput): Promise<CliResult> {
     const [group, action, ...rest] = argv;
+    if (group === "review") {
+      if (action !== undefined) throw new UsageError("dimsum review takes no arguments.");
+      if (!await this.host.roots.rootOf(caller.cwd)) throw new Error("Workspace closed.");
+      await this.host.review(caller, out);
+      return { code: 0 };
+    }
     const help = !group || ["help", "--help", "-h"].includes(group);
     if (help || !["task", "service", "command", "extension"].includes(group)) {
       out.write(USAGE);

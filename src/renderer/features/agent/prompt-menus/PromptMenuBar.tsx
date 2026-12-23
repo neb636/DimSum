@@ -1,4 +1,7 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { planReviewOption, reviewChoice, reviewOption, REVIEW_OVERRIDE } from "../../adversarial-review/options";
+import { ReviewFields } from "../../adversarial-review/ReviewFields";
+import { useWorkbenchStore } from "../../../state/workbench-store";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button as AriaButton,
   Checkbox,
@@ -65,7 +68,7 @@ function OptionControl({ option, value, onChange, tag, inlineIcon }: {
   const title: ReactNode = <span className="prompt-option-title">{inlineIcon}<span>{option.label}</span><OptionTag tag={tag} /></span>;
   switch (option.kind) {
     case "toggle":
-      return <Switch className="prompt-option prompt-switch" isSelected={value === true} onChange={onChange}>
+      return <Switch className="prompt-option prompt-switch" isDisabled={option === planReviewOption} isSelected={option !== planReviewOption && value === true} onChange={onChange}>
         <span className="prompt-option-copy">{title}{option.description && <small>{option.description}</small>}</span>
         <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
       </Switch>;
@@ -112,29 +115,41 @@ function OptionControl({ option, value, onChange, tag, inlineIcon }: {
   }
 }
 
-function MenuOptions({ options, evaluator, onChange, tagOf }: {
+function MenuOptions({ options, evaluator, onChange, tagOf, selections, override }: {
+  selections: PromptSelections;
+  override: (value: string) => void;
   options: PromptOptionDefinition[];
   evaluator: PromptOptionEvaluator;
   onChange: (option: PromptOptionDefinition, value: PromptOptionValue) => void;
   tagOf: (optionId: string) => PromptOptionTag | undefined;
 }) {
+  const settings = useWorkbenchStore((state) => state.featureSettings);
   const visible = options.filter((option) => evaluator.isVisible(option.id));
   if (!visible.length) return <p className="prompt-menu-empty">No options available.</p>;
   return <>{groupByCategory(visible).map(([category, items]) => <section className="prompt-menu-group" key={items[0].id} aria-label={category || undefined}>
     {category && <h4>{category}</h4>}
-    {items.map((option) => <OptionControl key={option.id} option={option} value={evaluator.value(option)} onChange={(value) => onChange(option, value)} tag={tagOf(option.id)} />)}
+    {items.map((option) => <Fragment key={option.id}>
+      <OptionControl option={option} value={evaluator.value(option)} onChange={(value) => onChange(option, value)} tag={tagOf(option.id)} />
+      {option === reviewOption && evaluator.value(option) === true &&
+        <ReviewFields composer choice={reviewChoice(selections, settings)} change={(next) => override(JSON.stringify(next))} />}
+    </Fragment>)}
   </section>)}</>;
 }
 
 function menuSummary(options: PromptOptionDefinition[], selections: PromptSelections, everyOption: PromptOptionDefinition[], conditions: PromptConditionContext): string | undefined {
   const resolved = resolveOptions(options, selections, everyOption, conditions);
   if (!resolved.length) return undefined;
+  if (options.includes(reviewOption) && selections[reviewOption.id] === true) {
+    const reviewer = reviewChoice(selections);
+    return [resolved.length > 1 ? resolved.length : "", "Review", reviewer.model].filter(Boolean).join(" · ");
+  }
   return options.length === 1 ? resolved[0].summary : String(resolved.length);
 }
 
 /** Renders every registered prompt menu as a composer button with an options popover. */
 export function PromptMenuBar({ target, selections }: { target: ComposerTarget; selections: PromptSelections }) {
   useMenuUpdates(target.workspaceId);
+  useWorkbenchStore((state) => state.featureSettings);
   usePreferences(); // Showing or hiding a menu in Settings redraws the bar.
   return <ControlBar target={target} menus={promptMenusFor(target)} selections={selections}
     onChange={(next) => setPromptSelections(target, next)} />;
@@ -188,7 +203,7 @@ export function ControlBar({ target, menus, selections, onChange, wrap }: {
           else setManaging(menu);
         }}>Manage</Button>}
       </header>
-      <div className="prompt-menu-body"><MenuOptions options={options} evaluator={evaluator} onChange={change} tagOf={(id) => menu.optionTag?.(id, target)} /></div>
+      <div className="prompt-menu-body"><MenuOptions selections={selections} override={(value) => onChange({ ...selections, [REVIEW_OVERRIDE]: value })} options={options} evaluator={evaluator} onChange={change} tagOf={(id) => menu.optionTag?.(id, target)} /></div>
     </>;
   };
   const render = (control: ToolbarControl) => {
@@ -196,7 +211,7 @@ export function ControlBar({ target, menus, selections, onChange, wrap }: {
     const option = options[0];
     const Icon = menu.icon;
     const Badge = icon && layoutIcons[icon];
-    if (inline && option.kind !== "multiSelect" && !(option.kind === "select" && option.display === "list")) {
+    if (inline && option !== reviewOption && option !== planReviewOption && option.kind !== "multiSelect" && !(option.kind === "select" && option.display === "list")) {
       return <OptionControl option={{ ...option, description: undefined }} value={evaluator.value(option)}
         onChange={(value) => change(option, value)} inlineIcon={Badge && <Badge size={14} />} tag={menu.optionTag?.(option.id, target)} />;
     }

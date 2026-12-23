@@ -44,6 +44,8 @@ export interface InternalAiRequest {
    * the person chose. The quick-task model otherwise.
    */
   effort?: "review";
+  /** Only session reviews select their own validated model and share a per-pass deadline. */
+  sessionReview?: { model: import("../../shared/models").AgentModelSettings; timeoutMs: number; sessionId: string };
   /** Stops the request. */
   signal?: AbortSignal;
 }
@@ -123,9 +125,11 @@ export class InternalAiService {
   /** Everything up to registering the attempt is synchronous, so concurrent calls share each CLI send. */
   private async attempt(request: InternalAiRequest, { provider, executable, oneShot }: ReturnType<InternalAiService["resolve"]>): Promise<string> {
     const review = request.effort === "review";
-    const model = review ? oneShot.review.model : oneShot.quickTaskModel;
+    const model = review ? request.sessionReview?.model ?? oneShot.review.model : oneShot.quickTaskModel;
     const key = createHash("sha256").update(JSON.stringify([request.purpose, provider.id, model, request.identity ?? request.prompt])).digest("hex");
-    const existing = this.inFlight.get(key);
+    // Cancellation belongs to one session. Keep the spending guard independent of its id.
+    const flight = request.sessionReview ? key + ":" + request.sessionReview.sessionId : key;
+    const existing = this.inFlight.get(flight);
     if (existing) return existing;
     this.admit(key);
     // A review's folder is made for it and is empty: anything could have put instructions for the CLI in the shared one.
@@ -135,7 +139,7 @@ export class InternalAiService {
       args: [...oneShot.args(), ...(review ? oneShot.review.args?.() ?? [] : []), ...(provider.modelArgs?.(model) ?? [])],
       cwd,
       prompt: request.prompt,
-      timeoutMs: review ? REVIEW_REQUEST.timeoutMs : TIMEOUT_MS,
+      timeoutMs: review ? request.sessionReview?.timeoutMs ?? REVIEW_REQUEST.timeoutMs : TIMEOUT_MS,
     });
     this.running.add(running);
     const stop = () => running.cancel("Stopped.");
@@ -149,11 +153,11 @@ export class InternalAiService {
       (error: unknown) => { throw new InternalAiProviderError(`${provider.label}: ${error instanceof Error ? error.message : String(error)}`); },
     ).finally(() => {
       this.running.delete(running);
-      this.inFlight.delete(key);
+      this.inFlight.delete(flight);
       request.signal?.removeEventListener("abort", stop);
       if (review) void rm(cwd, { recursive: true, force: true }).catch(() => undefined);
     });
-    this.inFlight.set(key, result);
+    this.inFlight.set(flight, result);
     return result;
   }
 

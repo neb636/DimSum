@@ -197,6 +197,7 @@ export interface PtySnapshot {
 }
 
 export interface AgentSessionStatus {
+  review?: import("./adversarial-review").SessionReview;
   lifecycle: "starting" | "alive" | "exited" | "failed";
   activity: "ready" | "working" | "waiting-for-input" | "unknown";
   canSubmit: boolean;
@@ -262,6 +263,7 @@ export interface AgentProviderInfo {
 }
 
 export interface AgentPromptRequest {
+  review?: { settings: import("./adversarial-review").ReviewSettings; includeTask: boolean };
   prompt: string;
   intent: "default" | "plan";
   /**
@@ -927,6 +929,7 @@ export interface WorkbenchApi {
     resize: (sessionId: string, cols: number, rows: number) => void;
     sendPrompt: (sessionId: string, request: AgentPromptRequest) => Promise<AgentDeliveryResult>;
     generateTitle: (draft: string, providerId?: string, fallbackProviderId?: string) => Promise<{ title: string | null; providerFailed?: true }>;
+    cancelReview: (sessionId: string) => void;
     interrupt: (sessionId: string) => void;
     terminate: (sessionId: string) => void;
     onEvent: (listener: (event: AgentSessionEvent) => void) => () => void;

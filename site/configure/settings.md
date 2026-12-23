@@ -8,15 +8,16 @@ Settings that a team shares, such as instructions, tasks and key bindings, are a
 
 ![Settings ▸ General](/screenshots/settings-general.png)
 
-The General section groups its settings into **Built-in AI**, **Agent sessions**, **Pull requests**, **Storage and trust**, **AI usage** and **Session usage**.
+The General section groups its settings into **Built-in AI**, **Agent sessions**, **Pull requests**, **Storage and trust**, **Adversarial review**, **AI usage** and **Session usage**.
 
 - **Default CLI** runs DimSum’s built-in AI actions, including writing commit messages and naming sessions. You choose the agent session’s harness separately. Harnesses turned off in [AI providers](#ai-providers) aren't offered.
-- **Fallback CLI** defaults to **None**. Choose another CLI to retry built-in AI requests once when the default CLI fails, for example when it hits a plan limit. The fallback receives the same text or repository changes. Extension package reviews use the reviewer you select for each review.
+- **Fallback CLI** defaults to **None**. Choose another CLI to retry built-in AI requests once when the default CLI fails, for example when it hits a plan limit. The fallback receives the same text or repository changes. Adversarial review and extension package reviews use only the selected reviewer.
 - **Automatically name sessions** is on by default. Built-in AI generates a short title from up to 8,000 characters of the first submitted composer draft. The title request excludes attachments and instructions added by the composer. If the CLI fails and no fallback succeeds, DimSum keeps the first-line excerpt and shows a brief in-app notice. Turning automatic naming off keeps the first-line excerpt for new sessions.
 - **Show Session activity when a session starts** is on by default. When a new session's CLI starts in the workspace on screen, the right sidebar opens on [Session activity](/guide/session-activity), even if the sidebar was closed or showing another panel. Resuming a saved conversation leaves the sidebar as it is. Turn it off to open the panel yourself.
 - **Show pull requests** is on by default. DimSum asks GitHub, through the GitHub CLI (`gh`), for the pull request of each checkout shown in the sidebar, names worktrees after it, and links it from the Source control panel. Turn it off and DimSum never runs `gh`. See [Pull requests](/guide/source-control#pull-requests).
 - **Remove attachments for closed views**: deletes attachment copies that belong to views you have closed. Attachments for open views are kept so their conversations still work.
 - **Reset workspace execution trust**: forgets which workspaces you trusted. See [Workspace trust](/guide/trust).
+- **Adversarial review** saves a review provider, model, effort (when supported) and maximum number of passes. Choose from installed, enabled reviewers. The default is two passes, adjustable from one to five. Enable [Adversarial review](/guide/agent-sessions#adversarial-review) in Instructions when you want it.
 - **AI usage**: show or hide the plan-usage meter, and choose which CLIs it shows. See [AI usage and resources](/guide/ai-usage-resources).
 - **Session usage**: **Download current model prices** is on by default. It keeps the [cost estimate of Codex sessions](/guide/ai-usage-resources#session-usage) current. Turned off, DimSum uses the prices it already has.
 

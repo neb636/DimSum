@@ -1,4 +1,5 @@
 import type { ComposerItem, ComposerLayout, Preferences, PromptContribution } from "../../../../shared/models";
+import { reviewOption } from "../../adversarial-review/options";
 import { resolveOptions, type PromptSelections } from "../../../../shared/prompt-options";
 import type { PromptMenuOptions } from "../../../core/prompt-menu-registry";
 import { CheckIcon, LayersIcon, ListChecksIcon, SparkIcon } from "../../../ui/icons";
@@ -40,7 +41,7 @@ export function resolveLayout(saved: ComposerLayout, menus: PromptMenuOptions[])
   const optionsFor = (items: ComposerLayout) => items.flatMap((item) => {
     const option = definitions.get(item.key);
     if (!option || item.hidden) return [];
-    return [option.kind === "toggle" && item.defaultOn !== undefined ? { ...option, defaultOn: item.defaultOn } : option];
+    return [option !== reviewOption && option.kind === "toggle" && item.defaultOn !== undefined ? { ...option, defaultOn: item.defaultOn } : option];
   });
   const controls: ToolbarControl[] = [];
   for (const item of layout) {

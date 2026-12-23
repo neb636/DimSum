@@ -1,3 +1,5 @@
+import { reviewSettingsSchema } from "../../../shared/adversarial-review";
+import { planReviewOption, reviewChoice, reviewOption, REVIEW_OVERRIDE } from "../adversarial-review/options";
 import { create } from "zustand";
 import { getPreferences } from "../../state/preferences";
 import { enabledCliChoice } from "../settings/default-cli";
@@ -78,8 +80,18 @@ export function harnessOf(target: ComposerTarget): string | undefined {
 /** The composer menus for this view, with what their conditions may ask about. Menus hidden in Settings are left out. */
 export function promptMenusFor(target: ComposerTarget) {
   const repository = repositoryIdOf(useWorkbenchStore.getState().workspaces, target.workspaceId);
-  const menus = services.promptMenus.resolve({ ...target, providerId: harnessOf(target) });
-  return resolveLayout(savedLayout(getPreferences().composer, repository), menus);
+  const menus = services.promptMenus.resolve({ ...target, providerId: harnessOf(target) }).map(({ menu, options }) => ({
+    menu, options: options.filter((option) => option === reviewOption || (option.id !== reviewOption.id && option.id !== REVIEW_OVERRIDE)),
+  }));
+  const controls = resolveLayout(savedLayout(getPreferences().composer, repository), menus);
+  if (stateFor(target)?.intent !== "plan") return controls;
+  return controls.map((control) => ({ ...control, options: control.options.map((option) => option === reviewOption ? planReviewOption : option) }));
+}
+
+function requestedReview(target: ComposerTarget) {
+  const selections = stateFor(target)?.promptSelections ?? {};
+  return selections[reviewOption.id] === true && promptMenusFor(target).some(({ options }) => options.includes(reviewOption))
+    ? reviewSettingsSchema.safeParse(reviewChoice(selections)) : undefined;
 }
 const targetArgs = { workspaceId: z.string().min(1), viewId: z.string().min(1) };
 /** The agent view a command names, which must be in the workspace it says. */
@@ -118,7 +130,10 @@ function notSent(viewId: string, message: string): void {
 function resetMenusAfterSend(target: ComposerTarget): void {
   let selections = stateFor(target)?.promptSelections ?? {};
   for (const { menu, options } of promptMenusFor(target)) selections = resetSelections(options, selections, menu.resetAfterSend);
-  setPromptSelections(target, selections);
+  const reset = { ...selections };
+  delete reset[REVIEW_OVERRIDE];
+  delete reset[reviewOption.id];
+  setPromptSelections(target, reset);
 }
 
 /** Stores what fits and adds it to the prompt, in order; reports the rest in one error. */
@@ -348,21 +363,23 @@ export function registerComposerContributions(): void {
       return;
     }
     // The CLI is still starting (or asking something in the terminal): hold the prompt until it can take one.
-    // A first prompt for Plan also waits out startup work, since the CLI can only change mode while idle. A follow-up
-    // to a working turn is not held: the send is refused and the person decides.
+    // A first Plan prompt can switch modes only while idle. A review must start its own identifiable turn.
     const planningFirst = stateFor(target)?.intent === "plan" && !runtime.prompted;
-    if (!overDraft && (!runtime.status?.canSubmit || (planningFirst && runtime.status.activity !== "ready"))) {
+    const needsIdle = planningFirst || Boolean(requestedReview(target));
+    if (!overDraft && (!runtime.status?.canSubmit || (needsIdle && runtime.status.activity !== "ready"))) {
       const lifecycle = runtime.status?.lifecycle;
       if (lifecycle === "exited" || lifecycle === "failed") { notSent(target.viewId, runtime.status?.reason ?? "The CLI stopped."); return; }
       if (useComposerState.getState().views[target.viewId]?.launching) return;
       updateRuntime(target.viewId, { launching: true, result: undefined });
-      try { overDraft = await holdPrompt(target.viewId, runtime.controller, planningFirst); }
+      try { overDraft = await holdPrompt(target.viewId, runtime.controller, needsIdle); }
       catch (error) { updateRuntime(target.viewId, { launching: false }); notSent(target.viewId, errorMessage(error)); return; }
       updateRuntime(target.viewId, { launching: false });
       if (!exists(target)) return;
     }
     const state = stateFor(target);
     if (!state?.draft?.trim()) return;
+    const review = requestedReview(target);
+    if (review && !review.success) { notSent(target.viewId, "Choose a review provider and model in Instructions or turn off Adversarial review."); return; }
     const entry = outgoing(target);
     const revision = state.composerRevision ?? 0;
     // Before-send guards (built-in and extensions'): one block refuses the send; warnings ask once.
@@ -383,7 +400,12 @@ export function registerComposerContributions(): void {
     updateRuntime(target.viewId, { sending: true, result: undefined, unconfirmed: undefined });
     const confirmedBefore = useAgentRuntimes.getState().sessions[target.viewId]?.status?.confirmedDeliveries ?? 0;
     let result: AgentDeliveryResult;
-    try { result = await runtime.controller.sendPrompt({ prompt: entry.preview.content, intent: entry.preview.intent, written: { text: entry.draft, attachments: entry.attachments }, overDraft }); }
+    try {
+      result = await runtime.controller.sendPrompt({
+        review: review?.data ? { settings: review.data, includeTask: !warnings.length } : undefined,
+        prompt: entry.preview.content, intent: entry.preview.intent, written: { text: entry.draft, attachments: entry.attachments }, overDraft,
+      });
+    }
     catch { result = { outcome: "uncertain", stage: "unknown", message: "Delivery could not be confirmed. Inspect the terminal before retrying." }; }
     if (!exists(target)) return;
     const unconfirmed = result.outcome === "uncertain" && result.stage === "enter" ? { prompt: entry.preview.content, revision, controller: runtime.controller, confirmedBefore, firstTitle } : undefined;

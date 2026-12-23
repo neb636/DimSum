@@ -2,6 +2,8 @@
 
 An instruction adds text after the prompt by default. Use `"placement": "prepend"` for text before the prompt. People can move instructions from the Instructions menu into another menu or onto the toolbar in **Settings ▸ Prompt composer ▸ Layout**. Layouts are personal and can override a toggle's default. Keep ids stable so layouts and selections keep working. Instructions are stored in `instructions.json` in the layers described in `README.md`.
 
+**Adversarial review** is a built-in action. Its controls belong to the composer and Settings. The ids `dimsum.adversarial-review` and `dimsum.adversarial-review.override` are reserved. See [Adversarial review](review.md).
+
 ## Pick the file
 
 | The person says… | File |

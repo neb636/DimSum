@@ -569,7 +569,7 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
   });
   handle(IPC.agentSendPrompt, (event, input: unknown) => {
     const parsed = agentPromptSchema.parse(input);
-    return agentSessionManager.sendPrompt(parsed.sessionId, { prompt: parsed.prompt, intent: parsed.intent, written: parsed.written, overDraft: parsed.overDraft }, event.sender);
+    return agentSessionManager.sendPrompt(parsed.sessionId, { prompt: parsed.prompt, intent: parsed.intent, written: parsed.written, overDraft: parsed.overDraft, review: parsed.review }, event.sender);
   });
   handle(IPC.agentGenerateTitle, async (_event, input) => {
     const { draft, providerId, fallbackProviderId } = generateSessionTitleSchema.parse(input);
@@ -578,6 +578,9 @@ export function registerIpc(ptyManager: PtyManager, agentSessionManager: AgentSe
     } catch (error) {
       return error instanceof InternalAiProviderError ? { title: null, providerFailed: true } : { title: null };
     }
+  });
+  listen(IPC.agentCancelReview, (event, input: unknown) => {
+    agentSessionManager.cancelReview(agentSessionActionSchema.parse(input).sessionId, event.sender);
   });
   listen(IPC.agentInterrupt, (event, input: unknown) => {
     agentSessionManager.interrupt(agentSessionActionSchema.parse(input).sessionId, event.sender);

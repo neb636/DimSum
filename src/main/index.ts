@@ -12,7 +12,7 @@ import { AgentFeeds } from "./agent-feed";
 import { AgentTurns } from "./agent-turns";
 import { CommitMessages } from "./internal-ai/commit-message";
 import { InternalAiService } from "./internal-ai/internal-ai-service";
-import { isWorkspaceTrusted, loadExecutionTrust } from "./workspace-trust";
+import { authorizeWorkspaceExecution, isWorkspaceTrusted, loadExecutionTrust, onWorkspaceTrustChanged } from "./workspace-trust";
 import { executablePath } from "./executables";
 import { APP_URL, assertAppSender, registerAppWindow, developmentUrl, configureSecurity } from "./security";
 import { handle, registerIpc } from "./ipc";
@@ -99,9 +99,22 @@ const agentTurns = new AgentTurns({
   file: (root, id, file) => sourceControl.checkpointFile(root, id, file),
   restore: (root, from, to, paths, force) => sourceControl.restoreCheckpoint(root, from, to, paths, force),
 });
-const agentSessionManager = new AgentSessionManager(agentProviders, undefined, (viewId) => attachments.folderFor(viewId), agentModels, [aiUsage.launchArgs, agentBriefing(agentProviders)], isWorkspaceTrusted,
-  lifecycleChannel, agentTurns, new AgentFeeds());
 const internalAi = new InternalAiService(agentProviders, () => path.join(app.getPath("userData"), "internal-ai"));
+const agentSessionManager = new AgentSessionManager(agentProviders, undefined, (viewId) => attachments.folderFor(viewId), agentModels, [aiUsage.launchArgs, agentBriefing(agentProviders)], isWorkspaceTrusted,
+  lifecycleChannel, agentTurns, new AgentFeeds(), {
+    ai: internalAi, turns: agentTurns, source: sourceControl, authorize: authorizeWorkspaceExecution,
+    validate(root, settings) {
+      if (!isWorkspaceTrusted(root)) throw new Error("Review: Trust this workspace first");
+      const provider = agentProviders.get(settings.providerId);
+      const reviewer = internalAi.reviewers().find((item) => item.id === settings.providerId);
+      const model = provider && agentModels.modelsFor(provider)?.find((choice) => choice.id === settings.model);
+      if (!reviewer || reviewer.unavailable || !provider?.modelArgs || !model ||
+        (settings.effort ? !model.efforts.includes(settings.effort) : model.efforts.length > 0)) {
+        throw new Error("Review: Choose an available reviewer, model and effort in Instructions");
+      }
+    },
+  });
+onWorkspaceTrustChanged(() => agentSessionManager.cancelUntrustedReviews());
 const resources = new ResourceMonitor([ptyManager, agentSessionManager]);
 const roots = new WorkspaceRoots();
 const files = new WorkspaceFiles(roots, (target) => shell.trashItem(target));
@@ -257,7 +270,7 @@ app.whenReady().then(async () => {
   });
   taskService = tasks.service;
   serviceManager = tasks.services;
-  agentCli = new AgentCli({ roots, tasks: tasks.service, services: tasks.services, definitions: tasks.definitions, onTaskEvent: tasks.onEvent, commands: new AgentCommandsBridge(), extensions: new ExtensionCommands(extensionPackages) });
+  agentCli = new AgentCli({ roots, review: (caller, out) => agentSessionManager.review(caller, out), tasks: tasks.service, services: tasks.services, definitions: tasks.definitions, onTaskEvent: tasks.onEvent, commands: new AgentCommandsBridge(), extensions: new ExtensionCommands(extensionPackages) });
   registerPreviews();
   registerSecrets(secretStore, {
     resolve: (root) => roots.resolve(root),

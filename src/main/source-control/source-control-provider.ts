@@ -96,6 +96,10 @@ export interface SourceControlProvider {
   checkpoint?: (root: string) => Promise<string>;
   /** Files with other contents in snapshot `to` than in `from`, within `root` and relative to it. */
   checkpointChanges?: (root: string, from: string, to: string) => Promise<CheckpointChange[]>;
+  /** Unified patch for one literal path. Empty for a net revert, null when unreadable. */
+  checkpointPatch?: (root: string, from: string, to: string, file: string) => Promise<string | null>;
+  /** Bounded literal search in the snapshot, relative to the session folder. */
+  checkpointSearch?: (root: string, id: string, term: string) => Promise<string>;
   /** A file's text in a snapshot; null when it isn't there, or isn't text under 2 MB. */
   checkpointFile?: (root: string, id: string, path: string) => Promise<string | null>;
   /**
@@ -273,6 +277,18 @@ export class SourceControlService {
     const provider = await this.require(root);
     if (!provider.checkpointChanges) throw unsupported(provider);
     return provider.checkpointChanges(root, from, to);
+  }
+
+  async checkpointPatch(root: string, from: string, to: string, file: string) {
+    const provider = await this.require(root);
+    if (!provider.checkpointPatch) throw unsupported(provider);
+    return provider.checkpointPatch(root, from, to, file);
+  }
+
+  async checkpointSearch(root: string, id: string, term: string) {
+    const provider = await this.require(root);
+    if (!provider.checkpointSearch) throw unsupported(provider);
+    return provider.checkpointSearch(root, id, term);
   }
 
   async checkpointFile(root: string, id: string, file: string): Promise<string | null> {

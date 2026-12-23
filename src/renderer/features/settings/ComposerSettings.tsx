@@ -13,6 +13,7 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, CloseIco
 import { harnessOf } from "../agent/composer-state";
 import { useMenuUpdates } from "../agent/prompt-menus/use-menu-updates";
 import { ControlBar } from "../agent/prompt-menus/PromptMenuBar";
+import { reviewOption } from "../adversarial-review/options";
 import { completeLayout, controlContributions, home, isGroup, isInstruction, layoutIcons, optionKey, resolveLayout, savedLayout } from "../agent/prompt-menus/layout";
 import { InstructionsManager, type ControlType } from "../instructions/InstructionsManager";
 import { workspaceInstructions } from "../instructions/instructions-menu";
@@ -223,12 +224,12 @@ function LayoutEditor({ workspaceId }: { workspaceId: string }) {
           <Button aria-pressed={!selected.parent} onPress={() => { if (selected.parent) place(selected.key, {}); }}>Toolbar</Button>
           {children().filter((item) => isGroup(item.key)).map((group) => <Button key={group.key} aria-pressed={selected.parent === group.key}
             onPress={() => { if (selected.parent !== group.key) place(selected.key, { parent: group.key }); }}>{title(group)}</Button>)}
-          {definition.option.kind === "toggle" && <>
+          {definition.option !== reviewOption && definition.option.kind === "toggle" && <>
             <Switch className="prompt-option prompt-switch" isSelected={selected.defaultOn ?? definition.option.defaultOn}
               onChange={(defaultOn) => patch(selected, { defaultOn })}>On by default in this layout<span className="switch-track"><span className="switch-thumb" /></span></Switch>
             {selected.defaultOn !== undefined && <Button onPress={() => patch(selected, { defaultOn: undefined })}>Use instruction default</Button>}
           </>}
-          <Button onPress={() => setInspect({ key: selected.key, edit: true })}>Edit instruction</Button>
+          {definition.option !== reviewOption && <Button onPress={() => setInspect({ key: selected.key, edit: true })}>Edit instruction</Button>}
         </>}
         {registered.has(selected.key) && <p>{registered.get(selected.key)?.description}</p>}
       </>}

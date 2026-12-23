@@ -1,3 +1,4 @@
+import { reviewOption, REVIEW_OVERRIDE } from "../adversarial-review/options";
 import { activeInstructions, layerInstructions, type LayeredInstruction } from "../../../shared/instruction-layers";
 import type { Workspace } from "../../../shared/models";
 import type { PromptMenuDefinition } from "../../core/prompt-menu-registry";
@@ -15,12 +16,14 @@ export function workspaceInstructions(workspaceId: string): LayeredInstruction[]
   // Shared instructions come from this checkout's own files; what the person keeps for the repository applies to its worktrees too.
   const repository = repositoryOf(workspaces, workspace);
   const files = instructionFilesOf(workspace?.path);
-  return layerInstructions({
+  const options = layerInstructions({
     stored: storedOptionsOf(files, repository?.id ?? workspaceId),
     shared: files.shared.status === "ok" ? files.shared.options : [],
     workspaceId: repository?.id ?? workspaceId,
     disabledIds: repository?.disabledInstructionIds ?? [],
   });
+  return [...options.filter((entry) => entry.option.id !== reviewOption.id && entry.option.id !== REVIEW_OVERRIDE),
+    { option: reviewOption, layer: "global", disabled: false, replaced: false }];
 }
 
 export const instructionsMenu: PromptMenuDefinition = {

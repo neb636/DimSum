@@ -12,6 +12,10 @@ DimSum's small switches, in the layers described in `README.md`. Today it holds 
 - Keep `"version": 1` and any other entries.
 - The person can do the same with the switches in **Settings → Extensions** or the Extensions side panel.
 
+## Adversarial review
+
+The person chooses the reviewer, model, effort and maximum rounds under **Settings → General → Adversarial review**. These are profile preferences. To enable a review, use **Instructions → Adversarial review** in the composer. See [the review command](review.md).
+
 ## Session titles
 
 In **Settings → General → Built-in AI**, the person can choose a **Default CLI** and an optional **Fallback CLI** for tasks such as session naming and commit-message generation. The fallback receives the same request once if the default CLI fails. **Automatically name sessions** controls whether DimSum generates a title from a new session's first submitted composer draft. These are profile preferences controlled in the app.

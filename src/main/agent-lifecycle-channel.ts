@@ -16,6 +16,7 @@ const CALL_LIMIT = 16;
 
 /** The agent session a channel token speaks for: what the `dimsum` command may act on. */
 export interface AgentCaller {
+  sessionId: string;
   viewId: string;
   /** The session's folder (real path). */
   cwd: string;
