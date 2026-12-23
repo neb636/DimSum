@@ -6,19 +6,21 @@ Most prompts carry the same standing requests: run the tests, open a pull reques
 
 When you send, DimSum joins the pieces in this order, with a blank line between each:
 
-1. The persona you chose, if any.
-2. Instructions placed **before** the draft.
-3. Where to find your [attachments](/guide/attachments), if there are any.
-4. Any [context chips](/guide/agent-sessions#context-chips) an extension added.
-5. Your draft.
-6. Instructions placed **after** the draft (the default).
+1. Instructions placed **before** the draft.
+2. Where to find your [attachments](/guide/attachments), if there are any.
+3. Any [context chips](/guide/agent-sessions#context-chips) an extension added.
+4. Your draft.
+5. Instructions placed **after** the draft (the default), and the persona you chose, if any, in the order they have in the toolbar and its menus.
+
  To see exactly what will be sent, open **Prompt preview** in [the layout editor](/configure/settings#layout), or after sending, **Show as sent** in [Session activity](/guide/session-activity#reusing-a-prompt).
 
 ## Personas
 
-A persona is a block of text that goes before your prompt, such as "You are reviewing this change as a security engineer. Look for injection, missing authorization and secrets in code."
+A persona is a block of text that goes after your prompt, such as "You are reviewing this change as a security engineer. Look for injection, missing authorization and secrets in code."
 
-Choose one from the **Persona** menu in the composer. It applies to the next send only, and the choice clears after you send.
+Choose one from the **Persona** dropdown in the composer's **Instructions** menu. No persona is chosen by default. Your choice applies to the next send only, then goes back to **No persona**. The dropdown appears when there is a persona to choose.
+
+If you use personas often, pin the dropdown to the toolbar in [Settings ▸ Prompt composer ▸ Layout](/configure/settings#layout). You can hide it there too.
 
 ![Settings ▸ Prompt composer ▸ Personas, with a list of personas and one open for editing](/screenshots/personas-settings.png)
 

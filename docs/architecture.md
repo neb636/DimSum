@@ -52,7 +52,7 @@ Composer menus are declared with the prompt-option DSL in `shared/prompt-options
 - `PromptMenuRegistry` entries declare a placement, a reset-after-send default (options may override it), a contribution kind, an options function, and an optional manager.
 - The generic `prompt-menus` contributor resolves every menu against the view's selections. Options hidden by `when` contribute nothing, and conditions on hidden options are false.
 - A menu may declare `subscribe` (when its options may change; the menu bar re-renders) and `optionTag` (a small marker beside an option).
-- First-party menus are Persona (a list select of stored personas, prepended, cleared after each send) and Instructions (appended, kept between sends).
+- The first-party menu is Instructions (appended, kept between sends). Its Persona option (`features/personas/persona-option.ts`) is a dropdown of stored personas, cleared after each send. Saved layouts that hid the older Persona menu keep the option hidden.
 - Older `appendedInstructions` state migrates to workspace-scoped toggles on load.
 
 Instructions come in three layers (`shared/instruction-layers.ts`), and the composer offers them in this order:
@@ -541,7 +541,7 @@ After `npm run build`, `npm run qa:composer` runs deterministic Electron checks 
 
 - the three-pane shell and nested sessions;
 - the launcher with a new worktree;
-- the Persona and Instructions menus, including a conditional option and a migrated instruction;
+- the Instructions menu, including the Persona dropdown, a conditional option and a migrated instruction;
 - the three instruction layers: a checked-in shared instruction and its tag, turning a global off for the repo, editing a former built-in, moving one into `.dimsum/instructions.json` (read from `.workbench/` until then), a personal one, restoring a deleted default, and an unreadable shared file;
 - the exact composed prompt, the folder it was delivered in, and the model and effort it launched with;
 - restarting with a different model after a prompt;

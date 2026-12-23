@@ -5,12 +5,13 @@ import type { Workspace } from "../../../shared/models";
 import type { PromptMenuDefinition } from "../../core/prompt-menu-registry";
 import { useWorkbenchStore } from "../../state/workbench-store";
 import { ListChecksIcon } from "../../ui/icons";
+import { PERSONA_OPTION, personaOption } from "../personas/persona-option";
 import { layerCopy } from "./layer-copy";
 import { instructionFilesOf, storedOptionsOf } from "./repo-instructions";
 import { useConfigLayers } from "../../core/config-layers";
 import { repositoryOf } from "../../../shared/workspace-tree";
 
-/** Every instruction for a workspace, with its layer and whether it is on there. */
+/** Every instruction for a workspace, with its layer and whether it is on there. The app's own options come last. */
 export function workspaceInstructions(workspaceId: string): LayeredInstruction[] {
   const { workspaces } = useWorkbenchStore.getState();
   const workspace = workspaces.find((item) => item.id === workspaceId);
@@ -23,8 +24,10 @@ export function workspaceInstructions(workspaceId: string): LayeredInstruction[]
     workspaceId: repository?.id ?? workspaceId,
     disabledIds: repository?.disabledInstructionIds ?? [],
   });
-  return [...options.filter((entry) => entry.option.id !== reviewOption.id && entry.option.id !== REVIEW_OVERRIDE),
-    { option: reviewOption, layer: "global", disabled: false, replaced: false }];
+  const reserved = [reviewOption.id, REVIEW_OVERRIDE, PERSONA_OPTION];
+  const persona = personaOption(workspaceId);
+  return [...options.filter((entry) => !reserved.includes(entry.option.id)),
+    ...[reviewOption, ...(persona ? [persona] : [])].map((option) => ({ option, layer: "global" as const, disabled: false, replaced: false }))];
 }
 
 export const instructionsMenu: PromptMenuDefinition = {
@@ -47,7 +50,8 @@ export const instructionsMenu: PromptMenuDefinition = {
     // Drafts change workspaces on every keystroke; only paths and turned-off ids matter here.
     const layersKey = (workspaces: Workspace[]) => workspaces.map((w) => `${w.id}\0${w.path}\0${(w.disabledInstructionIds ?? []).join()}`).join("\n");
     const offStore = useWorkbenchStore.subscribe((state, previous) => {
-      if (state.instructionOptions !== previous.instructionOptions || state.featureSettings !== previous.featureSettings) listener();
+      if (state.instructionOptions !== previous.instructionOptions || state.featureSettings !== previous.featureSettings ||
+        state.personas !== previous.personas) listener();
       else if (state.workspaces !== previous.workspaces && layersKey(state.workspaces) !== layersKey(previous.workspaces)) listener();
     });
     const offRepo = useConfigLayers.subscribe(listener);

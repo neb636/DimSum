@@ -20,7 +20,6 @@ import { agentIdleStatus, publishAgentStatuses } from "../features/agent/session
 import { agentCloseConfirmation } from "../features/agent/close-confirmation";
 import { confirmDestructive, confirmDestructiveWithOption } from "../ui/confirm";
 import { workspaceRemoveConfirmation } from "../features/views/workspace-confirmation";
-import { personaMenu } from "../features/personas/persona-menu";
 import { ReviewDefaults } from "../features/adversarial-review/ReviewFields";
 import { ReviewStatus } from "../features/adversarial-review/ReviewStatus";
 import "../features/adversarial-review/review.css";
@@ -127,7 +126,6 @@ const workbench = defineExtension({
     ctx.panels.register({ id: "source-control", label: "Source control", icon: BranchIcon, order: 30, component: SourceControlPanel, badge: SourceControlBadge });
     offerActivityPanel(ctx);
 
-    ctx.promptMenus.register(personaMenu);
     ctx.promptMenus.register(instructionsMenu);
     ctx.widgets.register({ id: "review-defaults", slot: "settings.general", order: 10, component: ReviewDefaults });
     ctx.widgets.register({ id: "review-status", slot: "agent.session.strip", order: 5, component: ReviewStatus });

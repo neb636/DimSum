@@ -27,7 +27,7 @@ Type your prompt and press <kbd>⌘</kbd><kbd>Enter</kbd> to send it. Plain <kbd
 The toolbar has:
 
 - **Model**, **Effort** and **Mode** pickers, depending on the harness. Choosing **Plan** switches the CLI into its own plan mode for you.
-- **Persona** and **Instructions** menus, which add standing text to the prompt. See [Personas and instructions](/guide/personas-instructions).
+- **Instructions**, a menu that adds standing text to the prompt, including a persona. See [Personas and instructions](/guide/personas-instructions).
 - **Interrupt**, which stops what the agent is doing, as <kbd>Esc</kbd> or <kbd>Ctrl</kbd><kbd>C</kbd> would in the CLI.
 - **Attach files** (**+**) and **Collapse composer**, which gives the terminal the whole height.
 

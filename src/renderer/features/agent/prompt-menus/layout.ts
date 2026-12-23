@@ -1,6 +1,7 @@
 import type { ComposerItem, ComposerLayout, Preferences, PromptContribution } from "../../../../shared/models";
 import { resolveOptions, toggleDetailValue, type PromptSelections } from "../../../../shared/prompt-options";
 import type { PromptMenuOptions } from "../../../core/prompt-menu-registry";
+import { PERSONA_OPTION } from "../../personas/persona-option";
 import { CheckIcon, LayersIcon, ListChecksIcon, SparkIcon } from "../../../ui/icons";
 
 export const layoutIcons = { list: ListChecksIcon, spark: SparkIcon, check: CheckIcon, layers: LayersIcon };
@@ -18,6 +19,10 @@ export function savedLayout(settings: Preferences["composer"], repository?: stri
 export function completeLayout(saved: ComposerLayout, menus: PromptMenuOptions[]): ComposerLayout {
   const layout = new Map(saved.map((item) => [item.key, item]));
   const add = (item: ComposerItem) => { if (!layout.has(item.key)) layout.set(item.key, item); };
+  // Persona was a menu of its own before it moved into Instructions. Someone who hid it keeps it hidden.
+  const personaMenu = layout.get("menu:persona");
+  layout.delete("menu:persona");
+  if (personaMenu?.hidden) add({ key: optionKey(PERSONA_OPTION), parent: home, hidden: true });
   for (const { menu, options } of menus) {
     add({ key: "menu:" + menu.id });
     if (menu.id === "instructions") for (const option of options) add({ key: optionKey(option.id), parent: home });

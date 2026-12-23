@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { assertQaWindowVisibility, qaEnvironment } from "./qa-environment.mjs";
 
-// QA inventory: shell layout and sidebar sessions, the launcher (its New worktree fields; qa-worktrees starts one), Persona and
-// Instructions menus (including a conditional option and a migrated instruction), the three instruction
+// QA inventory: shell layout and sidebar sessions, the launcher (its New worktree fields; qa-worktrees starts one), the
+// Instructions menu (including the Persona dropdown, a conditional option and a migrated instruction), the three instruction
 // layers (everywhere in ~/.dimsum, shared in .dimsum/instructions.json, read from the older .workbench/ until the first
 // save, only me in .dimsum/instructions.local.json) and their manager, composed
 // prompt order, title from the first prompt, the Session activity panel and recall, attachments (picker, drop, paste,
@@ -127,13 +127,7 @@ try {
   // This session stays in the checkout; qa-worktrees covers one that starts in a new worktree.
   await page.getByRole("radio", { name: /Local checkout/ }).click();
 
-  // Persona menu: a list select from stored personas, prepended, cleared after send.
-  await page.getByRole("button", { name: "Persona", exact: true }).click();
-  await page.getByRole("option", { name: /Concise/ }).click();
-  await shot("persona-menu");
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Persona: Concise" }).waitFor();
-
+  const personaSelect = (value) => page.locator(".prompt-select", { hasText: "Persona" }).getByRole("button", { name: value });
   // Instructions menu: built-ins, the migrated instruction, and a conditional text option.
   await page.getByRole("button", { name: "Instructions: 1" }).click();
   assert.equal(await page.getByRole("switch", { name: "Explain the tradeoffs." }).isChecked(), true);
@@ -142,8 +136,18 @@ try {
   assert.equal(await page.getByRole("switch", { name: "Open PR" }).isChecked(), true);
   await page.getByRole("radio", { name: "Write new" }).click();
   await page.getByRole("textbox", { name: "Test focus" }).fill("error handling");
+  // Persona: a dropdown with nothing chosen, added after the prompt and cleared by a send.
+  assert.equal(await page.locator(".composer-chip", { hasText: "Persona" }).count(), 0);
+  await personaSelect("No persona").focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: /Concise/ }).waitFor();
+  await shot("persona-dropdown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await personaSelect("Concise").waitFor();
   await shot("instructions-menu");
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Instructions: 5" }).waitFor();
 
   // No model is chosen for a new session, so Send can't go yet and Start session isn't offered.
   await prompt().fill("Waiting for a model");
@@ -169,13 +173,14 @@ try {
   await page.getByRole("button", { name: "Send prompt", exact: true }).click();
   await waitFeedback("Prompt handed");
   const [first] = await prompts();
-  assert.equal(first.prompt, ["Be concise.", "Explain this failure.", OPEN_PR, WRITE_TESTS, "Focus the new tests on error handling.", "Explain the tradeoffs."].join("\n\n"));
+  assert.equal(first.prompt, ["Explain this failure.", OPEN_PR, WRITE_TESTS, "Focus the new tests on error handling.", "Explain the tradeoffs.", "Be concise."].join("\n\n"));
   assert.equal(first.cwd, repo);
   assert.equal(first.model, "gpt-6-astra");
   assert.equal(first.effort, "high");
   assert.equal(await prompt().inputValue(), "");
-  await page.getByRole("button", { name: "Persona", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Instructions: 4" }).waitFor();
+  await page.getByRole("button", { name: "Instructions: 4" }).click();
+  await personaSelect("No persona").waitFor();
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Explain this failure." }).waitFor();
   assert.match(await sidebar.getByRole("row", { name: /Explain this failure\./ }).innerText(), /Ready/);
   await shot("session");

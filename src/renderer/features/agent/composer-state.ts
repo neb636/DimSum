@@ -1,4 +1,5 @@
 import { reviewSettingsSchema } from "../../../shared/adversarial-review";
+import { PERSONA_OPTION } from "../personas/persona-option";
 import { planReviewOption, reviewChoice, reviewOption, REVIEW_OVERRIDE } from "../adversarial-review/options";
 import { create } from "zustand";
 import { getPreferences } from "../../state/preferences";
@@ -126,13 +127,14 @@ function notSent(viewId: string, message: string): void {
   updateRuntime(viewId, { result: { outcome: "not-sent", stage: "none", message } });
 }
 
-/** Persona-style menus clear after a send; options may keep or clear themselves regardless of their menu. */
+/** Options clear or keep their choice after a send, by their own setting or their menu's. */
 function resetMenusAfterSend(target: ComposerTarget): void {
   let selections = stateFor(target)?.promptSelections ?? {};
   for (const { menu, options } of promptMenusFor(target)) selections = resetSelections(options, selections, menu.resetAfterSend, menu.toggleDetails);
   const reset = { ...selections };
   delete reset[REVIEW_OVERRIDE];
   delete reset[reviewOption.id];
+  delete reset[PERSONA_OPTION]; // Even while the layout hides it.
   setPromptSelections(target, reset);
 }
 
