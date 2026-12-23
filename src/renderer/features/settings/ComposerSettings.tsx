@@ -17,6 +17,7 @@ import { completeLayout, controlContributions, home, isGroup, isInstruction, lay
 import { InstructionsManager, type ControlType } from "../instructions/InstructionsManager";
 import { workspaceInstructions } from "../instructions/instructions-menu";
 import { PersonaManager } from "../personas/PersonaManager";
+import { PERSONA_OPTION } from "../personas/persona-option";
 import { useSettingsDialog } from "./settings-dialog";
 import "../../theme/composer-settings.css";
 
@@ -77,7 +78,8 @@ function LayoutEditor({ workspaceId }: { workspaceId: string }) {
   const { choose, dialog } = useChoiceDialog();
   const selected = inspect && "key" in inspect ? layout.find((item) => item.key === inspect.key) : undefined;
   const definition = selected && definitions.get(selected.key);
-  const fixed = definition && Object.hasOwn(registered.get(home)?.toggleDetails ?? {}, definition.option.id);
+  const isPersona = definition?.option.id === PERSONA_OPTION;
+  const fixed = definition && (isPersona || Object.hasOwn(registered.get(home)?.toggleDetails ?? {}, definition.option.id));
   const title = (item: ComposerItem) => definitions.get(item.key)?.option.label ?? registered.get(item.key)?.label ?? (item.label || "Menu");
   const children = (parent?: string) => layout.filter((item) => item.parent === parent &&
     (registered.has(item.key) || definitions.has(item.key) || item.key.startsWith("group:")));
@@ -230,6 +232,7 @@ function LayoutEditor({ workspaceId }: { workspaceId: string }) {
             {selected.defaultOn !== undefined && <Button onPress={() => patch(selected, { defaultOn: undefined })}>Use instruction default</Button>}
           </>}
           {!fixed && <Button onPress={() => setInspect({ key: selected.key, edit: true })}>Edit instruction</Button>}
+          {isPersona && <Button onPress={() => useSettingsDialog.setState({ composerTab: "personas" })}>Edit personas</Button>}
         </>}
         {registered.has(selected.key) && <p>{registered.get(selected.key)?.description}</p>}
       </>}

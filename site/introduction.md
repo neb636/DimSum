@@ -47,7 +47,7 @@ A few words come up throughout these pages:
 | **Turn** | From the agent starting work on a prompt until it is ready for the next one. |
 | **Composer** | The prompt editor under an agent session's terminal. |
 | **Instruction** | A switch, choice or text field in the composer that adds text to the prompt. Instructions can be shared with a repository. |
-| **Persona** | A block of text that goes before your next prompt, such as a reviewer's role. |
+| **Persona** | A block of text added after your next prompt, such as a reviewer's role. |
 | **Task** | A program a workspace declares in `tasks.json` that DimSum runs for you, a person or an agent, after you approve it. |
 | **Trust** | Your permission for a workspace to run code that comes from the repository: Git hooks, its tasks, its extensions. See [Workspace trust](/guide/trust). |
 | **Extension** | TypeScript that adds to DimSum, kept in a workspace's `.dimsum/extensions/` or your own `~/.dimsum/extensions/`. |

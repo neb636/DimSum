@@ -29,7 +29,8 @@ import {
 } from "../../../../shared/prompt-options";
 import type { PromptMenuDefinition, PromptOptionTag } from "../../../core/prompt-menu-registry";
 import { useMenuUpdates } from "./use-menu-updates";
-import { describeToggle, isGroup, isInstruction, layoutIcons, type ToolbarControl } from "./layout";
+import { describeToggle, isGroup, isInstruction, layoutIcons, optionKey, type ToolbarControl } from "./layout";
+import { PERSONA_OPTION } from "../../personas/persona-option";
 import { openSettings } from "../../settings/settings-dialog";
 import { Button } from "../../../ui/controls";
 import { CheckIcon, ChevronDownIcon } from "../../../ui/icons";
@@ -92,9 +93,11 @@ function OptionControl({ option, value, onChange, tag, inlineIcon }: {
         </div>;
       }
       return <Select className="prompt-option prompt-select" selectedKey={String(value)} onSelectionChange={(key) => onChange(String(key))}>
-        <Label className="prompt-option-copy">{title}</Label>
-        <AriaButton className="select-trigger"><SelectValue /><ChevronDownIcon size={13} /></AriaButton>
-        <Popover className="wb-popover"><ListBox>{option.choices.map((choice) => <ListBoxItem key={choice.id} id={choice.id}>{choice.label}</ListBoxItem>)}</ListBox></Popover>
+        <Label className="prompt-option-copy">{title}{option.description && <small>{option.description}</small>}</Label>
+        <AriaButton className="select-trigger"><SelectValue>{({ selectedText }) => selectedText}</SelectValue><ChevronDownIcon size={13} /></AriaButton>
+        <Popover className="wb-popover prompt-select-popover"><ListBox>{option.choices.map((choice) => <ListBoxItem key={choice.id} id={choice.id} textValue={choice.label}>
+          <div><span>{choice.label}</span>{choice.description && <small>{choice.description}</small>}</div>
+        </ListBoxItem>)}</ListBox></Popover>
       </Select>;
     }
     case "multiSelect":
@@ -193,7 +196,7 @@ export function ControlBar({ target, menus, selections, onChange, wrap }: {
   const visible = menus.filter(({ inline, options }) => !inline || evaluator.isVisible(options[0].id));
   const { ref, limit } = useOverflow(Boolean(wrap), JSON.stringify(visible.map((control) => control.key)));
   const content = ({ menu, options, key }: ToolbarControl, close: () => void) => {
-    const section = key === "menu:persona" ? "personas" : isGroup(key) || isInstruction(key) ? "instructions" : undefined;
+    const section = key === optionKey(PERSONA_OPTION) ? "personas" : isGroup(key) || isInstruction(key) ? "instructions" : undefined;
     return <>
       <header className="prompt-menu-header">
         <div><h3>{menu.label}</h3><p>{menu.description}</p></div>

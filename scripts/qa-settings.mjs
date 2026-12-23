@@ -19,7 +19,7 @@ await writeFile(join(directory, "workbench-state.json"), JSON.stringify({
     { id: "term", workspaceId: "qa", type: "terminal", title: "Terminal", state: { providerId: "terminal.local" } },
     { id: "file", workspaceId: "qa", type: "file", title: "index.ts", state: { root, path: "index.ts" } },
   ] }],
-  activeWorkspaceId: "qa", layout: { rightCollapsed: true, leftCollapsed: false }, personas: [], instructionOptions: [],
+  activeWorkspaceId: "qa", layout: { rightCollapsed: true, leftCollapsed: false }, personas: [{ id: "p", name: "Concise", description: "Brief answers", instructions: "Be concise.", scope: "global" }], instructionOptions: [],
   // Saved while DimSum Dark was the only syntax theme: it opens in the new default, Gatito.
   preferences: { theme: "system", editor: { fontFamily: "system", fontSize: 13, syntaxTheme: "dimsum-dark" } },
 }));
@@ -89,7 +89,7 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(shots, "05-appearance-fonts.png") });
 
-  // Composer: hide personas.
+  // Composer: hide the Persona dropdown.
   await dialog.getByRole("tab", { name: "Prompt composer" }).click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(shots, "06-composer.png") });
@@ -114,7 +114,9 @@ try {
   await dialog.getByRole("button", { name: "Move Open PR up" }).click();
   await dialog.getByRole("button", { name: "Undo layout change" }).click();
   await page.screenshot({ path: join(shots, "06-pinned.png") });
+  await dialog.getByRole("button", { name: "Expand Instructions" }).click();
   await dialog.locator(".layout-row", { hasText: "Persona" }).locator(".prompt-switch").click();
+  await dialog.getByRole("button", { name: "Collapse Instructions" }).click();
   await dialog.getByRole("button", { name: "acme-api", exact: true }).click();
   await dialog.locator(".layout-row", { hasText: "Open PR" }).locator(".prompt-switch").click();
   assert.equal(await pin.count(), 0);
@@ -165,14 +167,15 @@ try {
   await dialog.getByRole("button", { name: "Done" }).click();
   await dialog.waitFor({ state: "detached" });
 
-  // The composer shows only the instructions menu now.
+  // The composer has the Instructions menu and the pinned switch. Persona has no menu of its own.
   await page.getByRole("button", { name: /^Instructions/ }).waitFor();
-  assert.equal(await page.getByRole("button", { name: /^Persona/ }).count(), 0, "persona menu hidden");
+  assert.equal(await page.getByRole("button", { name: /^Persona/ }).count(), 0, "no persona menu");
   await page.screenshot({ path: join(shots, "10-app-dark.png") });
 
   assert(await page.getByRole("switch", { name: "Open PR" }).isChecked());
   await page.getByRole("button", { name: /^Instructions/ }).click();
   assert.equal(await page.locator(".prompt-menu-body").getByText("Open PR").count(), 0);
+  assert.equal(await page.locator(".prompt-menu-body").getByText("Persona").count(), 0, "persona dropdown hidden");
   await page.keyboard.press("Escape");
 
   // Constrain the toolbar directly so the test does not depend on the window's minimum size.
@@ -200,8 +203,8 @@ try {
 
   await until(async () => (await saved()).preferences?.terminal?.fontSize === 15, "preferences saved");
   const preferences = (await saved()).preferences;
-  assert.deepEqual(preferences.composer.layout.filter((item) => !item.parent).map((item) => item.key), ["menu:persona", "menu:instructions", "option:open-pr"]);
-  assert.equal(preferences.composer.layout.find((item) => item.key === "menu:persona").hidden, true);
+  assert.deepEqual(preferences.composer.layout.filter((item) => !item.parent).map((item) => item.key), ["menu:instructions", "option:open-pr"]);
+  assert.equal(preferences.composer.layout.find((item) => item.key === "option:dimsum.persona").hidden, true);
   assert.deepEqual(preferences.composer.repositories, {});
   const { composer, ...otherPreferences } = preferences;
   assert.deepEqual(composer.hiddenMenus, []);

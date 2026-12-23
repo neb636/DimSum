@@ -88,7 +88,8 @@ try {
   await page.getByRole("radio", { name: /New worktree/ }).click();
   await page.locator(".composer-box input[type=file]").setInputFiles(attachment);
   await page.locator(".attachment-tile").waitFor();
-  await page.getByRole("button", { name: "Persona", exact: true }).click();
+  await page.getByRole("button", { name: /^Instructions/ }).click();
+  await page.locator(".prompt-select", { hasText: "Persona" }).getByRole("button").click();
   await page.getByRole("option", { name: /QA reviewer/ }).click();
   await page.keyboard.press("Escape");
   const draft = "Take a look at this change\nFocus on sidebar navigation in PR #629.";

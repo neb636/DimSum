@@ -234,7 +234,7 @@
 .prompt-menu-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--wb-space-3); padding: var(--wb-space-3) var(--wb-space-3) var(--wb-space-2) var(--wb-space-4); }
 .prompt-menu-header h3 { font-size: var(--wb-font-size-md); font-weight: 600; }
 .prompt-menu-header p { margin-top: 2px; color: var(--wb-text-secondary); font-size: var(--wb-font-size-xs); line-height: 15px; }
-.prompt-menu-body { display: grid; gap: var(--wb-space-1); max-height: min(440px, 60vh); padding: 0 var(--wb-space-1-5) var(--wb-space-2); overflow: auto; }
+.prompt-menu-body { position: relative; display: grid; gap: var(--wb-space-1); max-height: min(440px, 60vh); padding: 0 var(--wb-space-1-5) var(--wb-space-2); overflow: auto; }
 .prompt-menu-group { display: grid; gap: 1px; }
 .prompt-menu-group h4 { padding: var(--wb-space-2) 10px var(--wb-space-1); color: var(--wb-text-muted); font-size: var(--wb-font-size-xs); font-weight: 600; }
 .prompt-menu-empty { padding: var(--wb-space-2) 10px var(--wb-space-3); color: var(--wb-text-secondary); }
@@ -249,7 +249,9 @@
 .prompt-segmented-option .segmented { display: flex; }
 .prompt-segmented-option .segment { flex: 1; }
 .prompt-checkboxes { display: flex; flex-wrap: wrap; gap: var(--wb-space-2) var(--wb-space-4); }
-.prompt-select .select-trigger { width: auto; min-width: 120px; }
+.prompt-select .select-trigger { flex: none; width: auto; min-width: 120px; max-width: 180px; }
+.prompt-select .react-aria-SelectValue { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prompt-select-popover { max-width: 320px; }
 .prompt-choice-list { display: grid; gap: 1px; outline: none; }
 .wb-popover .prompt-choice { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: var(--wb-space-1-5) 10px; border-radius: var(--wb-radius-sm); outline: none; }
 .wb-popover .prompt-choice[data-selected] { font-weight: 400; }
