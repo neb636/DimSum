@@ -176,6 +176,10 @@ function createContext(info: ExtensionInfo, subscriptions: Disposable[], title: 
         options: safe(`${menu.id} options`, menu.options, () => []) ?? menu.options,
         subscribe: safe(`${menu.id} subscribe`, menu.subscribe, () => () => undefined),
         optionTag: safe(`${menu.id} optionTag`, optionTag && ((optionId, context) => { const tag = optionTag(optionId, context); return tag && { ...tag, icon: icon(tag.icon) }; }), () => undefined),
+        toggleDetails: menu.toggleDetails && Object.fromEntries(Object.entries(menu.toggleDetails).map(([id, details]) => [id, {
+          component: component(details.component),
+          describe: safe(`${menu.id} ${id} details`, details.describe, () => ({})),
+        }])),
         manage: menu.manage && { ...menu.manage, component: guarded(info.id, menu.manage.component) },
       }, scope));
     } },

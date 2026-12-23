@@ -1,9 +1,9 @@
 import { reviewSettingsSchema } from "../../../shared/adversarial-review";
-import { toggle, type PromptSelections } from "../../../shared/prompt-options";
+import { detailKey, toggle } from "../../../shared/prompt-options";
 import { useWorkbenchStore } from "../../state/workbench-store";
 
 export const REVIEW_ID = "dimsum.adversarial-review";
-export const REVIEW_OVERRIDE = REVIEW_ID + ".override";
+export const REVIEW_OVERRIDE = detailKey(REVIEW_ID);
 export const reviewOption = toggle(REVIEW_ID, {
   label: "Adversarial review", category: "Verification", resetAfterSend: true,
   description: "Get an independent check before finishing.",
@@ -17,7 +17,7 @@ export const reviewOption = toggle(REVIEW_ID, {
 });
 
 export const planReviewOption = toggle(REVIEW_ID, {
-  label: reviewOption.label, category: reviewOption.category, description: "Switch to Code mode to request review.", text: "", resetAfterSend: true,
+  label: reviewOption.label, category: reviewOption.category, disabled: true, description: "Switch to Code mode to request review.", text: "", resetAfterSend: true,
 });
 
 const preferences = reviewSettingsSchema.partial().catch({});
@@ -25,8 +25,7 @@ export function defaults(settings?: Record<string, unknown>) {
   return { rounds: 2, ...preferences.parse(settings?.[REVIEW_ID]) };
 }
 
-export function reviewChoice(selections: PromptSelections, settings = useWorkbenchStore.getState().featureSettings): ReturnType<typeof defaults> {
-  const value = selections[REVIEW_OVERRIDE];
+export function reviewChoice(value?: string, settings = useWorkbenchStore.getState().featureSettings): ReturnType<typeof defaults> {
   if (typeof value === "string") {
     try { return { rounds: 2, ...preferences.parse(JSON.parse(value)) }; }
     catch { return { rounds: 2 }; }

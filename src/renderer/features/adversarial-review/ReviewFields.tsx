@@ -6,7 +6,7 @@ import { useWorkbenchStore } from "../../state/workbench-store";
 import { usePreferences } from "../../state/preferences";
 import { useAgentProviders } from "../agent/agent-providers";
 import { openSettings } from "../settings/settings-dialog";
-import { defaults, REVIEW_ID } from "./options";
+import { defaults, reviewChoice, REVIEW_ID } from "./options";
 
 type Choice = ReturnType<typeof defaults>;
 type Item = { id: string; label: string; available?: boolean };
@@ -25,7 +25,7 @@ function Field({ label, items, value, change }: { label: string; items: Item[]; 
 }
 
 const items = (keys: string[]) => keys.map((id) => ({ id, label: id }));
-export function ReviewFields({ choice, change, composer }: { choice: Choice; change: (next: Choice) => void; composer?: boolean }) {
+function ReviewFields({ choice, change, composer }: { choice: Choice; change: (next: Choice) => void; composer?: boolean }) {
   const { disabledAgentProviders } = usePreferences();
   const { items: providers = [] } = useAgentProviders();
   const reviewers = providers.filter((p) => p.source === "builtin" && p.supportsInternalAi && p.models?.length && !disabledAgentProviders.includes(p.id));
@@ -48,6 +48,11 @@ export function ReviewFields({ choice, change, composer }: { choice: Choice; cha
     {problem && (composer || choice.providerId || !reviewers.some((p) => p.available)) && <p role="status">{problem} {composer &&
       <Button className="link-button" onPress={() => openSettings()}>Settings</Button>}</p>}
   </div>;
+}
+
+export function ReviewOverrides({ value, onChange }: { value?: string; onChange: (value: string) => void }) {
+  const settings = useWorkbenchStore((s) => s.featureSettings);
+  return <ReviewFields composer choice={reviewChoice(value, settings)} change={(next) => onChange(JSON.stringify(next))} />;
 }
 
 export function ReviewDefaults() {

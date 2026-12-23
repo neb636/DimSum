@@ -8,7 +8,7 @@ import { resumeRequest, savedConversation } from "../../../shared/agent-conversa
 import { attachmentsPrompt, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from "../../../shared/prompt-attachments";
 import { repositoryIdOf } from "../../../shared/workspace-tree";
 import { controlContributions, resolveLayout, savedLayout } from "./prompt-menus/layout";
-import { resetSelections, type PromptSelections } from "../../../shared/prompt-options";
+import { resetSelections, toggleDetailValue, type PromptSelections } from "../../../shared/prompt-options";
 import { sessionTitleDraft } from "../../../shared/session-title";
 import type { AssembledPrompt } from "../../core/prompt-assembler";
 import { errorMessage } from "../../core/errors";
@@ -91,7 +91,7 @@ export function promptMenusFor(target: ComposerTarget) {
 function requestedReview(target: ComposerTarget) {
   const selections = stateFor(target)?.promptSelections ?? {};
   return selections[reviewOption.id] === true && promptMenusFor(target).some(({ options }) => options.includes(reviewOption))
-    ? reviewSettingsSchema.safeParse(reviewChoice(selections)) : undefined;
+    ? reviewSettingsSchema.safeParse(reviewChoice(toggleDetailValue(selections, reviewOption.id))) : undefined;
 }
 const targetArgs = { workspaceId: z.string().min(1), viewId: z.string().min(1) };
 /** The agent view a command names, which must be in the workspace it says. */
@@ -129,7 +129,7 @@ function notSent(viewId: string, message: string): void {
 /** Persona-style menus clear after a send; options may keep or clear themselves regardless of their menu. */
 function resetMenusAfterSend(target: ComposerTarget): void {
   let selections = stateFor(target)?.promptSelections ?? {};
-  for (const { menu, options } of promptMenusFor(target)) selections = resetSelections(options, selections, menu.resetAfterSend);
+  for (const { menu, options } of promptMenusFor(target)) selections = resetSelections(options, selections, menu.resetAfterSend, menu.toggleDetails);
   const reset = { ...selections };
   delete reset[REVIEW_OVERRIDE];
   delete reset[reviewOption.id];

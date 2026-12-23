@@ -168,6 +168,23 @@ A worktree is a `Workspace` of its own, with its own `path` and views, whose `pa
 The sidebar lists it under that workspace, beside **Local** (the repository's own checkout). A `workspace` context-menu
 target can therefore be a worktree; check `workspace.parentId` when an item only makes sense for one or the other.
 
+### Settings under a prompt toggle
+
+Pass `toggleDetails` to `promptMenu` or a registered menu, keyed by toggle id. Its `component` appears below the switch while enabled. It receives an optional string `value` and `onChange(value)`. Keep the value small and non-sensitive. It is stored with the draft under `<toggle id>.override` and follows the toggle’s reset policy. Reserve this key when naming other options. Layout previews have their own values.
+
+```tsx
+toggleDetails: {
+  "example.check": {
+    component: ({ value, onChange }) => (
+      <input aria-label="Check focus" value={value ?? ""} onChange={event => onChange(event.target.value)} />
+    ),
+    describe: value => ({ summary: "Check", text: value ? "Check " + value : "Check the changes." }),
+  },
+}
+```
+
+Give the toggle nonempty base text. The optional synchronous `describe(value)` can replace that text and provide a short toolbar summary while active. A toggle with `disabled: true` stays visible and counts as off.
+
 ## Commands, keys and questions
 
 **Commands people run.** A command with a `title` is listed in the command palette (⇧⌘P) and can be given a key. It is

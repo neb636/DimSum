@@ -30,7 +30,7 @@ export interface OptionFields {
 }
 
 export type PromptOptionSpec =
-  | { kind: "toggle"; defaultOn: boolean; text: string }
+  | { kind: "toggle"; defaultOn: boolean; text: string; disabled?: boolean }
   | { kind: "select"; defaultChoice: string; choices: PromptOptionChoice[] }
   | { kind: "multiSelect"; defaultChoices: string[]; choices: PromptOptionChoice[] }
   | { kind: "text"; placeholder: string; defaultValue: string; maxLength: number; template: string };
@@ -51,8 +51,8 @@ const option = (id: string, fields: OptionFields, spec: PromptOptionSpec): Promp
   ...spec,
 });
 
-export const toggle = (id: string, fields: OptionFields & { text: string; defaultOn?: boolean }): PromptOptionDefinition =>
-  option(id, fields, { kind: "toggle", defaultOn: fields.defaultOn ?? false, text: fields.text });
+export const toggle = (id: string, fields: OptionFields & { text: string; defaultOn?: boolean; disabled?: boolean }): PromptOptionDefinition =>
+  option(id, fields, { kind: "toggle", ...(fields.disabled && { disabled: true }), defaultOn: fields.defaultOn ?? false, text: fields.text });
 
 export const select = (id: string, fields: OptionFields & { choices: PromptOptionChoice[]; default?: string }): PromptOptionDefinition =>
   option(id, fields, { kind: "select", defaultChoice: fields.default ?? fields.choices[0]?.id ?? "", choices: fields.choices });
@@ -100,7 +100,7 @@ export function defaultValue(definition: PromptOptionDefinition): PromptOptionVa
 export function valueOf(definition: PromptOptionDefinition, selections: PromptSelections): PromptOptionValue {
   const value = selections[definition.id];
   switch (definition.kind) {
-    case "toggle": return typeof value === "boolean" ? value : definition.defaultOn;
+    case "toggle": return !definition.disabled && (typeof value === "boolean" ? value : definition.defaultOn);
     case "select": return typeof value === "string" && definition.choices.some((c) => c.id === value) ? value : definition.defaultChoice;
     case "multiSelect": return Array.isArray(value)
       ? value.filter((id) => definition.choices.some((c) => c.id === id))
@@ -198,11 +198,21 @@ export function resolveOptions(options: PromptOptionDefinition[], selections: Pr
     .filter((resolved) => resolved.text !== "");
 }
 
+/** Per-toggle detail values live alongside prompt selections and follow their owner on reset. */
+export const detailKey = (id: string) => id + ".override";
+export function toggleDetailValue(selections: PromptSelections, id: string) {
+  const value = selections[detailKey(id)];
+  return typeof value === "string" ? value : undefined;
+}
+
 /** Clears selections for options that reset after a send, returning them to their defaults. */
-export function resetSelections(options: PromptOptionDefinition[], selections: PromptSelections, resetByDefault: boolean): PromptSelections {
+export function resetSelections(options: PromptOptionDefinition[], selections: PromptSelections, resetByDefault: boolean, details?: Record<string, unknown>): PromptSelections {
   const next = { ...selections };
   for (const definition of options) {
-    if (definition.resetAfterSend ?? resetByDefault) delete next[definition.id];
+    if (definition.resetAfterSend ?? resetByDefault) {
+      delete next[definition.id];
+      if (details && Object.hasOwn(details, definition.id)) delete next[detailKey(definition.id)];
+    }
   }
   return next;
 }

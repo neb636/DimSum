@@ -56,7 +56,12 @@ export default defineExtension({
     ctx.promptMenus.register(promptMenu({ id: "hello.menu", label: "Hello", icon: Icon, items: [group("QA", [
       toggle("hello.codex", { label: "Codex only", text: "HELLO-CODEX", defaultOn: true, when: harness("codex.cli") }),
       toggle("hello.claude", { label: "Claude only", text: "HELLO-CLAUDE", defaultOn: true, when: harness("claude.cli") }),
-    ])] }));
+    ])], toggleDetails: {
+      "hello.codex": {
+        component: ({ value, onChange }) => <input aria-label="Review area" value={value ?? ""} onChange={e => onChange(e.target.value)} />,
+        describe: value => ({ text: "HELLO-CODEX " + (value ?? ""), summary: "Focus" }),
+      },
+    } }));
     // A global regex: every check must still match, not resume from where the last one stopped.
     ctx.beforeSend(guard("hello.no-forbidden", pattern(/FORBIDDEN/g, "Hello says no."), { onMatch: "block" }));
     ctx.events.on("prompt.sent", (event) => { (window as unknown as { helloSent?: string }).helloSent = event.prompt; });
@@ -244,6 +249,9 @@ try {
 
   // Composer: the extension's menu (harness condition), its guard, and the built-in guards.
   await page.getByRole("tab", { name: "Agent" }).click();
+  await page.getByRole("button", { name: /^Hello: Focus/ }).click();
+  await page.getByRole("textbox", { name: "Review area" }).fill("routing");
+  await page.keyboard.press("Escape");
   await prompt().fill("Please do the FORBIDDEN thing");
   await page.getByRole("button", { name: "Send prompt", exact: true }).click();
   await feedback("Hello says no.");
@@ -261,7 +269,7 @@ try {
   await page.getByRole("button", { name: "Send anyway" }).click();
   await until(async () => (await readFile(log, "utf8")).includes("AKIAABCDEFGHIJKLMNOP"), "the prompt to reach the CLI");
   const sent = await readFile(log, "utf8");
-  assert.ok(sent.includes("HELLO-CODEX"), "the codex-only option is sent to Codex");
+  assert.ok(sent.includes("HELLO-CODEX routing"), "the codex-only option is sent to Codex");
   assert.ok(!sent.includes("HELLO-CLAUDE"), "the claude-only option is hidden for Codex");
   assert.ok(!sent.includes("FORBIDDEN"), "a blocked prompt never reaches the CLI");
   // The extension heard about it through prompt.sent, once the CLI took it.
@@ -296,6 +304,8 @@ try {
 
   // Worktrees run their own copy; an untrusted workspace offers none of it.
   await selectWorkspace("Copy");
+  // Launching the session switched the side panel to activity.
+  await page.getByRole("radio", { name: "Extensions", exact: true }).click();
   await row("Hello").getByText("Running").waitFor();
   await page.getByRole("button", { name: "Create view" }).click();
   await page.getByRole("menuitem", { name: /Hello board/ }).waitFor();
