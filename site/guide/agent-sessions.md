@@ -83,7 +83,7 @@ Ask a second agent to look for concrete bugs before the working agent finishes. 
 
 ![Adversarial review controls in the Instructions menu](/screenshots/review-options.png)
 
-The reviewer looks for critical failures (P1), significant regressions (P2) and smaller reproducible defects (P3). The working agent gets the findings directly, checks them and fixes confirmed issues. Two rounds means one initial review and one recheck after fixes. A clean pass ends the review immediately. Each pass has up to 90 seconds and the reviewer has up to three minutes in total. The working agent’s fixes and checks take their own time. Fixes after the last pass may still need verification.
+The reviewer looks for critical failures (P1), significant regressions (P2) and smaller reproducible defects (P3). The working agent gets the findings directly and settles each one on evidence. It fixes what it can trace or reproduce, rejects what the code disproves and reports anything it can’t settle without changing code for it. A finding is not an order, so a less capable reviewer shouldn’t cause unneeded changes. Two rounds means one initial review and one recheck after fixes. A clean pass ends the review immediately. Each pass has up to 90 seconds and the reviewer has up to three minutes in total. The working agent’s fixes and checks take their own time. Fixes after the last pass may still need verification.
 
 ![A review finding and link to the affected line](/screenshots/review-result.png)
 
