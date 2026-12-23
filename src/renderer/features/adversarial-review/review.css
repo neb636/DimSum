@@ -1,0 +1,12 @@
+.review-defaults h3, .review-results h3 { margin: 0 0 var(--wb-space-2); font-size: var(--wb-font-size-md); }
+.review-fields, .review-results [role="dialog"], .review-results article { display: grid; gap: var(--wb-space-2); }
+.review-fields p, .review-results p { margin: 0; color: var(--wb-text-secondary); font-size: var(--wb-font-size-sm); line-height: 1.45; }
+.review-field { display: flex; gap: var(--wb-space-2); align-items: center; justify-content: space-between; font-size: var(--wb-font-size-sm); }
+.review-field .select-trigger { width: min(52%, 240px); justify-content: space-between; }
+.review-field .react-aria-SelectValue, .review-status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prompt-menu-body .review-fields { margin: 0 10px var(--wb-space-2); padding: var(--wb-space-2) 0; border-block: 1px solid var(--wb-border-subtle); }
+.review-results { width: min(400px, 92vw); max-height: min(540px, 75vh); overflow: auto; overflow-wrap: anywhere; }
+.review-results [role="dialog"] { padding: var(--wb-space-3); outline: none; font-size: var(--wb-font-size-sm); }
+.review-results article { border-top: 1px solid var(--wb-border-subtle); padding-top: var(--wb-space-2); }
+.review-results button { justify-self: start; white-space: normal; text-align: start; }
+.review-status { min-width: 0; max-width: 200px; font-variant-numeric: tabular-nums; }

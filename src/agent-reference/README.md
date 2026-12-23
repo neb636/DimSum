@@ -6,6 +6,7 @@ You are running in a session that DimSum started. DimSum is a local agent workbe
 | --- | --- |
 | Add, change or remove an appended instruction (an option in the composer's Instructions menu) | `instructions.md` |
 | Turn a DimSum extension off or back on | `settings.md` |
+| Set up or run adversarial review | [Adversarial review](review.md) |
 | Turn automatic session titles off or on | `settings.md` |
 | Add, change or remove a quick command (a shell command or folder clean-up in DimSum's menu bar item) | `quick-commands.md` |
 | Change a keyboard shortcut, or give a key to a command or a task | `keybindings.md` |

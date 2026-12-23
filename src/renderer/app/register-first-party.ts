@@ -21,6 +21,9 @@ import { agentCloseConfirmation } from "../features/agent/close-confirmation";
 import { confirmDestructive, confirmDestructiveWithOption } from "../ui/confirm";
 import { workspaceRemoveConfirmation } from "../features/views/workspace-confirmation";
 import { personaMenu } from "../features/personas/persona-menu";
+import { ReviewDefaults } from "../features/adversarial-review/ReviewFields";
+import { ReviewStatus } from "../features/adversarial-review/ReviewStatus";
+import "../features/adversarial-review/review.css";
 import { instructionsMenu } from "../features/instructions/instructions-menu";
 import { startRepoInstructions } from "../features/instructions/repo-instructions";
 import { FileView } from "../features/files/FileView";
@@ -126,6 +129,8 @@ const workbench = defineExtension({
 
     ctx.promptMenus.register(personaMenu);
     ctx.promptMenus.register(instructionsMenu);
+    ctx.widgets.register({ id: "review-defaults", slot: "settings.general", order: 10, component: ReviewDefaults });
+    ctx.widgets.register({ id: "review-status", slot: "agent.session.strip", order: 5, component: ReviewStatus });
     startRepoInstructions();
     registerComposerContributions();
     registerSendSelection();

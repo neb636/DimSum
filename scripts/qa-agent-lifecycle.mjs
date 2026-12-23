@@ -43,20 +43,19 @@ try {
   page.on("pageerror", (error) => errors.push(String(error)));
   const entries = async () => (await readFile(log, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
   const prompt = () => page.getByRole("textbox", { name: "Prompt", exact: true });
-  const pill = (label) => page.waitForFunction((text) => document.querySelector(".session-pill")?.textContent.includes(text), label)
-    .catch(async (error) => { throw new Error(`Waiting for "${label}", the pill says "${await page.locator(".session-pill").textContent().catch(() => "?")}": ${error.message}`); });
-  const rule = async (expected) => {
-    await page.locator(".session-pill").hover();
-    await page.locator(".wb-tooltip").filter({ hasText: expected }).waitFor();
-    await page.mouse.move(0, 0);
-  };
+  const pill = (label) => page.waitForFunction((text) => document.querySelector(".session-strip .session-pill")?.textContent.includes(text), label)
+    .catch(async (error) => { throw new Error(`Waiting for "${label}", the pill says "${await page.locator(".session-strip .session-pill").textContent().catch(() => "?")}": ${error.message}`); });
+  // Session activity exposes the reason and detection rule without relying on a timed hover.
+  const rule = (expected) => page.waitForFunction((text) => document.querySelector(".session-pill[title]")?.title.includes(text), expected);
   // Every Stop the fixture has sent: a turn's last one arriving late would land in the next turn.
   const stops = async () => (await entries()).filter((entry) => entry.type === "hook" && entry.event === "Stop").length;
   const stopped = async (count) => { for (let i = 0; i < 100 && (await stops()) < count; i++) await page.waitForTimeout(100); assert.equal(await stops(), count); };
   const send = async (text) => {
     await prompt().fill(text);
-    await page.getByRole("button", { name: "Send prompt", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector(".composer-feedback")?.textContent.includes("Prompt handed"));
+    // A notification can cover Send after a turn.
+    await prompt().press("ControlOrMeta+Enter");
+    // The draft clears on confirmed submission even when a permission request immediately replaces the feedback.
+    await page.waitForFunction(() => document.querySelector('textarea[aria-label="Prompt"]')?.value === "");
   };
 
   await page.getByRole("button", { name: /Select model/ }).click();
@@ -87,7 +86,7 @@ try {
   await send("CONTINUE turn");
   for (let i = 0; i < 50 && !(await entries()).some((entry) => entry.type === "stop-overruled"); i++) await page.waitForTimeout(100);
   await page.waitForTimeout(200);
-  assert.match(await page.locator(".session-pill").textContent(), /Working/);
+  assert.match(await page.locator(".session-strip .session-pill").textContent(), /Working/);
   await stopped(4);
   await pill("Ready");
 
@@ -104,7 +103,7 @@ try {
   // Another hook approves the tool: no question is drawn, so the session reads as working while the tool runs.
   await send("APPROVED tool");
   await page.waitForTimeout(1800);
-  assert.match(await page.locator(".session-pill").textContent(), /Working/);
+  assert.match(await page.locator(".session-strip .session-pill").textContent(), /Working/);
   await page.getByRole("button", { name: "Interrupt" }).waitFor();
   await stopped(6);
   await pill("Ready");

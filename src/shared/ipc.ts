@@ -22,6 +22,7 @@ export const IPC = {
   agentResize: "agent:resize",
   agentSendPrompt: "agent:send-prompt",
   agentGenerateTitle: "agent:generate-title",
+  agentCancelReview: "agent:cancel-review",
   agentInterrupt: "agent:interrupt",
   agentTerminate: "agent:terminate",
   agentEvent: "agent:event",

@@ -1,3 +1,5 @@
+import { ReviewOverrides } from "../adversarial-review/ReviewFields";
+import { reviewChoice, reviewOption, REVIEW_OVERRIDE } from "../adversarial-review/options";
 import { activeInstructions, layerInstructions, type LayeredInstruction } from "../../../shared/instruction-layers";
 import type { Workspace } from "../../../shared/models";
 import type { PromptMenuDefinition } from "../../core/prompt-menu-registry";
@@ -15,12 +17,14 @@ export function workspaceInstructions(workspaceId: string): LayeredInstruction[]
   // Shared instructions come from this checkout's own files; what the person keeps for the repository applies to its worktrees too.
   const repository = repositoryOf(workspaces, workspace);
   const files = instructionFilesOf(workspace?.path);
-  return layerInstructions({
+  const options = layerInstructions({
     stored: storedOptionsOf(files, repository?.id ?? workspaceId),
     shared: files.shared.status === "ok" ? files.shared.options : [],
     workspaceId: repository?.id ?? workspaceId,
     disabledIds: repository?.disabledInstructionIds ?? [],
   });
+  return [...options.filter((entry) => entry.option.id !== reviewOption.id && entry.option.id !== REVIEW_OVERRIDE),
+    { option: reviewOption, layer: "global", disabled: false, replaced: false }];
 }
 
 export const instructionsMenu: PromptMenuDefinition = {
@@ -33,11 +37,17 @@ export const instructionsMenu: PromptMenuDefinition = {
   placement: "append",
   resetAfterSend: false,
   options: ({ workspaceId }) => activeInstructions(workspaceInstructions(workspaceId)).map((item) => item.option),
+  toggleDetails: {
+    [reviewOption.id]: {
+      component: ReviewOverrides,
+      describe: (value) => ({ summary: ["Review", reviewChoice(value).model].filter(Boolean).join(" · ") }),
+    },
+  },
   subscribe: (listener) => {
     // Drafts change workspaces on every keystroke; only paths and turned-off ids matter here.
     const layersKey = (workspaces: Workspace[]) => workspaces.map((w) => `${w.id}\0${w.path}\0${(w.disabledInstructionIds ?? []).join()}`).join("\n");
     const offStore = useWorkbenchStore.subscribe((state, previous) => {
-      if (state.instructionOptions !== previous.instructionOptions) listener();
+      if (state.instructionOptions !== previous.instructionOptions || state.featureSettings !== previous.featureSettings) listener();
       else if (state.workspaces !== previous.workspaces && layersKey(state.workspaces) !== layersKey(previous.workspaces)) listener();
     });
     const offRepo = useConfigLayers.subscribe(listener);

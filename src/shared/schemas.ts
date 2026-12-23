@@ -1,3 +1,4 @@
+import { reviewSettingsSchema } from "./adversarial-review";
 import { z } from "zod";
 import type { PromptCondition } from "./prompt-options";
 import { MAX_ATTACHMENT_BYTES } from "./prompt-attachments";
@@ -318,6 +319,7 @@ const promptAttachmentSchema = z.object({
 }).strict();
 
 export const agentPromptSchema = z.object({
+  review: z.strictObject({ settings: reviewSettingsSchema, includeTask: z.boolean() }).optional(),
   sessionId: z.string().min(1),
   prompt: z.string().min(1).max(500_000),
   intent: z.enum(["default", "plan"]),

@@ -9,7 +9,8 @@ import { IPC } from "../shared/ipc";
 import type { AgentDetection, ScreenObservation } from "../shared/agent-screen";
 import type { AgentFeedReader, AgentProviderAdapter, AgentUsageReader } from "./agent-provider";
 import type { AgentProviderRegistry } from "./agent-provider-registry";
-import type { AgentLifecycleChannel, LifecycleEndpoint } from "./agent-lifecycle-channel";
+import { ReviewRequest, type ReviewHost } from "./adversarial-review/session-review";
+import type { AgentCaller, CliOutput, AgentLifecycleChannel, LifecycleEndpoint } from "./agent-lifecycle-channel";
 import type { AgentFeeds } from "./agent-feed";
 import type { AgentTurns } from "./agent-turns";
 import { AgentModelCatalogue } from "./agent-model-catalogue";
@@ -20,6 +21,9 @@ import { endProcessTree } from "./processes";
 import { footer, isProtocolInput } from "./providers/cli-screen";
 
 interface Session {
+  review?: ReviewRequest;
+  reviewExpiry?: ReturnType<typeof setTimeout>;
+  pendingReview?: { settings: NonNullable<AgentPromptRequest["review"]>["settings"]; task: string; turn: number };
   id: string;
   viewId: string;
   cwd: string;
@@ -145,6 +149,7 @@ export class AgentSessionManager {
     private readonly turns?: AgentTurns,
     /** Keeps each session's feed: what the person sent, and what the agent said and did. */
     private readonly feeds?: AgentFeeds,
+    private readonly reviews?: ReviewHost,
   ) {}
 
   discover(): AgentProviderInfo[] {
@@ -196,7 +201,8 @@ export class AgentSessionManager {
     const target: { session?: Session } = {};
     // Every session gets the channel, for the `dimsum` command; a CLI whose adapter reads its lifecycle reports there too.
     const report = provider.lifecycle || provider.usage?.parse ? (message: unknown) => { if (target.session) this.report(target.session, message); } : undefined;
-    const lifecycle = this.lifecycleChannel?.open({ viewId: options.viewId, cwd: options.workspacePath, providerId: options.providerId, owner }, report);
+    const sessionId = randomUUID();
+    const lifecycle = this.lifecycleChannel?.open({ sessionId, viewId: options.viewId, cwd: options.workspacePath, providerId: options.providerId, owner }, report);
     if (lifecycle && provider.lifecycle) args.push(...provider.lifecycle.args(lifecycle.forward));
     // Last, because it may have to build on an argument another feature added.
     if (lifecycle && provider.usage?.launchArgs) args = provider.usage.launchArgs(args, lifecycle.forward, options.workspacePath);
@@ -209,7 +215,7 @@ export class AgentSessionManager {
     catch (error) { terminal.dispose(); lifecycle?.close(); throw error; }
     const held = provider.openSession?.() ?? { adapter: provider, close: () => undefined };
     const session: Session = {
-      id: randomUUID(), viewId: options.viewId, cwd: options.workspacePath, owner, listeners: [], provider: held.adapter, guarded: this.providers.sourceOf(provider) === "extension", release: held.close, process: processInstance, terminal, serialize,
+      id: sessionId, viewId: options.viewId, cwd: options.workspacePath, owner, listeners: [], provider: held.adapter, guarded: this.providers.sourceOf(provider) === "extension", release: held.close, process: processInstance, terminal, serialize,
       sequence: 0, interrupted: false, working: false, sending: false, disposed: false, inputWasEdited: false, unconfirmedEnter: false,
       lastOutputAt: Date.now(), settled: false, pendingData: "", createdAt: Date.now(), resized: false, title: "", conversationId,
       status: { lifecycle: "starting", activity: "unknown", canSubmit: false, inputState: "unavailable", reason: "Starting CLI…", rule: "startup", observedAt: Date.now(), completed: 0, started: 0, confirmedDeliveries: 0 },
@@ -253,6 +259,7 @@ export class AgentSessionManager {
     }), processInstance.onExit(({ exitCode }) => {
       if (session.disposed) return;
       this.emitPending(session);
+      session.review?.close(true);
       if (session.working) { session.working = false; this.turns?.ended(session.id, "failed"); }
       session.lifecycle?.close();
       session.usageReader?.finish();
@@ -283,11 +290,14 @@ export class AgentSessionManager {
       return { outcome: "not-sent", stage: "none", message: "This provider does not support planning submissions." };
     }
     let stage: AgentDeliveryResult["stage"] = "none";
+    if (!s.working) this.finishReview(s);
+    s.pendingReview = undefined;
     s.sending = true;
     s.unconfirmedEnter = false;
     // The folder as it is before the prompt goes: the turn it starts counts its changes from here.
-    const snapshot = this.turns?.prepare(s.id).catch(() => undefined);
     try {
+      if (request.review && !this.folderTrusted(s.cwd)) await this.reviews?.authorize(s.cwd);
+      const snapshot = this.turns?.prepare(s.id).catch(() => undefined);
       const submission = s.provider.submit(request);
       await this.flush(s);
       this.detect(s);
@@ -296,6 +306,11 @@ export class AgentSessionManager {
       if (!(s.status.canSubmit || overDraft) || s.disposed) throw new Error(s.status.reason);
       // The composer's mode is the truth: Plan enters the CLI's Plan mode, Code leaves it. Read from the footer, never remembered.
       const plan = request.intent === "plan";
+      if (request.review) {
+        if (plan || overDraft || s.working || s.status.activity !== "ready" || s.status.queuedPrompt) throw new Error("Review needs an idle Code session with an empty terminal draft.");
+        if (!s.lifecycle || !this.reviews) throw new Error("This session has no DimSum command channel for reviews.");
+        this.reviews.validate(s.cwd, request.review.settings);
+      }
       // Planning needs a ready CLI even when it is already in Plan mode: a paste into a working turn would be left behind.
       if (plan && s.status.activity !== "ready") throw new Error("Wait until the CLI is ready before sending for planning.");
       const unasked = () => { if (s.guarded && questionOnScreen(this.observe(s))) throw new Error(QUESTION_STOPS); };
@@ -337,6 +352,9 @@ export class AgentSessionManager {
       if (s.disposed) throw new Error("Session was closed.");
       if (s.guarded) await this.confirmTyped(s, request.prompt, before, () => s.status.inputState === "draft");
       stage = "enter";
+      if (request.review) s.pendingReview = {
+        settings: request.review.settings, task: request.review.includeTask ? request.written?.text.slice(0, 4000) ?? "" : "", turn: s.status.started + 1,
+      };
       s.submittedAtEnter = s.submitted;
       s.process.write("\r");
       // In the feed at once, as the person wrote it; confirmed when the CLI is seen taking it.
@@ -357,6 +375,7 @@ export class AgentSessionManager {
         const reported = s.submitted > s.submittedAtEnter;
         if (current?.lifecycle === "alive" && (reported || (current.activity !== "waiting-for-input" && current.inputState === "empty"))) {
           this.feeds?.confirmed(s.id, entry);
+          this.confirmReview(s);
           return { outcome: "submitted", stage, message: plan ? "Planning request handed to the CLI in its Plan mode."
             : current.queuedPrompt ? "Prompt queued by the CLI until it can take it." : "Prompt handed to the CLI." };
         }
@@ -398,10 +417,12 @@ export class AgentSessionManager {
     if (s.sending || s.status.lifecycle === "exited" || s.status.lifecycle === "failed") return;
     if (!isProtocolInput(data)) {
       s.unconfirmedEnter = false;
+      s.pendingReview = undefined;
+      if (!s.working && data.includes("\r")) this.finishReview(s);
       // Answering a question in the terminal sends no message until the next step finishes (a long tool can run first).
       if (s.reported?.activity === "waiting-for-input") s.reported = undefined;
     }
-    if (data === "\x1b" || data === "\x03") { s.interrupted = true; s.reported = undefined; }
+    if (data === "\x1b" || data === "\x03") { s.review?.close(true); s.interrupted = true; s.reported = undefined; }
     // Mouse moves, focus and terminal replies are not typing: counting them made a dim placeholder look like a draft.
     else if (!isProtocolInput(data)) {
       s.inputWasEdited = !data.includes("\r");
@@ -415,9 +436,47 @@ export class AgentSessionManager {
     s.resized = true;
     if (s.status.lifecycle === "alive" || s.status.lifecycle === "starting") s.process.resize(cols, rows);
   }
+  private finishReview(s: Session) {
+    clearTimeout(s.reviewExpiry);
+    s.review?.close(s.interrupted);
+    s.review = undefined;
+  }
+
+  private confirmReview(s: Session) {
+    const pending = s.pendingReview;
+    s.pendingReview = undefined;
+    if (!pending || !this.reviews || s.disposed) return;
+    s.review = new ReviewRequest(this.reviews, s.id, s.cwd, pending.task, pending.settings, (review) => {
+      if (s.disposed) return;
+      s.status = { ...s.status, review };
+      this.emit(s, { type: "status", status: s.status });
+      this.feeds?.note(s.id, review.message);
+    });
+    if (s.status.started > pending.turn || (s.status.started === pending.turn && !s.working)) this.finishReview(s);
+    // A blocked prompt may clear the editor without ever starting a turn.
+    else if (!s.working) s.reviewExpiry = setTimeout(() => this.finishReview(s), 15_000);
+  }
+
+  async review(caller: AgentCaller, out: CliOutput) {
+    const s = this.owned(caller.sessionId, caller.owner);
+    // A fast shell call can arrive before the post-Enter confirmation or first working screen.
+    for (let n = 0; n < 20 && (s.sending || (s.review && !s.working)); n++) await sleep(50);
+    if (!s.working || s.disposed || !s.review || out.signal.aborted) throw new Error("No review enabled for this turn.");
+    await s.review.run(out);
+  }
+
+  cancelUntrustedReviews() {
+    for (const s of this.sessions.values()) if (s.review && !this.folderTrusted(s.cwd)) s.review.close(true);
+  }
+
+  cancelReview(id: string, owner: WebContents) {
+    this.owned(id, owner).review?.close(true);
+  }
+
   interrupt(id: string, owner: WebContents): void {
     const s = this.owned(id, owner);
     if (s.sending) return;
+    s.review?.close(true);
     s.interrupted = true;
     s.unconfirmedEnter = false;
     s.reported = undefined;
@@ -437,6 +496,8 @@ export class AgentSessionManager {
     const s = owner ? this.owned(id, owner) : this.sessions.get(id);
     if (!s) return Promise.resolve();
     s.disposed = true;
+    clearTimeout(s.reviewExpiry);
+    s.review?.close(true);
     clearTimeout(s.settleTimer);
     clearTimeout(s.dataTimer);
     clearTimeout(s.detectTimer);
@@ -626,10 +687,14 @@ export class AgentSessionManager {
     let completed = s.status.completed;
     let started = s.status.started;
     // Startup work (a CLI may report "working" while it loads) is not a turn.
-    if (detection.activity === "working" && s.settled && !s.working) { s.working = true; started++; this.turns?.started(s.id); }
+    if (detection.activity === "working" && s.settled && !s.working) {
+      clearTimeout(s.reviewExpiry);
+      s.working = true; started++; this.turns?.started(s.id);
+    }
     if (detection.activity === "ready" && s.working) {
       if (!s.interrupted) completed++;
       s.working = false;
+      this.finishReview(s);
       this.turns?.ended(s.id, s.interrupted ? "interrupted" : "completed");
     }
     if (s.working) {
@@ -645,7 +710,7 @@ export class AgentSessionManager {
       s.unconfirmedEnter = false; confirmedDeliveries++;
       this.feeds?.confirmed(s.id, s.unconfirmedPrompt);
     }
-    const next: AgentSessionStatus = { ...detection, lifecycle, completed, started, confirmedDeliveries, observedAt: Date.now() };
+    const next: AgentSessionStatus = { ...detection, review: s.status.review, lifecycle, completed, started, confirmedDeliveries, observedAt: Date.now() };
     const previous = s.status;
     s.status = next;
     if (previous.activity !== next.activity || previous.canSubmit !== next.canSubmit || previous.lifecycle !== next.lifecycle || previous.rule !== next.rule
@@ -656,6 +721,7 @@ export class AgentSessionManager {
       // A turn that waits for the person is still a turn: its record may grow as soon as they answer.
       s.feedReader?.check(s.working);
     }
+    if (confirmedDeliveries !== previous.confirmedDeliveries) this.confirmReview(s);
   }
   private setUsage(s: Session, usage: AgentSessionUsage | null): void {
     if (s.disposed || JSON.stringify(usage) === JSON.stringify(s.usage ?? null)) return;

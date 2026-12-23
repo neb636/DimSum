@@ -149,6 +149,13 @@ export interface PromptOptionTag {
   icon: ComponentType<{ size?: number }>;
 }
 
+/** Settings displayed below a selected toggle. The value belongs to this draft, including in layout previews. */
+export interface PromptToggleDetails {
+  component: ComponentType<{ value?: string; onChange: (value: string) => void }>;
+  /** Supply a short chip summary and/or replace the active toggle's prompt text. */
+  describe?: (value?: string) => { summary?: string; text?: string };
+}
+
 /** A composer menu whose options add text before or after the user's prompt. */
 export interface PromptMenuDefinition {
   id: string;
@@ -165,6 +172,8 @@ export interface PromptMenuDefinition {
   subscribe?: (listener: () => void) => () => void;
   /** A small marker shown beside an option, such as where it comes from. */
   optionTag?: (optionId: string, context: PromptMenuContext) => PromptOptionTag | undefined;
+  /** By toggle id. Each control uses the same reset policy as its toggle. */
+  toggleDetails?: Record<string, PromptToggleDetails>;
   manage?: { title: string; description: string; component: ComponentType<{ workspaceId: string; close: () => void }> };
 }
 

@@ -24,12 +24,16 @@ interface TurnRecord {
   turn: AgentTurn;
   owner: unknown;
   start?: Promise<string | undefined>;
+  overlapping?: boolean;
   startId?: string;
   endId?: string;
   emit: (turn: AgentTurn) => void;
 }
 
+/** Keep only the checkpoint boundaries and changed names beyond the UI's turn limit. */
+interface Span { from: string; to: string; paths: string[]; overlapping?: boolean }
 interface SessionTurns {
+  history: Promise<Span | undefined>[];
   viewId: string;
   root: string;
   owner: unknown;
@@ -53,7 +57,7 @@ export class AgentTurns {
   constructor(private readonly checkpoints?: TurnCheckpoints) {}
 
   open(sessionId: string, viewId: string, root: string, owner: unknown, emit: (turn: AgentTurn) => void): void {
-    this.sessions.set(sessionId, { viewId, root, owner, emit, turns: [], closed: false });
+    this.sessions.set(sessionId, { viewId, root, owner, emit, turns: [], history: [], closed: false });
   }
 
   /** The session is gone: its turns can no longer be diffed or undone. */
@@ -92,6 +96,9 @@ export class AgentTurns {
       startedAt: Date.now(), tools: [],
     };
     const record: TurnRecord = { turn, owner: session.owner, emit: session.emit, start: prepared ?? this.take(session.root) };
+    for (const other of this.sessions.values()) {
+      if (other.root === session.root && other.current) other.current.overlapping = record.overlapping = true;
+    }
     session.current = record;
     session.turns.push(turn);
     if (session.turns.length > TURNS_KEPT) session.turns.splice(0, session.turns.length - TURNS_KEPT);
@@ -121,7 +128,7 @@ export class AgentTurns {
     session.current = undefined;
     const endedAt = Date.now();
     const end = this.take(session.root);
-    void (async () => {
+    const finished = (async () => {
       const [startId, endId] = await Promise.all([record.start, end]);
       record.startId = startId;
       record.endId = endId;
@@ -133,6 +140,41 @@ export class AgentTurns {
       delete record.turn.waiting;
       this.publish(record);
     });
+    session.history.push(finished.then(() => {
+      const { startId, endId, turn } = record;
+      return startId && endId && turn.changedFiles ? { from: startId, to: endId, overlapping: record.overlapping, paths: turn.changedFiles.map((file) => file.path) } : undefined;
+    }));
+    if (session.history.length > RECORDS_KEPT) session.history.splice(0, 2, Promise.resolve(undefined));
+  }
+
+  /** Net changes up to a checkpoint inside the running turn. A change between turns breaks
+   * continuity for that file. Drop that history instead of sending someone else's edits. */
+  async reviewScope(sessionId: string, to: string, signal: AbortSignal) {
+    const session = this.sessions.get(sessionId);
+    const current = session?.current;
+    const checkpoints = this.checkpoints;
+    const from = await current?.start;
+    if (!session || !checkpoints || !from || !current || current !== session.current) throw new Error("No starting checkpoint for this turn.");
+    const history = await Promise.all(session.history);
+    const changes = await checkpoints.changes(session.root, from, to);
+    history.push({ from, to, overlapping: current.overlapping, paths: changes.map((file) => file.path) });
+    const bases = new Map<string, string>();
+    let previous: string | undefined;
+    let partial = false;
+    for (const span of history) {
+      signal.throwIfAborted();
+      if (!span) { bases.clear(); previous = undefined; partial = true; continue; }
+      if (!span.paths.length && span.to !== to) continue;
+      if (span.overlapping) partial = true;
+      if (previous && bases.size && previous !== span.from) {
+        const gap = await checkpoints.changes(session.root, previous, span.from).catch(() => undefined);
+        if (!gap) { bases.clear(); partial = true; }
+        else for (const file of gap) if (bases.delete(file.path)) partial = true;
+      }
+      for (const file of span.paths) if (!bases.has(file)) bases.set(file, span.from);
+      previous = span.to;
+    }
+    return { bases, partial };
   }
 
   async diff(turnId: string, file: string, owner: unknown): Promise<AgentTurnDiff> {

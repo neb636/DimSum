@@ -1,5 +1,5 @@
 import type { ComposerItem, ComposerLayout, Preferences, PromptContribution } from "../../../../shared/models";
-import { resolveOptions, type PromptSelections } from "../../../../shared/prompt-options";
+import { resolveOptions, toggleDetailValue, type PromptSelections } from "../../../../shared/prompt-options";
 import type { PromptMenuOptions } from "../../../core/prompt-menu-registry";
 import { CheckIcon, LayersIcon, ListChecksIcon, SparkIcon } from "../../../ui/icons";
 
@@ -40,6 +40,7 @@ export function resolveLayout(saved: ComposerLayout, menus: PromptMenuOptions[])
   const optionsFor = (items: ComposerLayout) => items.flatMap((item) => {
     const option = definitions.get(item.key);
     if (!option || item.hidden) return [];
+    if (Object.hasOwn(source?.menu.toggleDetails ?? {}, option.id)) return [option];
     return [option.kind === "toggle" && item.defaultOn !== undefined ? { ...option, defaultOn: item.defaultOn } : option];
   });
   const controls: ToolbarControl[] = [];
@@ -63,12 +64,17 @@ export function resolveLayout(saved: ComposerLayout, menus: PromptMenuOptions[])
   return controls;
 }
 
+export function describeToggle({ menu, options }: PromptMenuOptions, id: string, selections: PromptSelections) {
+  if (!menu.toggleDetails || !Object.hasOwn(menu.toggleDetails, id) || !options.some((o) => o.id === id && o.kind === "toggle")) return;
+  return menu.toggleDetails[id].describe?.(toggleDetailValue(selections, id));
+}
+
 export function controlContributions(controls: ToolbarControl[], selections: PromptSelections, providerId?: string): PromptContribution[] {
   const all = controls.flatMap((entry) => entry.options);
   return controls.flatMap(({ menu, options, inline }) =>
     resolveOptions(options, selections, all, { providerId }).map((resolved) => ({
       id: menu.id + ":" + resolved.id, source: inline ? resolved.summary : menu.label + ": " + resolved.summary,
-      kind: menu.kind, content: resolved.text, enabled: true,
+      kind: menu.kind, content: describeToggle({ menu, options }, resolved.id, selections)?.text ?? resolved.text, enabled: true,
       placement: options.find((option) => option.id === resolved.id)?.placement ?? menu.placement,
     })));
 }

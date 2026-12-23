@@ -73,6 +73,26 @@ Before a prompt goes out, DimSum checks it:
 
 Extensions can add their own checks; see [Send checks](/extend/sdk).
 
+## Adversarial review
+
+Ask a second agent to look for concrete bugs before the working agent finishes. This works in a trusted Git checkout with the DimSum session command available (macOS or Linux with `curl`). Claude Code and Codex can review. The working agent can use a different CLI.
+
+1. In **Settings → General → Adversarial review**, choose a provider, model, effort and maximum rounds.
+2. In Code mode, open **Instructions** and turn on **Adversarial review**. You can override the settings here. The switch and overrides reset after a successful send.
+3. Send your task. The working agent is instructed to announce the review and run `dimsum review` before finishing. Open the review indicator beside the session status to see progress, cancel a review or inspect findings.
+
+![Adversarial review controls in the Instructions menu](/screenshots/review-options.png)
+
+The reviewer looks for critical failures (P1), significant regressions (P2) and smaller reproducible defects (P3). The working agent gets the findings directly, checks them and fixes confirmed issues. Two rounds means one initial review and one recheck after fixes. A clean pass ends the review immediately. Each pass has up to 90 seconds and the reviewer has up to three minutes in total. The working agent’s fixes and checks take their own time. Fixes after the last pass may still need verification.
+
+![A review finding and link to the affected line](/screenshots/review-result.png)
+
+**What gets shared.** Your chosen CLI receives a task excerpt (omitted on a send warning), a bounded diff from this live session and relevant code. The reviewer can request a batch of read-only excerpts and literal searches from the same snapshot. Each pass can use up to two model requests against your allowance. Common credential files are excluded and DimSum tries to mask secrets, but source code may still contain sensitive data.
+
+Review includes earlier turns in this live session, even changes already committed. A resumed session starts fresh. Like [turn changes](/guide/session-activity#what-a-turn-changed), snapshots can include edits anyone made during the turn. Use a separate worktree to isolate parallel work. Changes between turns can interrupt the history for a file. Missing history, overlapping sessions, binary files and size limits can all cause partial coverage.
+
+**Review not run** means the agent finished without calling the command. Open the indicator to prepare a follow-up prompt. For an incomplete, outdated or failed review, check Session activity and enable review again on a new prompt. Cancellation stops the reviewer and leaves the working session running.
+
 ## What a turn changed
 
 A **turn** runs from the agent starting work on a prompt until it is ready again. In a Git checkout, DimSum notes the state of the folder before each prompt and when the turn ends. The strip under the terminal then shows **N files changed**: select it to see and open the files, or choose **Undo turn** to put them back.

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button as AriaButton,
   Checkbox,
@@ -20,7 +20,7 @@ import {
   ToggleButtonGroup,
 } from "react-aria-components";
 import {
-  createEvaluator,
+  createEvaluator, detailKey, toggleDetailValue,
   resolveOptions,
   type PromptOptionDefinition,
   type PromptOptionEvaluator,
@@ -29,7 +29,7 @@ import {
 } from "../../../../shared/prompt-options";
 import type { PromptMenuDefinition, PromptOptionTag } from "../../../core/prompt-menu-registry";
 import { useMenuUpdates } from "./use-menu-updates";
-import { isGroup, isInstruction, layoutIcons, type ToolbarControl } from "./layout";
+import { describeToggle, isGroup, isInstruction, layoutIcons, type ToolbarControl } from "./layout";
 import { openSettings } from "../../settings/settings-dialog";
 import { Button } from "../../../ui/controls";
 import { CheckIcon, ChevronDownIcon } from "../../../ui/icons";
@@ -65,7 +65,7 @@ function OptionControl({ option, value, onChange, tag, inlineIcon }: {
   const title: ReactNode = <span className="prompt-option-title">{inlineIcon}<span>{option.label}</span><OptionTag tag={tag} /></span>;
   switch (option.kind) {
     case "toggle":
-      return <Switch className="prompt-option prompt-switch" isSelected={value === true} onChange={onChange}>
+      return <Switch className="prompt-option prompt-switch" isDisabled={option.disabled} isSelected={value === true} onChange={onChange}>
         <span className="prompt-option-copy">{title}{option.description && <small>{option.description}</small>}</span>
         <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
       </Switch>;
@@ -112,7 +112,10 @@ function OptionControl({ option, value, onChange, tag, inlineIcon }: {
   }
 }
 
-function MenuOptions({ options, evaluator, onChange, tagOf }: {
+function MenuOptions({ options, evaluator, onChange, tagOf, selections, details, override }: {
+  details: PromptMenuDefinition["toggleDetails"];
+  selections: PromptSelections;
+  override: (id: string, value: string) => void;
   options: PromptOptionDefinition[];
   evaluator: PromptOptionEvaluator;
   onChange: (option: PromptOptionDefinition, value: PromptOptionValue) => void;
@@ -122,13 +125,25 @@ function MenuOptions({ options, evaluator, onChange, tagOf }: {
   if (!visible.length) return <p className="prompt-menu-empty">No options available.</p>;
   return <>{groupByCategory(visible).map(([category, items]) => <section className="prompt-menu-group" key={items[0].id} aria-label={category || undefined}>
     {category && <h4>{category}</h4>}
-    {items.map((option) => <OptionControl key={option.id} option={option} value={evaluator.value(option)} onChange={(value) => onChange(option, value)} tag={tagOf(option.id)} />)}
+    {items.map((option) => {
+      const Detail = option.kind === "toggle" && details && Object.hasOwn(details, option.id) && details[option.id].component;
+      const value = evaluator.value(option);
+      return <Fragment key={option.id}>
+        <OptionControl option={option} value={value} onChange={(next) => onChange(option, next)} tag={tagOf(option.id)} />
+        {Detail && value === true && <Detail value={toggleDetailValue(selections, option.id)} onChange={(next) => override(option.id, next)} />}
+      </Fragment>;
+    })}
   </section>)}</>;
 }
 
-function menuSummary(options: PromptOptionDefinition[], selections: PromptSelections, everyOption: PromptOptionDefinition[], conditions: PromptConditionContext): string | undefined {
+function menuSummary(control: ToolbarControl, selections: PromptSelections, everyOption: PromptOptionDefinition[], conditions: PromptConditionContext): string | undefined {
+  const { options } = control;
   const resolved = resolveOptions(options, selections, everyOption, conditions);
   if (!resolved.length) return undefined;
+  for (const option of resolved) {
+    const summary = describeToggle(control, option.id, selections)?.summary;
+    if (summary) return resolved.length > 1 ? resolved.length + " · " + summary : summary;
+  }
   return options.length === 1 ? resolved[0].summary : String(resolved.length);
 }
 
@@ -188,7 +203,8 @@ export function ControlBar({ target, menus, selections, onChange, wrap }: {
           else setManaging(menu);
         }}>Manage</Button>}
       </header>
-      <div className="prompt-menu-body"><MenuOptions options={options} evaluator={evaluator} onChange={change} tagOf={(id) => menu.optionTag?.(id, target)} /></div>
+      <div className="prompt-menu-body"><MenuOptions details={menu.toggleDetails} selections={selections}
+        override={(id, value) => onChange({ ...selections, [detailKey(id)]: value })} options={options} evaluator={evaluator} onChange={change} tagOf={(id) => menu.optionTag?.(id, target)} /></div>
     </>;
   };
   const render = (control: ToolbarControl) => {
@@ -196,11 +212,11 @@ export function ControlBar({ target, menus, selections, onChange, wrap }: {
     const option = options[0];
     const Icon = menu.icon;
     const Badge = icon && layoutIcons[icon];
-    if (inline && option.kind !== "multiSelect" && !(option.kind === "select" && option.display === "list")) {
+    if (inline && !Object.hasOwn(menu.toggleDetails ?? {}, option.id) && option.kind !== "multiSelect" && !(option.kind === "select" && option.display === "list")) {
       return <OptionControl option={{ ...option, description: undefined }} value={evaluator.value(option)}
         onChange={(value) => change(option, value)} inlineIcon={Badge && <Badge size={14} />} tag={menu.optionTag?.(option.id, target)} />;
     }
-    const summary = menuSummary(options, selections, everyOption, conditions);
+    const summary = menuSummary(control, selections, everyOption, conditions);
     return <DialogTrigger>
       <AriaButton className={`composer-chip ${summary ? "is-active" : ""}`} aria-label={summary ? `${menu.label}: ${summary}` : menu.label}>
         <Icon size={14} /><span>{menu.label}</span>{summary && <span className="composer-chip-value">{summary}</span>}<ChevronDownIcon size={12} />

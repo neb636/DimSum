@@ -25,6 +25,7 @@ export function promptMenu(fields: {
   kind?: PromptContribution["kind"];
   order?: number;
   resetAfterSend?: boolean;
+  toggleDetails?: PromptMenuDefinition["toggleDetails"];
   items: (PromptOptionDefinition | PromptOptionDefinition[])[];
 }): PromptMenuDefinition {
   const options = fields.items.flat();
@@ -38,5 +39,6 @@ export function promptMenu(fields: {
     placement: fields.placement ?? "append",
     resetAfterSend: fields.resetAfterSend ?? false,
     options: () => options,
+    toggleDetails: fields.toggleDetails,
   };
 }

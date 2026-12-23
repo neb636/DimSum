@@ -679,6 +679,21 @@ export class GitSourceControlProvider implements SourceControlProvider {
     return parseNameStatus(output).map(({ path: file, kind }) => ({ path: file, kind: kind === "added" || kind === "deleted" ? kind : "modified", ...lines.get(file) }));
   }
 
+  async checkpointPatch(root: string, from: string, to: string, file: string): Promise<string | null> {
+    requireCommitId(from); requireCommitId(to); relativePaths([file]);
+    const patch = await this.gitLimited(root, ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color",
+      "--relative", "--unified=8", from, to, "--", `:(literal)${file}`], {}, 32_768);
+    if (patch.limited || patch.output.includes("\0") || /^Binary files /m.test(patch.output)) return null;
+    return patch.output;
+  }
+
+  async checkpointSearch(root: string, id: string, term: string): Promise<string> {
+    requireCommitId(id);
+    const result = await this.gitLimited(root, ["grep", "--no-color", "--no-textconv", "-n", "-I", "-F", "-e", term,
+      id, "--", ".", ...SECRET_PATHSPECS.map((spec) => spec.replace("glob)", "glob,icase)"))], {}, 8000, true);
+    return result.output.replaceAll(id + ":", "");
+  }
+
   async checkpointFile(root: string, id: string, file: string): Promise<string | null> {
     requireCommitId(id);
     relativePaths([file]);
@@ -900,7 +915,7 @@ export class GitSourceControlProvider implements SourceControlProvider {
   }
 
   /** For output that can be any size: keeps the first `limit` bytes and stops git, where `git` would fail. */
-  private gitLimited(cwd: string, args: string[], env: NodeJS.ProcessEnv, limit: number): Promise<{ output: string; limited: boolean }> {
+  private gitLimited(cwd: string, args: string[], env: NodeJS.ProcessEnv, limit: number, allowNoMatch = false): Promise<{ output: string; limited: boolean }> {
     const executable = this.executable();
     if (!executable) return Promise.reject(new Error("Git was not found on this machine."));
     return new Promise((resolve, reject) => {
@@ -918,7 +933,7 @@ export class GitSourceControlProvider implements SourceControlProvider {
         if (bytes >= limit) { limited = true; child.kill(); }
       });
       child.on("close", (code) => {
-        if (code !== 0 && !limited) reject(new Error(stderr.trim() || `git exited with code ${code}`));
+        if (code !== 0 && !limited && !(allowNoMatch && code === 1)) reject(new Error(stderr.trim() || `git exited with code ${code}`));
         else resolve({ output: Buffer.concat(chunks).subarray(0, limit).toString("utf8"), limited });
       });
     });
